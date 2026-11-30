@@ -2765,6 +2765,26 @@ mount_keyboard_and_auto_flip(
 
 app_mode = st.session_state.app_mode_state
 
+if app_mode != "📈 個股籌碼圖表":
+    st.markdown(
+        """
+        <style>
+            html, body, [data-testid="stAppViewContainer"], .main, .block-container,
+            [data-testid="stMainBlockContainer"], section.main {
+                height: auto !important;
+                min-height: 100vh !important;
+                max-height: none !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+            }
+            .block-container {
+                padding-bottom: 2.5rem !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 # =========================================================
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
@@ -4962,9 +4982,12 @@ elif app_mode == "📋 大戶總表":
 
     if st.session_state.screened_results:
         df_chip_res = pd.DataFrame(st.session_state.screened_results)
-        st.success(
-            f"共選出前 {len(df_chip_res)} 檔（點股票列看「個股籌碼圖表」，或點右側「神秘金字塔」看趨勢圖）："
+        st.markdown(
+            f'<div style="color:#4ADE80; font-size:13px; font-weight:bold; margin:4px 0 4px 0;">'
+            f'✅ 共選出前 {len(df_chip_res)} 檔（點股票列直達「個股籌碼圖表」，或點右側「神秘金字塔」看趨勢圖）：</div>',
+            unsafe_allow_html=True,
         )
+        chip_tbl_h = min(38 + len(df_chip_res) * 35, 260)
         chip_event = st.dataframe(
             df_chip_res,
             column_config={
@@ -4972,6 +4995,7 @@ elif app_mode == "📋 大戶總表":
                     "🔗 神秘金字塔", display_text="📈 神秘金字塔"
                 )
             },
+            height=chip_tbl_h,
             use_container_width=True,
             hide_index=True,
             on_select="rerun",
@@ -4990,8 +5014,9 @@ elif app_mode == "📋 大戶總表":
                 else "",
             )
 
-    st.markdown("---")
+    st.markdown("<hr style='margin: 8px 0; border-color: #334155;'>", unsafe_allow_html=True)
 
+    # 緊跟在執行籌碼過濾之後顯示「籌碼增幅榜」（不可刪除）
     if os.path.exists(EXCEL_FILENAME):
         try:
             df_meta = pd.read_excel(
@@ -5045,6 +5070,7 @@ elif app_mode == "📋 大戶總表":
                         data=file,
                         file_name=EXCEL_FILENAME,
                         use_container_width=True,
+                        key="btn_download_chip_excel",
                     )
 
             col_l, col_r = st.columns(2)
@@ -5059,6 +5085,7 @@ elif app_mode == "📋 大戶總表":
                     column_config=link_cfg,
                     use_container_width=True,
                     hide_index=True,
+                    key="df_top15_left",
                 )
             with col_r:
                 st.dataframe(
@@ -5066,6 +5093,7 @@ elif app_mode == "📋 大戶總表":
                     column_config=link_cfg,
                     use_container_width=True,
                     hide_index=True,
+                    key="df_top15_right",
                 )
         except Exception as e:
             st.error(f"讀取總表格式發生錯誤：{e}")
