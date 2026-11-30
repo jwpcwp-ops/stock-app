@@ -1,7 +1,12 @@
 from datetime import datetime, timedelta
+import logging
 import os
+import time
 import pandas as pd
 import yfinance as yf
+
+# 關閉 yfinance 查無時區／除名這類冗長提示
+logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
 # ===========================================================
 # 9 大策略參數設定區
@@ -41,11 +46,27 @@ BOTTOM_SURGE_MULTIPLIER_MIN = 1.4
 BOTTOM_SURGE_MULTIPLIER_MAX = 2.0
 BOTTOM_RANGE_PCT = 0.20
 
-TXT_DIR = "txt_data"
-os.makedirs(TXT_DIR, exist_ok=True)
-STOCK_IDS_PATH = "StockIDs.xlsx"
+# 抓取與批次設定（針對約 1,960 檔優化）
+BATCH_SIZE = 40
+BATCH_SLEEP = 1.5
+RETRY_SLEEP = 1.0
 
-print("=== 開始執行：GitHub 雲端 300日資料維護與 9 大策略選股 ===")
+# 路徑設定：優先使用腳本所在目錄的 StockIDs.xlsx（雲端/本機皆適用），找不到則退回本機固定路徑
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TXT_DIR = os.path.join(BASE_DIR, "txt_data")
+os.makedirs(TXT_DIR, exist_ok=True)
+
+LOCAL_STOCK_IDS_PATH = r"D:\2026Q1\下載網站\代碼設置\StockIDs.xlsx"
+REPO_STOCK_IDS_PATH = os.path.join(BASE_DIR, "StockIDs.xlsx")
+STOCK_IDS_PATH = (
+    REPO_STOCK_IDS_PATH
+    if os.path.exists(REPO_STOCK_IDS_PATH)
+    else LOCAL_STOCK_IDS_PATH
+)
+OUTPUT_CSV_PATH = os.path.join(BASE_DIR, "smart_selected_output.csv")
+
+print("=== 開始執行：300日資料維護與 9 大策略選股（整合版：1960 檔） ===")
+print(f"使用股票清單路徑: {STOCK_IDS_PATH}")
 
 if not os.path.exists(STOCK_IDS_PATH):
   print(f"❌ 找不到股票代碼檔: {STOCK_IDS_PATH}")
@@ -299,79 +320,173 @@ def check_bottom_surge_signal(k_records):
 
 
 # ==========================================
-# 主迴圈
+# 抓取與解析輔助函數
 # ==========================================
-for _, row in df_ids.iterrows():
-  code = str(row.iloc[0]).zfill(4)
-  yf_ticker = "^TWII" if code == "99991" else f"{code}.TW"
+def normalize_code(raw_val):
+  s = str(raw_val).strip()
+  if not s or s.lower() == "nan":
+    return ""
+  return s.zfill(4) if s.isdigit() and len(s) < 4 else s
 
+
+def extract_ohlcv(df, ticker_key):
+  if df is None or df.empty:
+    return pd.DataFrame()
+  if isinstance(df.columns, pd.MultiIndex):
+    lvl0 = df.columns.get_level_values(0)
+    lvl1 = df.columns.get_level_values(1)
+    if ticker_key in lvl1:
+      sub = df.xs(ticker_key, axis=1, level=1)
+    elif ticker_key in lvl0:
+      sub = df.xs(ticker_key, axis=1, level=0)
+    else:
+      df.columns = lvl0
+      sub = df
+  else:
+    sub = df
+
+  needed = ["Open", "High", "Low", "Close", "Volume"]
+  if not all(col in sub.columns for col in needed):
+    return pd.DataFrame()
+  return sub[needed].dropna().tail(300)
+
+
+def download_single_fallback(code, start, end):
+  candidates = ["^TWII"] if code == "99991" else [f"{code}.TW", f"{code}.TWO"]
+  for tk in candidates:
+    for attempt in range(2):
+      try:
+        df_s = yf.download(
+            tk, start=start, end=end, progress=False, auto_adjust=False
+        )
+        cleaned = extract_ohlcv(df_s, tk)
+        if not cleaned.empty:
+          return cleaned
+      except Exception:
+        pass
+      time.sleep(RETRY_SLEEP * (attempt + 1))
+  return pd.DataFrame()
+
+
+# ==========================================
+# 主迴圈：分批抓取 + 上櫃(.TWO)補抓 + 選股
+# ==========================================
+codes = []
+col_name = "代碼" if "代碼" in df_ids.columns else df_ids.columns[0]
+for val in df_ids[col_name]:
+  c = normalize_code(val)
+  if c and c not in codes:
+    codes.append(c)
+
+total_codes = len(codes)
+saved_txt_count = 0
+
+for batch_idx in range(0, total_codes, BATCH_SIZE):
+  batch_codes = codes[batch_idx : batch_idx + BATCH_SIZE]
+  ticker_map = {
+      c: ("^TWII" if c == "99991" else f"{c}.TW") for c in batch_codes
+  }
+  tickers_str = " ".join(ticker_map.values())
+
+  batch_frames = {}
   try:
-    df_dl = yf.download(yf_ticker, start=start_date, end=end_date, progress=False)
-    if df_dl.empty and code != "99991":
-      df_dl = yf.download(
-          f"{code}.TWO", start=start_date, end=end_date, progress=False
-      )
-    if df_dl.empty:
+    df_batch = yf.download(
+        tickers_str,
+        start=start_date,
+        end=end_date,
+        group_by="ticker",
+        progress=False,
+        auto_adjust=False,
+        threads=False,
+    )
+    for c, tk in ticker_map.items():
+      cleaned = extract_ohlcv(df_batch, tk)
+      if not cleaned.empty:
+        batch_frames[c] = cleaned
+  except Exception as e:
+    print(f"⚠️ 批次抓取例外（第 {batch_idx // BATCH_SIZE + 1} 批）: {e}")
+
+  # 對批次內未抓到的代號進行個別補抓（含 .TWO 上櫃備援）
+  for c in batch_codes:
+    if c not in batch_frames:
+      fb = download_single_fallback(c, start_date, end_date)
+      if not fb.empty:
+        batch_frames[c] = fb
+
+  # 寫入 TXT 並執行 9 大策略
+  for c in batch_codes:
+    df_dl = batch_frames.get(c)
+    if df_dl is None or df_dl.empty:
       continue
 
-    if isinstance(df_dl.columns, pd.MultiIndex):
-      df_dl.columns = df_dl.columns.get_level_values(0)
+    try:
+      txt_path = os.path.join(TXT_DIR, f"TW{c}.txt")
+      k_records = []
+      with open(txt_path, "w", encoding="utf-8") as f:
+        for idx, r in df_dl.iterrows():
+          date_str = idx.strftime("%Y/%m/%d")
+          o, h, l, c_px, v = (
+              float(r["Open"]),
+              float(r["High"]),
+              float(r["Low"]),
+              float(r["Close"]),
+              int(r["Volume"]),
+          )
+          f.write(f"{date_str} {o:.2f} {h:.2f} {l:.2f} {c_px:.2f} {v}\n")
+          k_records.append({
+              "date": date_str,
+              "open": o,
+              "high": h,
+              "low": l,
+              "close": c_px,
+              "vol": v,
+          })
+      saved_txt_count += 1
 
-    df_dl = df_dl[["Open", "High", "Low", "Close", "Volume"]].dropna()
-    df_dl = df_dl.tail(300)
+      if check_accumulation_signal(k_records):
+        strategy_results["主力底部吃貨"].append(c)
+      if check_breakout_signal(k_records):
+        strategy_results["突破前高"].append(c)
+      if check_macd_signal(k_records):
+        strategy_results["MACD 選股"].append(c)
+      if check_kingkong_signal(k_records):
+        strategy_results["金剛指標"].append(c)
+      if check_ma_macd_signal(k_records):
+        strategy_results["均線與MACD篩選"].append(c)
+      if check_swing_signal(k_records):
+        strategy_results["波段買點"].append(c)
+      if check_trend_reversal_signal(k_records):
+        strategy_results["多空轉折信號"].append(c)
+      if check_ma_convergence_signal(k_records):
+        strategy_results["5均線匯集"].append(c)
+      if check_bottom_surge_signal(k_records):
+        strategy_results["底部量大強漲"].append(c)
+    except Exception as e:
+      print(f"處理代號 {c} 發生錯誤: {e}")
 
-    txt_path = os.path.join(TXT_DIR, f"TW{code}.txt")
-    k_records = []
-    with open(txt_path, "w", encoding="utf-8") as f:
-      for idx, r in df_dl.iterrows():
-        date_str = idx.strftime("%Y/%m/%d")
-        o, h, l, c, v = (
-            float(r["Open"]),
-            float(r["High"]),
-            float(r["Low"]),
-            float(r["Close"]),
-            int(r["Volume"]),
-        )
-        f.write(f"{date_str} {o:.2f} {h:.2f} {l:.2f} {c:.2f} {v}\n")
-        k_records.append(
-            {"date": date_str, "open": o, "high": h, "low": l, "close": c, "vol": v}
-        )
-
-    if check_accumulation_signal(k_records):
-      strategy_results["主力底部吃貨"].append(code)
-    if check_breakout_signal(k_records):
-      strategy_results["突破前高"].append(code)
-    if check_macd_signal(k_records):
-      strategy_results["MACD 選股"].append(code)
-    if check_kingkong_signal(k_records):
-      strategy_results["金剛指標"].append(code)
-    if check_ma_macd_signal(k_records):
-      strategy_results["均線與MACD篩選"].append(code)
-    if check_swing_signal(k_records):
-      strategy_results["波段買點"].append(code)
-    if check_trend_reversal_signal(k_records):
-      strategy_results["多空轉折信號"].append(code)
-    if check_ma_convergence_signal(k_records):
-      strategy_results["5均線匯集"].append(code)
-    if check_bottom_surge_signal(k_records):
-      strategy_results["底部量大強漲"].append(code)
-
-  except Exception as e:
-    print(f"處理代號 {code} 發生錯誤: {e}")
+  done_cnt = min(batch_idx + BATCH_SIZE, total_codes)
+  print(
+      f"進度: {done_cnt}/{total_codes} 檔 | 本批成功取得: {len(batch_frames)} 檔 |"
+      f" 累計寫入 TXT: {saved_txt_count}"
+  )
+  time.sleep(BATCH_SLEEP)
 
 # ==========================================
 # 3. 強制寫入全部 9 大策略至 CSV
 # ==========================================
 output_data = []
 for strat_name in all_strategies:
-  codes = strategy_results[strat_name]
-  if codes:
-    for c in codes:
+  codes_hit = strategy_results[strat_name]
+  if codes_hit:
+    for c in codes_hit:
       output_data.append({"策略名稱": strat_name, "代碼": c})
   else:
     # 確保每個策略名稱都存在於 CSV 中，無股票時代碼填「無」
     output_data.append({"策略名稱": strat_name, "代碼": "無"})
 
 res_df = pd.DataFrame(output_data)
-res_df.to_csv("smart_selected_output.csv", index=False, encoding="utf-8-sig")
-print("🎉 9 大策略資料已完整寫入 smart_selected_output.csv")
+res_df.to_csv(OUTPUT_CSV_PATH, index=False, encoding="utf-8-sig")
+print(
+    f"🎉 9 大策略資料已完整寫入 {OUTPUT_CSV_PATH}（共寫入"
+    f" {saved_txt_count} 檔 TXT）"
+)
