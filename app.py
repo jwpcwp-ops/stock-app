@@ -1041,11 +1041,6 @@ def _fetch_twse_pe_yield(stock_id):
     return None, None
 
 def _fetch_fubon_4q_eps(stock_id):
-    """
-    從富邦證券 (嘉實資訊) 單季損益表抓取最新 4 季 EPS 並加總：
-    網址格式：https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm
-    回傳: (eps_4q_sum, latest_q_eps, q_labels, q_values)
-    """
     clean_id = str(stock_id).strip().replace(".0", "")
     if not clean_id or clean_id == "99991":
         return None, None, [], []
@@ -1094,12 +1089,7 @@ def _fetch_fubon_4q_eps(stock_id):
     return None, None, [], []
 
 @st.cache_data(ttl=1800)
-
 def _fetch_mops_listed_net_income_t():
-    """
-    嘗試由公開資訊觀測站 (MOPS) 彙總報表查詢上市公司已公布稅後淨利總額（單位：兆元）。
-    若查詢或解析未成功，回傳 (None, "")，由呼叫端保留預設/既有值並顯示提示。
-    """
     import re
     urls = [
         "https://mops.twse.com.tw/mops/web/t163sb04",
@@ -1125,7 +1115,6 @@ def _fetch_mops_listed_net_income_t():
         except Exception:
             continue
     return None, "MOPS 連線或欄位需手動核對"
-
 
 @st.cache_data(ttl=3600)
 def fetch_mops_market_profit_status():
@@ -2361,12 +2350,6 @@ def _try_read_csv_with_data():
     return None
 
 def _eval_qt_bottom_accum_metrics(df_stock, min_streak=3, min_qt_ratio=1.0):
-    """
-    依附圖 Q/T長條副圖結構計算：
-    1. Q/T長條（qt）高過 5日均線（青色曲線 qt_ma）：qt > qt_ma（且倍數 >= min_qt_ratio）
-    2. Q/T長條 連續 > 昨日達 min_streak 日以上（預設 3 日，如圖最右側連續階梯墊高）
-    3. 5日均線（qt_ma）本身向上走揚（qt_ma[-1] >= qt_ma[-2]）
-    """
     if df_stock is None or len(df_stock) < (min_streak + 1) or "qt" not in df_stock.columns:
         return None
     qt_s = pd.to_numeric(df_stock["qt"], errors="coerce").dropna()
@@ -2407,7 +2390,6 @@ def _eval_qt_bottom_accum_metrics(df_stock, min_streak=3, min_qt_ratio=1.0):
         "above_ma": above_ma,
         "ma_rising": ma_rising,
     }
-
 
 def _filter_chip_candidates(is_golden, th_val):
     results_list = []
@@ -2564,7 +2546,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 150,  # 開啟時預設顯示的K線天數
+    "k_bars_count": 150,
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -3942,7 +3924,6 @@ if app_mode == "📈 個股籌碼圖表":
         const headerBaseY = b.top + b.height * (ax1TopFrac + 0.014);
         const topDockY = Math.round(headerBaseY + 38);
 
-        // 智慧靠邊避讓：手指在左半邊時卡片停右上角，手指在右半邊時停左上角，絕不遮擋手指與K棒
         const midX = (plotLeft + plotRight) * 0.5;
         const nextLeft = (cursorX < midX)
           ? Math.max(plotLeft, plotRight - boxW)
@@ -4079,7 +4060,6 @@ if app_mode == "📈 個股籌碼圖表":
         ctx.font = FONT_SM;
         ctx.textBaseline = "middle";
 
-        // 1. 右側 Y 軸即時價位牌
         const badgeW = Math.max(48, ctx.measureText(priceTxt).width + 10);
         const badgeH = 17;
         const badgeX = plotRight + 2;
@@ -4093,7 +4073,6 @@ if app_mode == "📈 個股籌碼圖表":
         ctx.textAlign = "center";
         ctx.fillText(priceTxt, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
 
-        // 2. 水平線旁即時價位標籤
         const tagTxt = `價 ${{priceTxt}}`;
         const tagW = ctx.measureText(tagTxt).width + 10;
         const tagH = 16;
@@ -4113,72 +4092,6 @@ if app_mode == "📈 個股籌碼圖表":
         ctx.fillStyle = "#ffff00";
         ctx.textAlign = "left";
         ctx.fillText(tagTxt, tagX + 5, tagY + tagH / 2 + 0.5);
-        ctx.restore();
-      }}
-
-      function drawVerticalBarCard(barIdx, lineX, lineY, hoverPrice, plotLeft, plotRight, b) {{
-        if (barIdx < 0 || barIdx >= totalBars) return;
-        const r = rows[barIdx];
-        const prevR = barIdx > 0 ? rows[barIdx - 1] : r;
-        const closeVal = Number(r.close);
-        const prevClose = Number(prevR.close);
-        const highVal = Number(r.high);
-        const lowVal = Number(r.low);
-        const diffPts = closeVal - prevClose;
-        const diffPct = prevClose > 0 ? (diffPts / prevClose) * 100 : 0;
-        const ampPct = prevClose > 0 ? ((highVal - lowVal) / prevClose) * 100 : 0;
-        const isUp = diffPts >= 0;
-        const chgCol = isUp ? "#ff4444" : "#00e64d";
-        const sgn = isUp ? "+" : "";
-
-        const s = r.snap || {{}};
-        const line1 = `${{r.date}}  收 ${{closeVal.toFixed(2)}}`;
-        const line2 = `漲跌 ${{sgn}}${{diffPts.toFixed(2)}} (${{sgn}}${{diffPct.toFixed(2)}}%)`;
-        const line3 = `高 ${{highVal.toFixed(2)}}  低 ${{lowVal.toFixed(2)}}  振 ${{ampPct.toFixed(2)}}%`;
-
-        let line4 = `量 ${{Number(r.vol || 0).toLocaleString()}}  大戶 ${{s.big_str || "--"}}`;
-        if (hoverPrice !== null && Number.isFinite(hoverPrice) && closeVal > 0) {{
-          const vsClosePts = hoverPrice - closeVal;
-          const vsClosePct = (vsClosePts / closeVal) * 100;
-          const vSgn = vsClosePts >= 0 ? "+" : "";
-          line4 = `距收盤 ${{vSgn}}${{vsClosePts.toFixed(2)}} (${{vSgn}}${{vsClosePct.toFixed(2)}}%)`;
-        }}
-
-        ctx.save();
-        ctx.font = FONT_SM;
-        const maxW = Math.max(
-          ctx.measureText(line1).width,
-          ctx.measureText(line2).width,
-          ctx.measureText(line3).width,
-          ctx.measureText(line4).width
-        );
-        const cardW = Math.ceil(maxW + 16);
-        const cardH = 74;
-
-        let cardX = lineX + 12;
-        if (cardX + cardW > plotRight - 8) {{
-          cardX = Math.max(plotLeft + 8, lineX - cardW - 12);
-        }}
-
-        const kTop = b.top + b.height * ax1TopFrac + 24;
-        const kBot = b.top + b.height * ax1BotFrac - cardH - 6;
-        let cardY = lineY ? (lineY - cardH / 2) : kTop;
-        if (kBot > kTop) {{
-          cardY = Math.max(kTop, Math.min(kBot, cardY));
-        }} else {{
-          cardY = kTop;
-        }}
-
-        ctx.fillStyle = "rgba(10, 14, 22, 0.90)";
-        ctx.strokeStyle = isUp ? "rgba(255, 68, 68, 0.85)" : "rgba(0, 230, 77, 0.85)";
-        ctx.lineWidth = 1;
-        ctx.fillRect(cardX, cardY, cardW, cardH);
-        ctx.strokeRect(cardX, cardY, cardW, cardH);
-
-        drawSharpText(line1, cardX + 8, cardY + 10, "#ffffff", FONT_SM, "left");
-        drawSharpText(line2, cardX + 8, cardY + 27, chgCol, FONT_SM, "left");
-        drawSharpText(line3, cardX + 8, cardY + 44, "#00ffff", FONT_SM, "left");
-        drawSharpText(line4, cardX + 8, cardY + 61, "#ffff00", FONT_SM, "left");
         ctx.restore();
       }}
 
@@ -4220,10 +4133,7 @@ if app_mode == "📈 個股籌碼圖表":
           if (hoverPrice !== null && Number.isFinite(hoverPrice)) {{
             drawHorizontalPriceBadge(hoverPrice, lineX, lineY, plotLeft, plotRight, b);
           }}
-
-          // 已由右上/左上智慧避讓精簡浮動查價卡 #vHudBox 顯示
         }}
-
 
         if (!overlayHiddenByClick && lockedAnchorPrice !== null && Number.isFinite(lockedAnchorPrice) && pMaxPlot > pMinPlot) {{
           const kTop = b.top + b.height * ax1TopFrac;
@@ -4549,7 +4459,6 @@ if app_mode == "📈 個股籌碼圖表":
         const pos = getTouchPos(e);
         if (!pos) return;
         if (!touchMovedFlag && !rulerArmed) {{
-          // 純輕點（未左右拖曳）可切換顯示/隱藏查價卡
           const b = getImgBounds();
           const idx = clientXToBarIdx(pos.x, b);
           if (!overlayHiddenByClick && lockedAnchorIdx !== null && lockedAnchorIdx === idx) {{
@@ -5058,7 +4967,6 @@ elif app_mode == "📋 大戶總表":
 
     st.markdown("<hr style='margin: 8px 0; border-color: #334155;'>", unsafe_allow_html=True)
 
-    # 緊跟在執行籌碼過濾之後顯示「籌碼增幅榜」（不可刪除）
     if os.path.exists(EXCEL_FILENAME):
         try:
             df_meta = pd.read_excel(
@@ -5151,9 +5059,6 @@ elif app_mode == "📊 基本面與圖表":
     _is_market_index = (_clean_code(stock_id) == "99991")
 
     if _is_market_index:
-        # -----------------------------------------------------
-        # 99991 加權指數：台股大盤企業價值估值線（五級估值 + 即時換算）
-        # -----------------------------------------------------
         if "mkt_base_cap_t" not in st.session_state:
             st.session_state.mkt_base_cap_t = 157.0
         if "mkt_base_idx_pts" not in st.session_state:
@@ -5167,448 +5072,282 @@ elif app_mode == "📊 基本面與圖表":
         if _idx_hist:
             try:
                 _cur_idx_pts = float(_idx_hist[-1]["close"])
-                _cur_idx_date = str(_idx_hist[-1].get("date", _cur_idx_date)).split(" ")[0]
+                _cur_idx_date = str(_idx_hist[-1]["date"])
             except Exception:
                 _cur_idx_pts = None
 
-        _m_left, _m_right = st.columns([1.25, 1.0])
-
-        with _m_left:
-            _c1, _c2, _c3, _c4 = st.columns([1.0, 1.0, 1.0, 0.8])
-            with _c1:
-                _cap_in = st.number_input(
-                    "基準市值(兆)",
-                    min_value=10.0,
-                    max_value=500.0,
-                    value=float(st.session_state.mkt_base_cap_t),
-                    step=1.0,
-                    format="%.1f",
-                    key="inp_mkt_base_cap",
-                )
-                st.session_state.mkt_base_cap_t = float(_cap_in)
-            with _c2:
-                _pts_in = st.number_input(
-                    "基準點位",
-                    min_value=5000.0,
-                    max_value=150000.0,
-                    value=float(st.session_state.mkt_base_idx_pts),
-                    step=500.0,
-                    format="%.0f",
-                    key="inp_mkt_base_pts",
-                )
-                st.session_state.mkt_base_idx_pts = float(_pts_in)
-            with _c3:
-                _pr_in = st.number_input(
-                    "全年淨利預估(兆)",
-                    min_value=0.5,
-                    max_value=50.0,
-                    value=float(st.session_state.mkt_est_profit_t),
-                    step=0.1,
-                    format="%.1f",
-                    key="inp_mkt_est_profit",
-                )
-                st.session_state.mkt_est_profit_t = float(_pr_in)
-            with _c4:
-                st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
-                if st.button("🔄 重整", key="btn_refresh_mkt_pe", use_container_width=True):
-                    fetch_raw_history.clear()
-                    fetch_mops_market_profit_status.clear()
-                    st.rerun()
-
-            _mops_info = fetch_mops_market_profit_status()
-            if _mops_info.get("profit_t") is not None:
-                st.session_state.mkt_est_profit_t = float(_mops_info["profit_t"])
-                st.caption(f"🌐 公開資訊觀測站（MOPS）已更新：{st.session_state.mkt_est_profit_t:.2f} 兆元（{_mops_info.get('checked_at', '')}）")
-            else:
-                st.caption(f"ℹ️ 公開資訊觀測站（MOPS）已公布稅後淨利可至 MOPS「彙總報表」查核；目前使用設定值 {st.session_state.mkt_est_profit_t:.1f} 兆元（{_mops_info.get('status_note', '')}）")
-
-            _base_cap = float(st.session_state.mkt_base_cap_t)
-            _base_pts = float(st.session_state.mkt_base_idx_pts)
-            _est_pr = float(st.session_state.mkt_est_profit_t)
-
-            _ref_pts = _cur_idx_pts if (_cur_idx_pts and _cur_idx_pts > 0) else _base_pts
-            _cur_cap = _base_cap * (_ref_pts / _base_pts) if _base_pts > 0 else _base_cap
-            _cur_pe = (_cur_cap / _est_pr) if _est_pr > 0 else 0.0
-
-            if _cur_pe < 12.5:
-                _zone_name = "特價區 (10x)"
-            elif _cur_pe < 17.5:
-                _zone_name = "便宜區 (15x)"
-            elif _cur_pe < 22.5:
-                _zone_name = "合理區 (20x)"
-            elif _cur_pe < 27.5:
-                _zone_name = "昂貴區 (25x)"
-            else:
-                _zone_name = "瘋狂區 (30x)"
-
-            _pe_mults = [10.0, 15.0, 20.0, 25.0, 30.0]
-            _cap_cells = [f"{int(round(_est_pr * m))}" for m in _pe_mults]
-            _exact_pts_cells = [
-                f"{int(round(_base_pts * ((_est_pr * m) / _base_cap))):,}" if _base_cap > 0 else "--"
-                for m in _pe_mults
-            ]
-            _approx_pts_cells = [
-                f"{int(round((_base_pts * ((_est_pr * m) / _base_cap)) / 10.0) * 10):,}" if _base_cap > 0 else "--"
-                for m in _pe_mults
-            ]
-
-            _mkt_pe_html = f"""
-            <style>
-              .mkt-wrap {{
-                background-color: #f8fafc;
-                border: 1px solid #94a3b8;
-                border-radius: 6px;
-                padding: 8px 10px;
-                font-family: 'Microsoft JhengHei', Arial, sans-serif;
-                color: #0f172a;
-                margin-top: 4px;
-                margin-bottom: 6px;
-              }}
-              .mkt-title {{
-                font-size: 17px;
-                font-weight: 900;
-                color: #0e7490;
-                margin-bottom: 6px;
-                letter-spacing: 0.4px;
-              }}
-              .mkt-title span {{
-                color: #ec4899;
-              }}
-              .mkt-tbl {{
-                width: 100%;
-                border-collapse: collapse;
-                text-align: center;
-                table-layout: fixed;
-                font-size: 13px;
-                font-weight: 700;
-              }}
-              .mkt-tbl td {{
-                border: 1px solid #cbd5e1;
-                padding: 5px 4px;
-                white-space: nowrap;
-              }}
-              .mkt-top-lbl {{
-                background-color: #ffffff;
-                color: #1e293b;
-              }}
-              .mkt-top-val {{
-                background-color: #ffffff;
-                color: #0369a1;
-                font-weight: 800;
-              }}
-              .mkt-hi-yellow {{
-                background-color: #ffff00 !important;
-                color: #000000 !important;
-                font-weight: 900 !important;
-              }}
-              .mkt-peach {{
-                background-color: #fde8d7;
-                color: #7c2d12;
-              }}
-              .mkt-white {{
-                background-color: #ffffff;
-                color: #0f172a;
-                font-size: 13.5px;
-                font-weight: 800;
-              }}
-            </style>
-            <div class="mkt-wrap">
-              <div class="mkt-title">台股大盤企業價值估值線｜<span>預估本益比推算</span></div>
-              <table class="mkt-tbl">
-                <tr>
-                  <td class="mkt-top-lbl">指數</td>
-                  <td class="mkt-top-val">[{stock_id}] {stock_name}</td>
-                  <td class="mkt-top-lbl">基準日</td>
-                  <td class="mkt-hi-yellow" colspan="2">{_cur_idx_date}</td>
-                </tr>
-                <tr>
-                  <td class="mkt-top-lbl">現點/推估市值</td>
-                  <td class="mkt-top-val">{_ref_pts:,.0f} / {_cur_cap:.1f}兆</td>
-                  <td class="mkt-top-lbl">預估P/E</td>
-                  <td class="mkt-hi-yellow">{_cur_pe:.2f}倍</td>
-                  <td class="mkt-top-val">{_zone_name}</td>
-                </tr>
-                <tr>
-                  <td class="mkt-peach">10.0x</td>
-                  <td class="mkt-peach">15.0x</td>
-                  <td class="mkt-peach">20.0x</td>
-                  <td class="mkt-peach">25.0x</td>
-                  <td class="mkt-peach">30.0x</td>
-                </tr>
-                <tr>
-                  <td class="mkt-peach">特價</td>
-                  <td class="mkt-peach">便宜</td>
-                  <td class="mkt-peach">合理</td>
-                  <td class="mkt-peach">昂貴</td>
-                  <td class="mkt-peach">瘋狂</td>
-                </tr>
-                <tr>
-                  <td class="mkt-white">{_cap_cells[0]}兆</td>
-                  <td class="mkt-white">{_cap_cells[1]}兆</td>
-                  <td class="mkt-hi-yellow">{_cap_cells[2]}兆</td>
-                  <td class="mkt-white">{_cap_cells[3]}兆</td>
-                  <td class="mkt-white">{_cap_cells[4]}兆</td>
-                </tr>
-                <tr>
-                  <td class="mkt-peach">精確點位</td>
-                  <td class="mkt-peach">精確點位</td>
-                  <td class="mkt-peach">精確點位</td>
-                  <td class="mkt-peach">精確點位</td>
-                  <td class="mkt-peach">精確點位</td>
-                </tr>
-                <tr>
-                  <td class="mkt-white">{_exact_pts_cells[0]}</td>
-                  <td class="mkt-white">{_exact_pts_cells[1]}</td>
-                  <td class="mkt-hi-yellow">{_exact_pts_cells[2]}</td>
-                  <td class="mkt-white">{_exact_pts_cells[3]}</td>
-                  <td class="mkt-white">{_exact_pts_cells[4]}</td>
-                </tr>
-                <tr>
-                  <td class="mkt-top-lbl">概數點位</td>
-                  <td class="mkt-top-val">{_approx_pts_cells[0]}</td>
-                  <td class="mkt-top-val">{_approx_pts_cells[1]}</td>
-                  <td class="mkt-top-val">{_approx_pts_cells[2]}</td>
-                  <td class="mkt-top-val">{_approx_pts_cells[3]}</td>
-                </tr>
-              </table>
-            </div>
+        st.markdown(
             """
-            st.markdown(_mkt_pe_html, unsafe_allow_html=True)
-
-        with _m_right:
-            st.markdown(
-                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 大盤估值說明與查詢管道 ｜ [{stock_id}] {stock_name}</p>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(
-                """
-                * **上市股票總市值（預設 157 兆元）**：隨指數漲跌變動，可至 **TWSE 證交所**「交易資訊 > 統計報表 > 市值週報」或 **財經M平方** 查詢。
-                * **全年稅後淨利（預設 7.8 兆元）**：屬券商投顧法人預估值；已公布實際獲利可至 **公開資訊觀測站（MOPS）**「彙總報表」或 **金管會** 每季營運情形新聞稿查核。
-                * **五級估值公式**：`對應總市值 = 預估全年淨利 × 倍數`；`對應指數 = 基準點位 × (對應總市值 ÷ 基準市值)`，每 5 倍本益比約等距遞增（預設約 11,923 點）。
-                """
-            )
-    else:
-        # -----------------------------------------------------
-        # 個股模式：近4季EPS * 滾動式本益比（近60日平均本益比）
-        # -----------------------------------------------------
-        _tab4_fund = fetch_stock_fundamentals(stock_id)
-        _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
-
-        _hist_60 = fetch_raw_history(stock_id, "日線", 60)
-        _eps_4q_num = _fb_eps4q if _fb_eps4q is not None else _parse_pos_float(
-            str(_tab4_fund.get("eps_4q_str", "")).replace("元", "")
+            <style>
+                .mkt-val-card {
+                    background: linear-gradient(135deg, #101826 0%, #0b1019 100%);
+                    border: 1px solid #2b3b55;
+                    border-radius: 8px;
+                    padding: 12px 14px;
+                    margin-bottom: 10px;
+                }
+                .mkt-val-title {
+                    font-size: 15px;
+                    font-weight: 800;
+                    color: #00FFFF;
+                    margin-bottom: 6px;
+                }
+                .mkt-val-sub {
+                    font-size: 12px;
+                    color: #94A3B8;
+                    margin-bottom: 10px;
+                }
+                .mkt-kpi-box {
+                    background: #141d2e;
+                    border: 1px solid #253652;
+                    border-radius: 6px;
+                    padding: 8px 10px;
+                    text-align: center;
+                }
+                .mkt-kpi-lbl {
+                    font-size: 11px;
+                    color: #CBD5E1;
+                    margin-bottom: 3px;
+                }
+                .mkt-kpi-val {
+                    font-size: 16px;
+                    font-weight: 800;
+                    color: #FACC15;
+                }
+            </style>
+            """,
+            unsafe_allow_html=True,
         )
 
-        _latest_close_val = None
-        if _hist_60:
-            for _item_h in reversed(_hist_60):
-                _c_tmp = _parse_pos_float(_item_h.get("close"))
-                if _c_tmp is not None and _c_tmp > 0:
-                    _latest_close_val = float(_c_tmp)
-                    break
-        if _latest_close_val is None:
-            _hist_5 = fetch_raw_history(stock_id, "日線", 5)
-            if _hist_5:
-                for _item_h5 in reversed(_hist_5):
-                    _c_tmp5 = _parse_pos_float(_item_h5.get("close"))
-                    if _c_tmp5 is not None and _c_tmp5 > 0:
-                        _latest_close_val = float(_c_tmp5)
-                        break
-        _close_disp = f"{_latest_close_val:.2f}" if _latest_close_val is not None else "--"
+        st.markdown(
+            f'<div class="mkt-val-card">'
+            f'<div class="mkt-val-title">🏛️ 大盤估值與預估淨利試算（加權指數 99991）</div>'
+            f'<div class="mkt-val-sub">最新指數收盤：<b>{_cur_idx_pts:,.2f}</b> 點（{_cur_idx_date}）｜公式：台股市值（兆元）＝ 基準市值 × (現值 ÷ 基準點數)；預估本益比（倍）＝ 台股市值 ÷ 預估全年淨利</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
-        _avg_pe_60d = None
-        _base_date_str = datetime.today().strftime("%Y/%m/%d")
-        if _hist_60:
-            _base_date_str = str(_hist_60[-1].get("date", _base_date_str)).split(" ")[0]
-            if _eps_4q_num and _eps_4q_num > 0:
-                _closes_60 = [float(x["close"]) for x in _hist_60 if x.get("close")]
-                if _closes_60:
-                    _avg_pe_60d = (sum(_closes_60) / len(_closes_60)) / _eps_4q_num
+        _m_col1, _m_col2, _m_col3, _m_col4 = st.columns([1.15, 1.15, 1.15, 1.0])
+        with _m_col1:
+            _base_cap_in = st.number_input(
+                "基準市值（兆元）",
+                min_value=1.0,
+                max_value=500.0,
+                value=float(st.session_state.mkt_base_cap_t),
+                step=1.0,
+                format="%.2f",
+                key="mkt_base_cap_input",
+            )
+            st.session_state.mkt_base_cap_t = float(_base_cap_in)
 
-        _latest_q_label = _fb_q_labels[0] if _fb_q_labels else "近4季"
+        with _m_col2:
+            _base_pts_in = st.number_input(
+                "基準點數（點）",
+                min_value=1000.0,
+                max_value=200000.0,
+                value=float(st.session_state.mkt_base_idx_pts),
+                step=500.0,
+                format="%.0f",
+                key="mkt_base_pts_input",
+            )
+            st.session_state.mkt_base_idx_pts = float(_base_pts_in)
 
-        if _avg_pe_60d is None:
-            _avg_pe_60d = _parse_pos_float(str(_tab4_fund.get("pe_str", "")).replace("倍", ""))
+        with _m_col3:
+            _est_prof_in = st.number_input(
+                "預估全年淨利（兆元）",
+                min_value=0.1,
+                max_value=50.0,
+                value=float(st.session_state.mkt_est_profit_t),
+                step=0.1,
+                format="%.2f",
+                key="mkt_est_profit_input",
+            )
+            st.session_state.mkt_est_profit_t = float(_est_prof_in)
 
-        if _eps_4q_num and _eps_4q_num > 0 and _avg_pe_60d and _avg_pe_60d > 0:
-            _pe_0618 = _avg_pe_60d * 0.618
-            _pe_0800 = _avg_pe_60d * 0.800
-            _pe_1000 = _avg_pe_60d * 1.000
-            _pe_1200 = _avg_pe_60d * 1.200
-            _pe_1382 = _avg_pe_60d * 1.382
+        with _m_col4:
+            st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
+            if st.button("🌐 查詢 MOPS 淨利狀態", key="btn_check_mops_profit", use_container_width=True):
+                fetch_mops_market_profit_status.clear()
+                st.session_state["mkt_mops_status_info"] = fetch_mops_market_profit_status()
 
-            _p_special = int(round(_eps_4q_num * _pe_0618))
-            _p_cheap   = int(round(_eps_4q_num * _pe_0800))
-            _p_fair    = int(round(_eps_4q_num * _pe_1000))
-            _p_exp     = int(round(_eps_4q_num * _pe_1200))
-            _p_crazy   = int(round(_eps_4q_num * _pe_1382))
-
-            _eps4q_disp = f"{_eps_4q_num:.2f}"
-            _pe_cells = [f"{_pe_0618:.2f}", f"{_pe_0800:.2f}", f"{_pe_1000:.2f}", f"{_pe_1200:.2f}", f"{_pe_1382:.2f}"]
-            _pr_cells = [f"{_p_special}", f"{_p_cheap}", f"{_p_fair}", f"{_p_exp}", f"{_p_crazy}"]
+        if _cur_idx_pts is not None and float(st.session_state.mkt_base_idx_pts) > 0:
+            _cur_cap_t = float(st.session_state.mkt_base_cap_t) * (
+                _cur_idx_pts / float(st.session_state.mkt_base_idx_pts)
+            )
+            _est_pe = (
+                _cur_cap_t / float(st.session_state.mkt_est_profit_t)
+                if float(st.session_state.mkt_est_profit_t) > 0
+                else None
+            )
         else:
-            _eps4q_disp = f"{_eps_4q_num:.2f}" if _eps_4q_num is not None else "--"
-            _pe_cells = ["--", "--", "--", "--", "--"]
-            _pr_cells = ["--", "--", "--", "--", "--"]
+            _cur_cap_t = None
+            _est_pe = None
 
-        _main_left, _main_right = st.columns([1.15, 1.0])
-
-        with _main_left:
-            _rolling_pe_html = f"""
-            <style>
-              .rpe-wrap {{
-                background-color: #f8fafc;
-                border: 1px solid #94a3b8;
-                border-radius: 6px;
-                padding: 8px 10px;
-                font-family: 'Microsoft JhengHei', Arial, sans-serif;
-                color: #0f172a;
-                margin-bottom: 6px;
-              }}
-              .rpe-title {{
-                font-size: 18px;
-                font-weight: 900;
-                color: #0e7490;
-                margin-bottom: 6px;
-                letter-spacing: 0.5px;
-              }}
-              .rpe-title span {{
-                color: #ec4899;
-              }}
-              .rpe-tbl {{
-                width: 100%;
-                border-collapse: collapse;
-                text-align: center;
-                table-layout: fixed;
-                font-size: 13.5px;
-                font-weight: 700;
-              }}
-              .rpe-tbl td {{
-                border: 1px solid #cbd5e1;
-                padding: 5px 4px;
-                white-space: nowrap;
-              }}
-              .rpe-top-lbl {{
-                background-color: #ffffff;
-                color: #1e293b;
-              }}
-              .rpe-top-val {{
-                background-color: #ffffff;
-                color: #0369a1;
-                font-weight: 800;
-              }}
-              .rpe-hi-yellow {{
-                background-color: #ffff00 !important;
-                color: #000000 !important;
-                font-weight: 900 !important;
-              }}
-              .rpe-peach {{
-                background-color: #fde8d7;
-                color: #7c2d12;
-              }}
-              .rpe-white {{
-                background-color: #ffffff;
-                color: #0f172a;
-                font-size: 14.5px;
-                font-weight: 800;
-              }}
-            </style>
-            <div class="rpe-wrap">
-              <div class="rpe-title">近4季EPS*<span>滾動式</span>本益比</div>
-              <table class="rpe-tbl">
-                <tr>
-                  <td class="rpe-top-lbl">股票</td>
-                  <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
-                  <td class="rpe-top-lbl">收盤價</td>
-                  <td class="rpe-top-val">{_close_disp}</td>
-                  <td class="rpe-top-lbl">基準日 {_base_date_str}</td>
-                </tr>
-                <tr>
-                  <td class="rpe-hi-yellow">{_latest_q_label}</td>
-                  <td class="rpe-top-lbl">近4季EPS</td>
-                  <td class="rpe-hi-yellow">{_eps4q_disp}</td>
-                  <td class="rpe-top-lbl">殖利率</td>
-                  <td class="rpe-top-val">{_tab4_fund.get("yield_str", "--")}</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">0.618*</td>
-                  <td class="rpe-peach">0.8*</td>
-                  <td class="rpe-peach">近60日</td>
-                  <td class="rpe-peach">1.2*</td>
-                  <td class="rpe-peach">1.382*</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                </tr>
-                <tr>
-                  <td class="rpe-white">{_pe_cells[0]}</td>
-                  <td class="rpe-white">{_pe_cells[1]}</td>
-                  <td class="rpe-hi-yellow">{_pe_cells[2]}</td>
-                  <td class="rpe-white">{_pe_cells[3]}</td>
-                  <td class="rpe-white">{_pe_cells[4]}</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">特價</td>
-                  <td class="rpe-peach">便宜</td>
-                  <td class="rpe-peach">合理</td>
-                  <td class="rpe-peach">昂貴</td>
-                  <td class="rpe-peach">瘋狂</td>
-                </tr>
-                <tr>
-                  <td class="rpe-white">{_pr_cells[0]}</td>
-                  <td class="rpe-white">{_pr_cells[1]}</td>
-                  <td class="rpe-white">{_pr_cells[2]}</td>
-                  <td class="rpe-white">{_pr_cells[3]}</td>
-                  <td class="rpe-white">{_pr_cells[4]}</td>
-                </tr>
-              </table>
-            </div>
-            """
-            st.markdown(_rolling_pe_html, unsafe_allow_html=True)
-
-            if _fb_q_vals:
-                _q_cols = _fb_q_labels if len(_fb_q_labels) == len(_fb_q_vals) else [f"近第{i+1}季" for i in range(len(_fb_q_vals))]
-                _q_df = pd.DataFrame([dict(zip(_q_cols, [f"{v:.2f}" for v in _fb_q_vals]))])
-                _q_df["近4季合計"] = _eps4q_disp
-                st.caption(f"資料來源：富邦證券單季損益表 (zcq_{stock_id}.djhtm)")
-                st.dataframe(_q_df, use_container_width=True, hide_index=True)
-
-        with _main_right:
+        _k1, _k2, _k3 = st.columns(3)
+        with _k1:
             st.markdown(
-                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區 ｜ [{stock_id}] {stock_name}</p>',
+                f'<div class="mkt-kpi-box"><div class="mkt-kpi-lbl">推估台股總市值</div>'
+                f'<div class="mkt-kpi-val">{f"{_cur_cap_t:.2f} 兆元" if _cur_cap_t is not None else "--"}</div></div>',
                 unsafe_allow_html=True,
             )
-            quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
-            data_sets = [
-                {
-                    "title": "毛利率與營業利益率",
-                    "val1": [15.2, 16.5, 18.0, 17.2, 19.1],
-                    "val2": [8.1, 9.0, 10.5, 9.8, 11.2],
-                },
-                {
-                    "title": "單季營業收入與年增率",
-                    "val1": [12.5, 13.2, 14.1, 13.8, 15.0],
-                    "val2": [5.2, 6.1, 8.3, 7.0, 9.2],
-                },
-                {
-                    "title": "每股盈餘 (EPS)",
-                    "val1": [0.85, 0.92, 1.15, 1.02, 1.30],
-                    "val2": [],
-                },
-            ]
-            plt.style.use("dark_background")
-            for ds in data_sets:
-                fig, ax = plt.subplots(figsize=(4.2, 1.55))
-                ax.plot(quarters, ds["val1"], marker="o", markersize=3, color="#00FF66", linewidth=1.3)
-                if ds["val2"]:
-                    ax.plot(quarters, ds["val2"], marker="s", markersize=3, color="#00FFFF", linewidth=1.3)
-                ax.set_title(f"[{stock_id}] {ds['title']}", color="white", fontsize=8.5, fontweight="bold")
-                ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-                ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
-                fig.tight_layout(pad=0.25)
-                with st.expander(f"📊 {ds['title']}", expanded=False):
-                    st.pyplot(fig, use_container_width=True)
+        with _k2:
+            st.markdown(
+                f'<div class="mkt-kpi-box"><div class="mkt-kpi-lbl">預估全年淨利</div>'
+                f'<div class="mkt-kpi-val">{f"{float(st.session_state.mkt_est_profit_t):.2f} 兆元"}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with _k3:
+            st.markdown(
+                f'<div class="mkt-kpi-box"><div class="mkt-kpi-lbl">推估大盤本益比（PE）</div>'
+                f'<div class="mkt-kpi-val">{f"{_est_pe:.2f} 倍" if _est_pe is not None else "--"}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+        _mops_st = st.session_state.get("mkt_mops_status_info")
+        if _mops_st:
+            st.info(
+                f"📌 MOPS 查詢狀態（{_mops_st.get('checked_at', '')}）：{_mops_st.get('status_note', '')}。"
+                f"上方「預估全年淨利」可依最新季報與全年展望手動調整，立即連動推估大盤本益比。"
+            )
+
+        _scen_rows = []
+        if float(st.session_state.mkt_base_idx_pts) > 0 and float(st.session_state.mkt_est_profit_t) > 0:
+            for _sc_pts in [36000, 40000, 44000, 48000, 52000]:
+                _sc_cap = float(st.session_state.mkt_base_cap_t) * (
+                    float(_sc_pts) / float(st.session_state.mkt_base_idx_pts)
+                )
+                _sc_pe = _sc_cap / float(st.session_state.mkt_est_profit_t)
+                _scen_rows.append({
+                    "情境指數點數": f"{_sc_pts:,} 點",
+                    "推估市值（兆元）": round(_sc_cap, 2),
+                    "預估淨利（兆元）": round(float(st.session_state.mkt_est_profit_t), 2),
+                    "推估本益比（倍）": round(_sc_pe, 2),
+                })
+            st.dataframe(pd.DataFrame(_scen_rows), use_container_width=True, hide_index=True)
+
+    st.markdown(
+        '<p class="sub-header-14">📊 財報與基本面走勢分析</p>',
+        unsafe_allow_html=True,
+    )
+
+    fund = fetch_stock_fundamentals(stock_id)
+    m_c1, m_c2, m_c3, m_c4 = st.columns(4)
+    with m_c1:
+        st.metric("本益比 (PE)", fund["pe_str"])
+    with m_c2:
+        st.metric("單季 EPS", fund["eps_str"])
+    with m_c3:
+        st.metric("近四季 EPS", fund["eps_4q_str"])
+    with m_c4:
+        st.metric("現金殖利率", fund["yield_str"])
+
+    st.markdown("---")
+    c_chart1, c_chart2 = st.columns(2)
+    plt.style.use("dark_background")
+
+    with c_chart1:
+        fig_e, ax_e = plt.subplots(figsize=(6.2, 2.8))
+        fig_e.patch.set_facecolor(BG_COLOR)
+        ax_e.set_facecolor(PANEL_BG)
+        q_d = fund.get("q_eps_dates", [])
+        q_v = fund.get("q_eps_vals", [])
+        e4_d = fund.get("eps_4q_dates", [])
+        e4_v = fund.get("eps_4q_vals", [])
+
+        has_any_eps = False
+        if len(q_v) >= 1:
+            ax_e.plot(
+                range(len(q_v)),
+                q_v,
+                marker="o",
+                linewidth=1.6,
+                color="#00FFFF",
+                label="單季 EPS",
+            )
+            ax_e.set_xticks(range(len(q_d)))
+            ax_e.set_xticklabels(
+                [d[2:] for d in q_d],
+                rotation=25,
+                fontsize=7.5,
+                color="#FFFFFF",
+            )
+            has_any_eps = True
+
+        if len(e4_v) >= 1:
+            ax_e.plot(
+                range(len(e4_v)),
+                e4_v,
+                marker="s",
+                linewidth=1.6,
+                color="#FFFF00",
+                label="近四季 EPS",
+            )
+            if not has_any_eps:
+                ax_e.set_xticks(range(len(e4_d)))
+                ax_e.set_xticklabels(
+                    [d[2:] for d in e4_d],
+                    rotation=25,
+                    fontsize=7.5,
+                    color="#FFFFFF",
+                )
+            has_any_eps = True
+
+        if has_any_eps:
+            ax_e.set_title("EPS 走勢圖", color="#FFFFFF", fontsize=10)
+            ax_e.tick_params(axis="y", labelsize=7.5, colors="#FFFFFF")
+            ax_e.grid(True, linestyle="--", color=GRID_COLOR, alpha=0.5)
+            ax_e.legend(loc="best", fontsize=7.5)
+        else:
+            ax_e.text(
+                0.5,
+                0.5,
+                "尚無可用 EPS 歷史數據",
+                ha="center",
+                va="center",
+                color="#94A3B8",
+                fontsize=10,
+            )
+        fig_e.tight_layout()
+        st.pyplot(fig_e, use_container_width=True)
+        plt.close(fig_e)
+
+    with c_chart2:
+        fig_d, ax_d = plt.subplots(figsize=(6.2, 2.8))
+        fig_d.patch.set_facecolor(BG_COLOR)
+        ax_d.set_facecolor(PANEL_BG)
+        cd_d = fund.get("cash_div_dates", [])
+        cd_v = fund.get("cash_div_vals", [])
+
+        if len(cd_v) >= 1:
+            ax_d.plot(
+                range(len(cd_v)),
+                cd_v,
+                marker="o",
+                linewidth=1.6,
+                color="#FF66AA",
+                label="近一年現金股利",
+            )
+            ax_d.set_xticks(range(len(cd_d)))
+            ax_d.set_xticklabels(
+                [d[2:] for d in cd_d],
+                rotation=25,
+                fontsize=7.5,
+                color="#FFFFFF",
+            )
+            ax_d.set_title("現金股利走勢圖", color="#FFFFFF", fontsize=10)
+            ax_d.tick_params(axis="y", labelsize=7.5, colors="#FFFFFF")
+            ax_d.grid(True, linestyle="--", color=GRID_COLOR, alpha=0.5)
+            ax_d.legend(loc="best", fontsize=7.5)
+        else:
+            ax_d.text(
+                0.5,
+                0.5,
+                "尚無可用現金股利紀錄",
+                ha="center",
+                va="center",
+                color="#94A3B8",
+                fontsize=10,
+            )
+        fig_d.tight_layout()
+        st.pyplot(fig_d, use_container_width=True)
+        plt.close(fig_d)
