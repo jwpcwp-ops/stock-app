@@ -126,8 +126,8 @@ st.markdown(
             align-items: center !important;
             margin-top: 0px !important;
             margin-bottom: 1px !important;
-            min-height: 21px !important;
-            max-height: 23px !important;
+            min-height: 22px !important;
+            overflow: visible !important;
         }
         [data-testid="stHorizontalBlock"] > div[data-testid="column"],
         [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -2844,7 +2844,7 @@ if app_mode == "📈 個股籌碼圖表":
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
         pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-        row_bar_cols = st.columns([0.46, 0.46, 0.46, 0.44, 0.44, 0.44, 0.44, 0.56, 0.72, 0.58])
+        row_bar_cols = st.columns([0.44, 0.44, 0.44, 0.42, 0.42, 0.42, 0.42, 0.52, 0.68, 0.86])
         for p_idx, p_val in enumerate([120, 250, 500]):
             with row_bar_cols[p_idx]:
                 is_cur = st.session_state.k_bars_count == p_val
@@ -2919,8 +2919,9 @@ if app_mode == "📈 個股籌碼圖表":
         with row_bar_cols[9]:
             pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
             st.markdown(
-                f"<div style='color:#00FFFF; font-size:10px; font-weight:bold;"
-                f" text-align:right; line-height:22px; white-space:nowrap;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
+                f"<div style='width:100%; color:#00FFFF; font-size:9.8px; font-weight:bold;"
+                f" text-align:right; padding-right:4px; line-height:21px; height:21px;"
+                f" white-space:nowrap; overflow:visible; box-sizing:border-box;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
                 unsafe_allow_html=True,
             )
 
