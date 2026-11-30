@@ -99,10 +99,10 @@ st.markdown(
         footer { display: none !important; }
 
         .block-container {
-            padding-top: 0.12rem !important;
+            padding-top: 0.04rem !important;
             padding-bottom: 0.0rem !important;
-            padding-left: 0.25rem !important;
-            padding-right: 0.25rem !important;
+            padding-left: 0.22rem !important;
+            padding-right: 0.22rem !important;
             max-width: 100% !important;
             height: 100vh !important;
             overflow: hidden !important;
@@ -124,14 +124,23 @@ st.markdown(
             flex-direction: row !important;
             gap: 3px !important;
             align-items: center !important;
-            margin-bottom: 3px !important;
+            margin-top: 0px !important;
+            margin-bottom: 2px !important;
+            min-height: 24px !important;
+        }
+        [data-testid="stHorizontalBlock"] > div[data-testid="column"],
+        [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+            display: flex !important;
+            align-items: center !important;
         }
         .stButton button {
             font-size: 9.5px !important;
-            padding: 1px 2px !important;
+            padding: 0px 2px !important;
             min-width: 0px !important;
-            min-height: 22px !important;
-            height: 22px !important;
+            min-height: 24px !important;
+            height: 24px !important;
+            line-height: 22px !important;
+            margin: 0px !important;
         }
 
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
@@ -140,8 +149,11 @@ st.markdown(
             border: 1px solid #00ffff !important;
             font-weight: bold !important;
             border-radius: 4px !important;
-            height: 26px !important;
+            height: 24px !important;
+            min-height: 24px !important;
+            line-height: 22px !important;
             font-size: 11px !important;
+            margin: 0px !important;
         }
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button:hover {
             background-color: #00ffff !important;
@@ -168,24 +180,30 @@ st.markdown(
         }
 
         [data-testid="stSelectbox"] {
+            margin-top: 0px !important;
             margin-bottom: 0px !important;
         }
-        [data-testid="stSelectbox"] div[data-baseweb="select"] {
-            min-height: 25px !important;
-            height: 25px !important;
+        [data-testid="stSelectbox"] div[data-baseweb="select"],
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            min-height: 24px !important;
+            height: 24px !important;
             font-size: 10.5px !important;
+            padding-top: 0px !important;
+            padding-bottom: 0px !important;
             padding-left: 4px !important;
             padding-right: 4px !important;
+            display: flex !important;
+            align-items: center !important;
         }
 
         div[data-testid="stPills"] button {
             font-size: 10.0px !important;
-            padding: 2px 7px !important;
+            padding: 0px 7px !important;
             margin: 0px 1px !important;
-            min-height: 22px !important;
-            height: 22px !important;
+            min-height: 24px !important;
+            height: 24px !important;
             border-radius: 4px !important;
-            line-height: 1.1 !important;
+            line-height: 22px !important;
             font-weight: bold !important;
             white-space: nowrap !important;
         }
@@ -193,9 +211,12 @@ st.markdown(
             gap: 3px !important;
             flex-wrap: nowrap !important;
             overflow-x: auto !important;
+            align-items: center !important;
+            min-height: 24px !important;
+            height: 24px !important;
         }
         [data-testid="stVerticalBlock"] {
-            gap: 3px !important;
+            gap: 2px !important;
         }
 
         .stAlert {
@@ -2966,7 +2987,7 @@ if app_mode == "📈 個股籌碼圖表":
         or is_combo2_mode
         or is_combo3_mode
     )
-    fig = plt.figure(figsize=(10.0, 4.95))
+    fig = plt.figure(figsize=(12.6, 4.55))
 
     if is_four_pane:
         wave_hspace = 0.0 if is_wave_mode else 0.06
@@ -3560,10 +3581,30 @@ if app_mode == "📈 個股籌碼圖表":
         font-family: Arial, 'Microsoft JhengHei', sans-serif;
         color: #ffffff;
       }}
+      html, body {{
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #000000;
+        overflow: hidden;
+      }}
+      .fx-root {{
+        display: flex;
+        width: 100%;
+        height: 100vh;
+        max-height: 100vh;
+        background: #000000;
+        box-sizing: border-box;
+        font-family: Arial, 'Microsoft JhengHei', sans-serif;
+        color: #ffffff;
+        overflow: hidden;
+      }}
       #fx-chart-wrap {{
         position: relative;
         flex: 1;
         width: 100%;
+        height: 100%;
         min-width: 0;
         background: #000000;
         user-select: none;
@@ -3655,7 +3696,7 @@ if app_mode == "📈 個股籌碼圖表":
     </style>
     <div class="fx-root">
       <div id="fx-chart-wrap" tabindex="0">
-        <img id="fx-base-img" src="data:image/png;base64,{img_b64}" style="width:100%; height:auto; display:block; margin:0 auto;" />
+        <img id="fx-base-img" src="data:image/png;base64,{img_b64}" style="width:100%; height:100%; object-fit:fill; display:block; margin:0;" />
         <canvas id="fx-cross-canvas" style="position:absolute; top:0; left:0; width:100%; height:100%; cursor:crosshair; touch-action:none;"></canvas>
         <div class="v-hud-box v-hud-hidden" id="vHudBox">
           <div class="v-hud-date" id="vhDate">{init_snap.get("v_date_str", "2026/11/27")}</div>
@@ -4556,7 +4597,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    components.html(unified_interactive_html, height=690, scrolling=False)
+    components.html(unified_interactive_html, height=615, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
