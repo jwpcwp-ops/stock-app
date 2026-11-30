@@ -5399,6 +5399,23 @@ elif app_mode == "📊 基本面與圖表":
             str(_tab4_fund.get("eps_4q_str", "")).replace("元", "")
         )
 
+        _latest_close_val = None
+        if _hist_60:
+            for _item_h in reversed(_hist_60):
+                _c_tmp = _parse_pos_float(_item_h.get("close"))
+                if _c_tmp is not None and _c_tmp > 0:
+                    _latest_close_val = float(_c_tmp)
+                    break
+        if _latest_close_val is None:
+            _hist_5 = fetch_raw_history(stock_id, "日線", 5)
+            if _hist_5:
+                for _item_h5 in reversed(_hist_5):
+                    _c_tmp5 = _parse_pos_float(_item_h5.get("close"))
+                    if _c_tmp5 is not None and _c_tmp5 > 0:
+                        _latest_close_val = float(_c_tmp5)
+                        break
+        _close_disp = f"{_latest_close_val:.2f}" if _latest_close_val is not None else "--"
+
         _avg_pe_60d = None
         _base_date_str = datetime.today().strftime("%Y/%m/%d")
         if _hist_60:
@@ -5502,8 +5519,9 @@ elif app_mode == "📊 基本面與圖表":
                 <tr>
                   <td class="rpe-top-lbl">股票</td>
                   <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
-                  <td class="rpe-top-lbl">基準日</td>
-                  <td class="rpe-hi-yellow" colspan="2">{_base_date_str}</td>
+                  <td class="rpe-top-lbl">收盤價</td>
+                  <td class="rpe-hi-yellow">{_close_disp}</td>
+                  <td class="rpe-top-val">{_base_date_str}</td>
                 </tr>
                 <tr>
                   <td class="rpe-hi-yellow">{_latest_q_label}</td>
