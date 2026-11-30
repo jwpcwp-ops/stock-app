@@ -155,7 +155,9 @@ st.markdown(
             height: 21px !important;
             min-height: 21px !important;
             line-height: 19px !important;
-            font-size: 10.5px !important;
+            font-size: 9.8px !important;
+            white-space: nowrap !important;
+            padding: 0px 4px !important;
             margin: 0px !important;
         }
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button:hover {
@@ -200,9 +202,11 @@ st.markdown(
         }
 
         div[data-testid="stPills"] button {
-            font-size: 9.8px !important;
-            padding: 0px 6px !important;
-            margin: 0px 1px !important;
+            flex: 1 1 0 !important;
+            min-width: 0 !important;
+            font-size: 9.2px !important;
+            padding: 0px 3px !important;
+            margin: 0px !important;
             min-height: 21px !important;
             height: 21px !important;
             border-radius: 3px !important;
@@ -211,9 +215,11 @@ st.markdown(
             white-space: nowrap !important;
         }
         div[data-testid="stPills"] {
+            display: flex !important;
+            width: 100% !important;
             gap: 2px !important;
             flex-wrap: nowrap !important;
-            overflow-x: auto !important;
+            overflow: hidden !important;
             align-items: center !important;
             min-height: 21px !important;
             height: 21px !important;
@@ -2685,7 +2691,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（含股票選單、PgUp / PgDn、10秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([2.0, 0.38, 0.38, 0.95, 1.0, 1.6, 1.6, 1.3, 1.6])
+top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
@@ -2763,7 +2769,7 @@ app_mode = st.session_state.app_mode_state
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
 if app_mode == "📈 個股籌碼圖表":
-    third_row_cols = st.columns([1.00, 1.00, 1.20])
+    third_row_cols = st.columns([1.02, 0.92, 1.26])
 
     with third_row_cols[0]:
         ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
@@ -2991,12 +2997,12 @@ if app_mode == "📈 個股籌碼圖表":
         or is_combo2_mode
         or is_combo3_mode
     )
-    fig = plt.figure(figsize=(12.6, 4.55))
+    fig = plt.figure(figsize=(12.6, 4.35))
 
     if is_four_pane:
-        wave_hspace = 0.0 if is_wave_mode else 0.06
+        wave_hspace = 0.0 if is_wave_mode else 0.05
         gs = fig.add_gridspec(
-            4, 1, height_ratios=[2.95, 0.85, 0.85, 0.85], hspace=wave_hspace
+            4, 1, height_ratios=[3.25, 0.68, 0.68, 0.68], hspace=wave_hspace
         )
         ax1 = fig.add_subplot(gs[0])
         ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
@@ -4601,7 +4607,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    components.html(unified_interactive_html, height=642, scrolling=False)
+    components.html(unified_interactive_html, height=618, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
