@@ -122,24 +122,27 @@ st.markdown(
         [data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
-            gap: 3px !important;
+            gap: 2px !important;
             align-items: center !important;
             margin-top: 0px !important;
-            margin-bottom: 2px !important;
-            min-height: 24px !important;
+            margin-bottom: 1px !important;
+            min-height: 21px !important;
+            max-height: 23px !important;
         }
         [data-testid="stHorizontalBlock"] > div[data-testid="column"],
         [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
             display: flex !important;
             align-items: center !important;
+            padding-top: 0px !important;
+            padding-bottom: 0px !important;
         }
         .stButton button {
             font-size: 9.5px !important;
             padding: 0px 2px !important;
             min-width: 0px !important;
-            min-height: 24px !important;
-            height: 24px !important;
-            line-height: 22px !important;
+            min-height: 21px !important;
+            height: 21px !important;
+            line-height: 19px !important;
             margin: 0px !important;
         }
 
@@ -148,11 +151,11 @@ st.markdown(
             color: #00ffff !important;
             border: 1px solid #00ffff !important;
             font-weight: bold !important;
-            border-radius: 4px !important;
-            height: 24px !important;
-            min-height: 24px !important;
-            line-height: 22px !important;
-            font-size: 11px !important;
+            border-radius: 3px !important;
+            height: 21px !important;
+            min-height: 21px !important;
+            line-height: 19px !important;
+            font-size: 10.5px !important;
             margin: 0px !important;
         }
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button:hover {
@@ -185,8 +188,8 @@ st.markdown(
         }
         [data-testid="stSelectbox"] div[data-baseweb="select"],
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-            min-height: 24px !important;
-            height: 24px !important;
+            min-height: 21px !important;
+            height: 21px !important;
             font-size: 10.5px !important;
             padding-top: 0px !important;
             padding-bottom: 0px !important;
@@ -197,26 +200,26 @@ st.markdown(
         }
 
         div[data-testid="stPills"] button {
-            font-size: 10.0px !important;
-            padding: 0px 7px !important;
+            font-size: 9.8px !important;
+            padding: 0px 6px !important;
             margin: 0px 1px !important;
-            min-height: 24px !important;
-            height: 24px !important;
-            border-radius: 4px !important;
-            line-height: 22px !important;
+            min-height: 21px !important;
+            height: 21px !important;
+            border-radius: 3px !important;
+            line-height: 19px !important;
             font-weight: bold !important;
             white-space: nowrap !important;
         }
         div[data-testid="stPills"] {
-            gap: 3px !important;
+            gap: 2px !important;
             flex-wrap: nowrap !important;
             overflow-x: auto !important;
             align-items: center !important;
-            min-height: 24px !important;
-            height: 24px !important;
+            min-height: 21px !important;
+            height: 21px !important;
         }
         [data-testid="stVerticalBlock"] {
-            gap: 2px !important;
+            gap: 1px !important;
         }
 
         .stAlert {
@@ -4597,7 +4600,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    components.html(unified_interactive_html, height=615, scrolling=False)
+    components.html(unified_interactive_html, height=642, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
