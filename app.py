@@ -5520,15 +5520,15 @@ elif app_mode == "📊 基本面與圖表":
                   <td class="rpe-top-lbl">股票</td>
                   <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
                   <td class="rpe-top-lbl">收盤價</td>
-                  <td class="rpe-hi-yellow">{_close_disp}</td>
-                  <td class="rpe-top-val">{_base_date_str}</td>
+                  <td class="rpe-top-val">{_close_disp}</td>
+                  <td class="rpe-top-lbl">基準日</td>
                 </tr>
                 <tr>
                   <td class="rpe-hi-yellow">{_latest_q_label}</td>
                   <td class="rpe-top-lbl">近4季EPS</td>
                   <td class="rpe-hi-yellow">{_eps4q_disp}</td>
                   <td class="rpe-top-lbl">殖利率</td>
-                  <td class="rpe-top-val">{_tab4_fund.get("yield_str", "--")}</td>
+                  <td class="rpe-top-val">{_base_date_str}</td>
                 </tr>
                 <tr>
                   <td class="rpe-peach">0.618*</td>
