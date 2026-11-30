@@ -1010,6 +1010,59 @@ def _fetch_twse_pe_yield(stock_id):
             continue
     return None, None
 
+def _fetch_fubon_4q_eps(stock_id):
+    """
+    從富邦證券 (嘉實資訊) 單季損益表抓取最新 4 季 EPS 並加總：
+    網址格式：https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm
+    回傳: (eps_4q_sum, latest_q_eps, q_labels, q_values)
+    """
+    clean_id = str(stock_id).strip().replace(".0", "")
+    if not clean_id or clean_id == "99991":
+        return None, None, [], []
+
+    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{clean_id}.djhtm"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
+            raw_bytes = resp.read()
+        html_txt = raw_bytes.decode("big5", errors="ignore")
+
+        tables = pd.read_html(html_txt)
+        for tbl in tables:
+            if tbl.empty or tbl.shape[1] < 2:
+                continue
+            tbl_str = tbl.astype(str)
+            quarter_headers = []
+            for r_i in range(min(5, len(tbl_str))):
+                row_vals = [v.strip() for v in tbl_str.iloc[r_i].tolist()]
+                if any("期別" in v or "Q" in v or "季" in v for v in row_vals):
+                    quarter_headers = row_vals[1:5]
+                    break
+
+            for r_i in range(len(tbl_str)):
+                row_name = str(tbl_str.iloc[r_i, 0]).strip()
+                if any(k in row_name for k in ["基本每股盈餘", "每股盈餘", "EPS"]):
+                    vals = []
+                    for c_i in range(1, min(5, tbl.shape[1])):
+                        v_num = _parse_pos_float(tbl_str.iloc[r_i, c_i])
+                        if v_num is not None:
+                            vals.append(float(v_num))
+                    if len(vals) >= 4:
+                        eps_4q_sum = round(sum(vals[:4]), 2)
+                        latest_q_eps = round(vals[0], 2)
+                        return eps_4q_sum, latest_q_eps, quarter_headers[:4], vals[:4]
+                    elif len(vals) > 0:
+                        return round(sum(vals), 2), round(vals[0], 2), quarter_headers[:len(vals)], vals
+    except Exception as e:
+        print(f"富邦近4季EPS抓取失敗 ({clean_id}): {e}")
+    return None, None, [], []
+
 @st.cache_data(ttl=1800)
 def fetch_stock_fundamentals(stock_id):
     result = {
@@ -1225,6 +1278,12 @@ def fetch_stock_fundamentals(stock_id):
             except Exception:
                 pass
 
+    fb_eps_4q, fb_latest_q, fb_q_labels, fb_q_vals = _fetch_fubon_4q_eps(clean_id)
+    if fb_eps_4q is not None:
+        eps_4q = fb_eps_4q
+    if fb_latest_q is not None:
+        single_eps = fb_latest_q
+
     twse_pe, twse_yield = _fetch_twse_pe_yield(clean_id)
     if twse_pe is None or twse_yield is None:
         tpex_pe, tpex_yield = _fetch_tpex_pe_yield(clean_id)
@@ -1341,6 +1400,8 @@ def fetch_stock_fundamentals(stock_id):
         "cash_div_dates": cd_d,
         "cash_div_vals": cd_v,
         "latest_cash_div": annual_cash_div,
+        "fb_q_labels": fb_q_labels,
+        "fb_q_vals": fb_q_vals,
     })
     return result
 
@@ -3501,59 +3562,14 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       #fx-chart-wrap {{
         position: relative;
-        flex: 8.2;
+        flex: 1;
+        width: 100%;
         min-width: 0;
         background: #000000;
         user-select: none;
         overflow: hidden;
         outline: none;
       }}
-      #fx-side-wrap {{
-        flex: 1.8;
-        min-width: 165px;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        background: #000000;
-      }}
-      .terminal-panel {{
-        background-color: #0b0b0b;
-        border: 1px solid #cc0000;
-        padding: 4px 7px;
-        color: #ffffff;
-        box-sizing: border-box;
-      }}
-      .terminal-title {{
-        color: #ffffff;
-        background-color: #0000aa;
-        font-weight: bold;
-        font-size: 11.5px;
-        padding: 1px 4px;
-        margin-bottom: 2px;
-        text-align: center;
-      }}
-      .terminal-title-ruler {{
-        color: #000000;
-        background-color: #ffff00;
-        font-weight: bold;
-        font-size: 11.5px;
-        padding: 1px 4px;
-        margin-bottom: 2px;
-        text-align: center;
-      }}
-      .t-row {{
-        font-size: 10.5px;
-        line-height: 1.25;
-        margin-bottom: 1px;
-        display: flex;
-        justify-content: space-between;
-        gap: 4px;
-      }}
-      .t-label {{ color: #ffff00; font-weight: bold; white-space: nowrap; }}
-      .t-val-red {{ color: #ff3333; font-weight: bold; }}
-      .t-val-green {{ color: #00e64d; font-weight: bold; }}
-      .t-val-cyan {{ color: #00ffff; font-weight: bold; }}
-      .t-val-white {{ color: #ffffff; font-weight: bold; }}
     </style>
 
     <style>
@@ -3661,54 +3677,6 @@ if app_mode == "📈 個股籌碼圖表":
         </div>
       </div>
 
-      <div id="fx-side-wrap">
-        <div class="terminal-panel">
-          <div class="terminal-title">【基本面快訊】</div>
-          <div class="t-row"><span class="t-label">今日本益比:</span><span id="p-pe" class="t-val-cyan">{init_snap.get("pe_str", "--")}</span></div>
-          <div class="t-row"><span class="t-label">EPS:</span><span id="p-eps" class="t-val-white">{init_snap.get("eps_str", "--")}</span></div>
-          <div class="t-row"><span class="t-label">近4季EPS:</span><span id="p-eps4q" class="t-val-red">{init_snap.get("eps_4q_str", "--")}</span></div>
-          <div class="t-row"><span class="t-label">殖利率:</span><span id="p-yield" class="t-val-green">{init_snap.get("yield_str", "--")}</span></div>
-        </div>
-
-        <div class="terminal-panel">
-          <div class="terminal-title">【均線解盤】</div>
-          <div class="t-row"><span class="t-label">狀態:</span><span id="p-ma-status" class="{init_snap.get("ma_cls", "t-val-white")}">{init_snap.get("ma_status", "")}</span></div>
-          <div class="t-row"><span class="t-label">MA5:</span><span id="p-ma5" class="t-val-cyan">{init_snap.get("ma5", "")}</span></div>
-          <div class="t-row"><span class="t-label">MA20:</span><span id="p-ma20" class="t-val-cyan">{init_snap.get("ma20", "")}</span></div>
-          <div class="t-row"><span class="t-label">季60:</span><span id="p-ma60" class="t-val-cyan">{init_snap.get("ma60", "")}</span></div>
-        </div>
-
-        <div class="terminal-panel" id="p-dynamic-box">
-          <div id="p-dyn-title" class="terminal-title">【當日漲跌與籌碼】</div>
-          <div id="p-dyn-rows">
-            <div class="t-row"><span class="t-label">當日漲跌:</span><span class="{init_snap.get("bar_chg_cls", "t-val-white")}">{init_snap.get("bar_chg_str", "--")}</span></div>
-            <div class="t-row"><span class="t-label">當日振幅:</span><span class="t-val-cyan">{init_snap.get("bar_amp_str", "--")}</span></div>
-            <div class="t-row"><span class="t-label">大戶持股:</span><span class="t-val-red">{init_snap.get("big_str", "--")}</span></div>
-            <div class="t-row"><span class="t-label">羊群持股:</span><span class="t-val-green">{init_snap.get("sheep_str", "--")}</span></div>
-          </div>
-        </div>
-
-        <div class="terminal-panel">
-          <div class="terminal-title">【KDJ綜合解盤】</div>
-          <div class="t-row"><span class="t-label">判定:</span><span id="p-kdj-sig" class="{init_snap.get("kdj_cls", "t-val-white")}">{init_snap.get("kdj_sig", "")}</span></div>
-          <div class="t-row"><span class="t-label">K/D:</span><span id="p-kd" class="t-val-white">{init_snap.get("kd_str", "")}</span></div>
-          <div class="t-row"><span class="t-label">J值:</span><span id="p-j" class="t-val-cyan">{init_snap.get("j_str", "")}</span></div>
-          <div class="t-row"><span class="t-label">K-D乖離:</span><span id="p-kddiff" class="t-val-white">{init_snap.get("kd_diff", "")}</span></div>
-        </div>
-
-        <div class="terminal-panel">
-          <div class="terminal-title">【成交量解盤】</div>
-          <div class="t-row"><span class="t-label">5日均量比:</span><span id="p-vratio" class="{init_snap.get("vol_cls", "t-val-white")}">{init_snap.get("vol_ratio", "")}</span></div>
-          <div class="t-row"><span class="t-label">現況:</span><span id="p-vstatus" class="t-val-white">{init_snap.get("vol_status", "")}</span></div>
-          <div class="t-row"><span class="t-label">當日量:</span><span id="p-vval" class="t-val-cyan">{init_snap.get("vol_str", "")}</span></div>
-        </div>
-
-        <div class="terminal-panel">
-          <div class="terminal-title">【多空與波段判定】</div>
-          <div class="t-row"><span class="t-label">多空:</span><span id="p-trend" class="{init_snap.get("trend_cls", "t-val-white")}">{init_snap.get("trend_txt", "")}</span></div>
-          <div class="t-row"><span class="t-label">波段狀態:</span><span id="p-wave" class="{init_snap.get("wave_cls", "t-val-white")}">{init_snap.get("wave_txt", "")}</span></div>
-        </div>
-      </div>
     </div>
 
     <script>
@@ -3921,25 +3889,6 @@ if app_mode == "📈 個股籌碼圖表":
       function syncAnalysisPanel(r) {{
         if (!r || !r.snap) return;
         updateVerticalHudBox(r, currentHoverPrice, lastPointerClientX, lastPointerClientY);
-        const s = r.snap;
-        setEl("p-ma-status", s.ma_status, s.ma_cls);
-        setEl("p-ma5", s.ma5);
-        setEl("p-ma20", s.ma20);
-        setEl("p-ma60", s.ma60);
-        updateDynamicSidePanel(r);
-        setEl("p-kdj-sig", s.kdj_sig, s.kdj_cls);
-        setEl("p-kd", s.kd_str);
-        setEl("p-j", s.j_str);
-        setEl("p-kddiff", s.kd_diff);
-        setEl("p-vratio", s.vol_ratio, s.vol_cls);
-        setEl("p-vstatus", s.vol_status);
-        setEl("p-vval", s.vol_str);
-        setEl("p-trend", s.trend_txt, s.trend_cls);
-        setEl("p-wave", s.wave_txt, s.wave_cls);
-        setEl("p-pe", s.pe_str || "--");
-        setEl("p-eps", s.eps_str || "--");
-        setEl("p-eps4q", s.eps_4q_str || "--");
-        setEl("p-yield", s.yield_str || "--");
       }}
 
       function syncSize() {{
@@ -5079,91 +5028,211 @@ elif app_mode == "📋 大戶總表":
 # =========================================================
 elif app_mode == "📊 基本面與圖表":
     _tab4_fund = fetch_stock_fundamentals(stock_id)
+    _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
 
-    st.markdown(
-        f'<p class="sub-header-14">📋 基本面分析表 ｜ [{stock_id}] {stock_name}</p>',
-        unsafe_allow_html=True,
-    )
-    _m_cols = st.columns(4)
-    _m_cols[0].metric("今日本益比", _tab4_fund.get("pe_str", "--"))
-    _m_cols[1].metric("單季 EPS", _tab4_fund.get("eps_str", "--"))
-    _m_cols[2].metric("近4季 EPS", _tab4_fund.get("eps_4q_str", "--"))
-    _m_cols[3].metric("現金殖利率", _tab4_fund.get("yield_str", "--"))
-
-    _latest_cash_div = _tab4_fund.get("latest_cash_div")
-    _cash_div_str = (
-        f"{float(_latest_cash_div):.2f} 元"
-        if _latest_cash_div is not None and pd.notna(_latest_cash_div)
-        else "--"
-    )
-    _fund_table_df = pd.DataFrame([
-        {
-            "證券代號": stock_id,
-            "公司名稱": stock_name,
-            "今日本益比": _tab4_fund.get("pe_str", "--"),
-            "單季 EPS": _tab4_fund.get("eps_str", "--"),
-            "近4季 EPS": _tab4_fund.get("eps_4q_str", "--"),
-            "近一年現金股利": _cash_div_str,
-            "現金殖利率": _tab4_fund.get("yield_str", "--"),
-        }
-    ])
-    st.dataframe(_fund_table_df, use_container_width=True, hide_index=True)
-
-    st.markdown(
-        f'<p class="sub-header-14">📊 基本面趨勢圖表 ｜ [{stock_id}] {stock_name}</p>',
-        unsafe_allow_html=True,
+    # 取得近60日收盤價以計算「近60日平均本益比」
+    _hist_60 = fetch_raw_history(stock_id, "日線", 60)
+    _eps_4q_num = _fb_eps4q if _fb_eps4q is not None else _parse_pos_float(
+        str(_tab4_fund.get("eps_4q_str", "")).replace("元", "")
     )
 
-    quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
-    data_sets = [
-        {
-            "title": "毛利率與營業利益率",
-            "val1": [15.2, 16.5, 18.0, 17.2, 19.1],
-            "val2": [8.1, 9.0, 10.5, 9.8, 11.2],
-        },
-        {
-            "title": "單季營業收入與年增率",
-            "val1": [12.5, 13.2, 14.1, 13.8, 15.0],
-            "val2": [5.2, 6.1, 8.3, 7.0, 9.2],
-        },
-        {
-            "title": "每股盈餘 (EPS)",
-            "val1": [0.85, 0.92, 1.15, 1.02, 1.30],
-            "val2": [],
-        },
-    ]
+    _avg_pe_60d = None
+    _base_date_str = datetime.today().strftime("%Y/%m/%d")
+    if _hist_60:
+        _base_date_str = str(_hist_60[-1].get("date", _base_date_str)).split(" ")[0]
+        if _eps_4q_num and _eps_4q_num > 0:
+            _closes_60 = [float(x["close"]) for x in _hist_60 if x.get("close")]
+            if _closes_60:
+                _avg_pe_60d = (sum(_closes_60) / len(_closes_60)) / _eps_4q_num
 
-    plt.style.use("dark_background")
-    cols = st.columns(2)
-    for idx, ds in enumerate(data_sets):
-        fig, ax = plt.subplots(figsize=(4.2, 2.0))
-        ax.plot(
-            quarters,
-            ds["val1"],
-            marker="o",
-            markersize=3,
-            color="#00FF66",
-            linewidth=1.5,
+    _latest_q_label = _fb_q_labels[0] if _fb_q_labels else "近4季"
+
+    # 若無法從近60日算出，備援採用當前本益比數值
+    if _avg_pe_60d is None:
+        _avg_pe_60d = _parse_pos_float(str(_tab4_fund.get("pe_str", "")).replace("倍", ""))
+
+    # 計算五段位階數值
+    if _eps_4q_num and _eps_4q_num > 0 and _avg_pe_60d and _avg_pe_60d > 0:
+        _pe_0618 = _avg_pe_60d * 0.618
+        _pe_0800 = _avg_pe_60d * 0.800
+        _pe_1000 = _avg_pe_60d * 1.000
+        _pe_1200 = _avg_pe_60d * 1.200
+        _pe_1382 = _avg_pe_60d * 1.382
+
+        _p_special = int(round(_eps_4q_num * _pe_0618))
+        _p_cheap   = int(round(_eps_4q_num * _pe_0800))
+        _p_fair    = int(round(_eps_4q_num * _pe_1000))
+        _p_exp     = int(round(_eps_4q_num * _pe_1200))
+        _p_crazy   = int(round(_eps_4q_num * _pe_1382))
+
+        _eps4q_disp = f"{_eps_4q_num:.2f}"
+        _pe_cells = [f"{_pe_0618:.2f}", f"{_pe_0800:.2f}", f"{_pe_1000:.2f}", f"{_pe_1200:.2f}", f"{_pe_1382:.2f}"]
+        _pr_cells = [f"{_p_special}", f"{_p_cheap}", f"{_p_fair}", f"{_p_exp}", f"{_p_crazy}"]
+    else:
+        _eps4q_disp = f"{_eps_4q_num:.2f}" if _eps_4q_num is not None else "--"
+        _pe_cells = ["--", "--", "--", "--", "--"]
+        _pr_cells = ["--", "--", "--", "--", "--"]
+
+    # 雙欄配置：左側放緊湊型「近4季EPS*滾動式本益比」估值表，右側預留未來擴充空間
+    _main_left, _main_right = st.columns([1.15, 1.0])
+
+    with _main_left:
+        _rolling_pe_html = f"""
+        <style>
+          .rpe-wrap {{
+            background-color: #f8fafc;
+            border: 1px solid #94a3b8;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            color: #0f172a;
+            margin-bottom: 6px;
+          }}
+          .rpe-title {{
+            font-size: 18px;
+            font-weight: 900;
+            color: #0e7490;
+            margin-bottom: 6px;
+            letter-spacing: 0.5px;
+          }}
+          .rpe-title span {{
+            color: #ec4899;
+          }}
+          .rpe-tbl {{
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+            table-layout: fixed;
+            font-size: 13.5px;
+            font-weight: 700;
+          }}
+          .rpe-tbl td {{
+            border: 1px solid #cbd5e1;
+            padding: 5px 4px;
+            white-space: nowrap;
+          }}
+          .rpe-top-lbl {{
+            background-color: #ffffff;
+            color: #1e293b;
+          }}
+          .rpe-top-val {{
+            background-color: #ffffff;
+            color: #0369a1;
+            font-weight: 800;
+          }}
+          .rpe-hi-yellow {{
+            background-color: #ffff00 !important;
+            color: #000000 !important;
+            font-weight: 900 !important;
+          }}
+          .rpe-peach {{
+            background-color: #fde8d7;
+            color: #7c2d12;
+          }}
+          .rpe-white {{
+            background-color: #ffffff;
+            color: #0f172a;
+            font-size: 14.5px;
+            font-weight: 800;
+          }}
+        </style>
+        <div class="rpe-wrap">
+          <div class="rpe-title">近4季EPS*<span>滾動式</span>本益比</div>
+          <table class="rpe-tbl">
+            <tr>
+              <td class="rpe-top-lbl">股票</td>
+              <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
+              <td class="rpe-top-lbl">基準日</td>
+              <td class="rpe-hi-yellow" colspan="2">{_base_date_str}</td>
+            </tr>
+            <tr>
+              <td class="rpe-hi-yellow">{_latest_q_label}</td>
+              <td class="rpe-top-lbl">近4季EPS</td>
+              <td class="rpe-hi-yellow">{_eps4q_disp}</td>
+              <td class="rpe-top-lbl">殖利率</td>
+              <td class="rpe-top-val">{_tab4_fund.get("yield_str", "--")}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">0.618*</td>
+              <td class="rpe-peach">0.8*</td>
+              <td class="rpe-peach">近60日</td>
+              <td class="rpe-peach">1.2*</td>
+              <td class="rpe-peach">1.382*</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{_pe_cells[0]}</td>
+              <td class="rpe-white">{_pe_cells[1]}</td>
+              <td class="rpe-hi-yellow">{_pe_cells[2]}</td>
+              <td class="rpe-white">{_pe_cells[3]}</td>
+              <td class="rpe-white">{_pe_cells[4]}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">特價</td>
+              <td class="rpe-peach">便宜</td>
+              <td class="rpe-peach">合理</td>
+              <td class="rpe-peach">昂貴</td>
+              <td class="rpe-peach">瘋狂</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{_pr_cells[0]}</td>
+              <td class="rpe-white">{_pr_cells[1]}</td>
+              <td class="rpe-white">{_pr_cells[2]}</td>
+              <td class="rpe-white">{_pr_cells[3]}</td>
+              <td class="rpe-white">{_pr_cells[4]}</td>
+            </tr>
+          </table>
+        </div>
+        """
+        st.markdown(_rolling_pe_html, unsafe_allow_html=True)
+
+        # 富邦近4季單季EPS明細小表（緊湊單列呈現，不佔高度）
+        if _fb_q_vals:
+            _q_cols = _fb_q_labels if len(_fb_q_labels) == len(_fb_q_vals) else [f"近第{i+1}季" for i in range(len(_fb_q_vals))]
+            _q_df = pd.DataFrame([dict(zip(_q_cols, [f"{v:.2f}" for v in _fb_q_vals]))])
+            _q_df["近4季合計"] = _eps4q_disp
+            st.caption(f"資料來源：富邦證券單季損益表 (zcq_{stock_id}.djhtm)")
+            st.dataframe(_q_df, use_container_width=True, hide_index=True)
+
+    with _main_right:
+        # 預留右側擴充模組區（未來可在此繼續往上疊加本益比河流圖、ROE預估、合約負債等模組）
+        st.markdown(
+            f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區 ｜ [{stock_id}] {stock_name}</p>',
+            unsafe_allow_html=True,
         )
-        if ds["val2"]:
-            ax.plot(
-                quarters,
-                ds["val2"],
-                marker="s",
-                markersize=3,
-                color="#00FFFF",
-                linewidth=1.5,
-            )
-        ax.set_title(
-            f"[{stock_id}] {ds['title']}",
-            color="white",
-            fontsize=9.0,
-            fontweight="bold",
-        )
-        ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        fig.tight_layout(pad=0.3)
-
-        with cols[idx % 2]:
-            with st.expander(f"📊 {ds['title']} (放大)", expanded=False):
+        quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
+        data_sets = [
+            {
+                "title": "毛利率與營業利益率",
+                "val1": [15.2, 16.5, 18.0, 17.2, 19.1],
+                "val2": [8.1, 9.0, 10.5, 9.8, 11.2],
+            },
+            {
+                "title": "單季營業收入與年增率",
+                "val1": [12.5, 13.2, 14.1, 13.8, 15.0],
+                "val2": [5.2, 6.1, 8.3, 7.0, 9.2],
+            },
+            {
+                "title": "每股盈餘 (EPS)",
+                "val1": [0.85, 0.92, 1.15, 1.02, 1.30],
+                "val2": [],
+            },
+        ]
+        plt.style.use("dark_background")
+        for ds in data_sets:
+            fig, ax = plt.subplots(figsize=(4.2, 1.55))
+            ax.plot(quarters, ds["val1"], marker="o", markersize=3, color="#00FF66", linewidth=1.3)
+            if ds["val2"]:
+                ax.plot(quarters, ds["val2"], marker="s", markersize=3, color="#00FFFF", linewidth=1.3)
+            ax.set_title(f"[{stock_id}] {ds['title']}", color="white", fontsize=8.5, fontweight="bold")
+            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+            ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
+            fig.tight_layout(pad=0.25)
+            with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
