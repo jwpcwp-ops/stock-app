@@ -3786,21 +3786,28 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 3px 5px;
-          font-size: 9px;
-          line-height: 1.14;
-          min-width: 84px;
-          max-width: 100px;
+          padding: 2px 4px;
+          font-size: 8px;
+          line-height: 1.05;
+          min-width: 74px;
+          max-width: 88px;
           border-radius: 4px;
         }}
         .v-hud-date {{
-          font-size: 9px;
-          margin-bottom: 1.5px;
-          padding-bottom: 1.5px;
+          font-size: 8px;
+          margin-bottom: 1px;
+          padding-bottom: 1px;
+        }}
+        .v-hud-row {{
+          gap: 2px;
         }}
         .v-hud-label,
         .v-hud-val {{
-          font-size: 9px;
+          font-size: 8px;
+        }}
+        .v-hud-measure-row {{
+          margin-top: 1px;
+          padding-top: 1px;
         }}
       }}
       .v-hud-measure-row {{
@@ -3878,6 +3885,8 @@ if app_mode == "📈 個股籌碼圖表":
       let currentHoverPrice = null;
       let lastPointerClientX = null;
       let lastPointerClientY = null;
+      let activeBarIdx = null;
+      let activeLineY = null;
 
       function setEl(id, text, cls) {{
         const el = document.getElementById(id);
@@ -4394,6 +4403,50 @@ if app_mode == "📈 個股籌碼圖表":
         }}
       }}
 
+      function moveCrosshairToBar(idx, keepLineY) {{
+        const b = getImgBounds();
+        if (b.width <= 0 || b.height <= 0 || totalBars <= 0) return;
+
+        const clampedIdx = Math.max(0, Math.min(totalBars - 1, idx));
+        activeBarIdx = clampedIdx;
+        const r = rows[clampedIdx];
+        if (rulerStartIdx !== null && rulerEndIdx === null) rulerPreviewIdx = clampedIdx;
+
+        overlayHiddenByClick = false;
+        crosshairEnabled = true;
+
+        const plotLeft = b.left + b.width * axX0;
+        const plotRight = b.left + b.width * axX1;
+        const plotW = Math.max(10, plotRight - plotLeft);
+        const wRect = wrap.getBoundingClientRect();
+
+        const lineX = barIdxToX(clampedIdx, plotLeft, plotW);
+        let lineY = (keepLineY !== null && keepLineY !== undefined && Number.isFinite(keepLineY))
+          ? keepLineY
+          : activeLineY;
+        if (lineY === null || lineY === undefined || !Number.isFinite(lineY)) {{
+          const kTop = b.top + b.height * ax1TopFrac;
+          const kBot = b.top + b.height * ax1BotFrac;
+          const closeNum = Number(r.close);
+          if (kBot > kTop && pMaxPlot > pMinPlot && Number.isFinite(closeNum)) {{
+            const ratio = (pMaxPlot - closeNum) / (pMaxPlot - pMinPlot);
+            lineY = Math.max(kTop, Math.min(kBot, kTop + ratio * (kBot - kTop)));
+          }} else {{
+            lineY = b.top + b.height * 0.35;
+          }}
+        }}
+        activeLineY = lineY;
+        lastPointerClientX = wRect.left + lineX;
+        lastPointerClientY = wRect.top + lineY;
+
+        const hp = yToPrice(lineY, b);
+        currentHoverPrice = (hp !== null && Number.isFinite(hp)) ? hp : Number(r.close);
+
+        renderInPlaceOverlay(r, true, lineX, lineY, b);
+        syncAnalysisPanel(r);
+        positionVerticalHudBox(lineX, lineY);
+      }}
+
       function onHover(clientX, clientY) {{
         lastPointerClientX = clientX;
         lastPointerClientY = clientY;
@@ -4401,6 +4454,7 @@ if app_mode == "📈 個股籌碼圖表":
         if (b.width <= 0 || b.height <= 0 || totalBars <= 0) return;
 
         const idx = clientXToBarIdx(clientX, b);
+        activeBarIdx = idx;
         const r = rows[idx];
         if (rulerStartIdx !== null && rulerEndIdx === null) rulerPreviewIdx = idx;
 
@@ -4419,6 +4473,7 @@ if app_mode == "📈 個股籌碼圖表":
 
         const lineX = barIdxToX(idx, plotLeft, plotW);
         const lineY = clientY ? (clientY - wRect.top) : (b.top + b.height * 0.35);
+        activeLineY = lineY;
         const hp = yToPrice(lineY, b);
         currentHoverPrice = (hp !== null && Number.isFinite(hp)) ? hp : Number(r.close);
 
@@ -4729,6 +4784,8 @@ if app_mode == "📈 個股籌碼圖表":
           lockedAnchorPrice = null;
           lockedAnchorIdx = null;
           currentHoverPrice = null;
+          activeBarIdx = null;
+          activeLineY = null;
           initDefault();
         }} else if (e.key === "ArrowUp") {{
           e.preventDefault();
@@ -4742,6 +4799,20 @@ if app_mode == "📈 個股籌碼圖表":
         }} else if (e.key === "ArrowRight" && e.shiftKey) {{
           e.preventDefault();
           triggerPanStep(+1);
+        }} else if (e.key === "ArrowLeft" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {{
+          e.preventDefault();
+          e.stopPropagation();
+          const baseIdx = (activeBarIdx !== null && Number.isFinite(activeBarIdx))
+            ? activeBarIdx
+            : (totalBars - 1);
+          moveCrosshairToBar(baseIdx - 1, activeLineY);
+        }} else if (e.key === "ArrowRight" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {{
+          e.preventDefault();
+          e.stopPropagation();
+          const baseIdx = (activeBarIdx !== null && Number.isFinite(activeBarIdx))
+            ? activeBarIdx
+            : (totalBars - 1);
+          moveCrosshairToBar(baseIdx + 1, activeLineY);
         }}
       }});
     }})();
