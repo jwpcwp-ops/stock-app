@@ -61,6 +61,13 @@ MINUTE_PERIOD_LABELS = {
 # 指標組合選單：波段、組合、組合1、組合2、組合3
 INDICATOR_BUTTONS = ["波段", "組合", "組合1", "組合2", "組合3"]
 
+NAV_MODES = [
+    "📈 個股籌碼圖表",
+    "⚡ 9大策略選股",
+    "📋 大戶總表",
+    "📊 基本面與圖表",
+]
+
 ALL_STRATEGIES = [
     "主力底部吃貨",
     "突破前高",
@@ -108,21 +115,43 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
-        @media (max-width: 1024px), (max-height: 560px) {
+        /* 桌機寬螢幕：隱藏手機專用下拉選單，完整保留原有按鈕與 Pills 版面 */
+        @media (min-width: 769px) and (min-height: 561px) {
+            [data-testid="stHorizontalBlock"]:has(.mobile-nav-dd-anchor),
+            [data-testid="stHorizontalBlock"]:has(.mobile-ind-dd-anchor) {
+                display: none !important;
+                height: 0 !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: hidden !important;
+            }
+        }
+
+        /* 手機窄螢幕自適應：隱藏擁擠的桌機分頁按鈕與指標 Pills，改顯示清楚好點的下拉選單 */
+        @media (max-width: 768px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
-                padding-top: 0.02rem !important;
-                padding-left: 0.10rem !important;
-                padding-right: 0.10rem !important;
+                padding-top: 0.03rem !important;
+                padding-left: 0.12rem !important;
+                padding-right: 0.12rem !important;
+            }
+            [data-testid="stHorizontalBlock"]:has([id^="top_go_"]),
+            [data-testid="stHorizontalBlock"]:has(.desktop-ind-pills-anchor) {
+                display: none !important;
+                height: 0 !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: hidden !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
-                gap: 1px !important;
-                margin-bottom: 1px !important;
-                min-height: 17px !important;
+                gap: 2px !important;
+                margin-bottom: 2px !important;
+                min-height: 22px !important;
             }
             [data-testid="stHorizontalBlock"] > div[data-testid="column"],
             [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -131,28 +160,19 @@ st.markdown(
             }
             .stButton button,
             div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 17px !important;
-                min-height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
+                height: 22px !important;
+                min-height: 22px !important;
+                line-height: 20px !important;
+                font-size: 9.5px !important;
+                padding: 0px 3px !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 17px !important;
-                height: 17px !important;
-                font-size: 8px !important;
-                padding-left: 2px !important;
-                padding-right: 2px !important;
-            }
-            div[data-testid="stPills"],
-            div[data-testid="stPills"] button {
-                min-height: 17px !important;
-                height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
-                gap: 1px !important;
+                min-height: 22px !important;
+                height: 22px !important;
+                font-size: 10px !important;
+                padding-left: 4px !important;
+                padding-right: 4px !important;
             }
         }
         .sub-header-14 {
@@ -2854,6 +2874,32 @@ for nav_label, nav_key, col_idx in nav_items:
             st.session_state.app_mode_state = nav_label
             st.rerun()
 
+# 手機窄螢幕專用「分頁切換下拉選單」（與 NAV_MODES 單一清單同步）
+mob_nav_cols = st.columns([0.42, 1.58], gap="small")
+with mob_nav_cols[0]:
+    st.markdown(
+        '<span class="mobile-nav-dd-anchor"></span>'
+        '<div style="color:#00FFFF; font-size:10px; font-weight:bold; white-space:nowrap; line-height:22px;">分頁</div>',
+        unsafe_allow_html=True,
+    )
+with mob_nav_cols[1]:
+    cur_mode_val = (
+        st.session_state.app_mode_state
+        if st.session_state.app_mode_state in NAV_MODES
+        else NAV_MODES[0]
+    )
+    picked_mode_mob = st.selectbox(
+        "分頁切換",
+        NAV_MODES,
+        index=NAV_MODES.index(cur_mode_val),
+        label_visibility="collapsed",
+        key="mobile_nav_mode_select",
+    )
+    if picked_mode_mob != st.session_state.app_mode_state:
+        st.session_state.auto_flip_active = False
+        st.session_state.app_mode_state = picked_mode_mob
+        st.rerun()
+
 # ★【自動翻閱秒數設定區 - 實際計時參數】★ 這裡傳入實際翻閱間隔（秒）
 st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS  # <--- 確保實際計時同步為 20 秒
 mount_keyboard_and_auto_flip(
@@ -2948,12 +2994,15 @@ if app_mode == "📈 個股籌碼圖表":
         default_ind_val = (
             st.session_state.default_indicator_override
             if st.session_state.default_indicator_override in INDICATOR_BUTTONS
-            else "組合"
+            else st.session_state.get("pills_ind", "組合")
         )
+        if default_ind_val not in INDICATOR_BUTTONS:
+            default_ind_val = "組合"
         if st.session_state.default_indicator_override:
             st.session_state["pills_ind"] = default_ind_val
             st.session_state.default_indicator_override = None
 
+        st.markdown('<span class="desktop-ind-pills-anchor"></span>', unsafe_allow_html=True)
         selected_indicator = (
             st.pills(
                 "指標",
@@ -2965,6 +3014,33 @@ if app_mode == "📈 個股籌碼圖表":
             )
             or "組合"
         )
+
+        # 手機窄螢幕專用「指標組合下拉選單」（與 INDICATOR_BUTTONS 單一清單與 pills_ind 同步）
+        mob_ind_cols = st.columns([0.48, 1.52], gap="small")
+        with mob_ind_cols[0]:
+            st.markdown(
+                '<span class="mobile-ind-dd-anchor"></span>'
+                '<div style="color:#00FFFF; font-size:9.5px; font-weight:bold; white-space:nowrap; line-height:22px;">指標</div>',
+                unsafe_allow_html=True,
+            )
+        with mob_ind_cols[1]:
+            cur_ind_choice = (
+                st.session_state.get("pills_ind", selected_indicator)
+                if st.session_state.get("pills_ind", selected_indicator) in INDICATOR_BUTTONS
+                else "組合"
+            )
+            picked_ind_mob = st.selectbox(
+                "指標組合下拉",
+                INDICATOR_BUTTONS,
+                index=INDICATOR_BUTTONS.index(cur_ind_choice),
+                label_visibility="collapsed",
+                key="mobile_indicator_select",
+            )
+            if picked_ind_mob != cur_ind_choice:
+                st.session_state["pills_ind"] = picked_ind_mob
+                st.session_state.default_indicator_override = picked_ind_mob
+                selected_indicator = picked_ind_mob
+                st.rerun()
 
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
