@@ -105,7 +105,55 @@ st.markdown(
             padding-right: 0.22rem !important;
             max-width: 100% !important;
             height: 100vh !important;
+            max-height: 100vh !important;
             overflow: hidden !important;
+        }
+        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
+        @media (max-width: 1024px), (max-height: 560px) {
+            html, body, [data-testid="stAppViewContainer"], .main, .block-container {
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                overflow: hidden !important;
+                padding-top: 0.02rem !important;
+                padding-left: 0.10rem !important;
+                padding-right: 0.10rem !important;
+            }
+            [data-testid="stHorizontalBlock"] {
+                flex-wrap: nowrap !important;
+                gap: 1px !important;
+                margin-bottom: 1px !important;
+                min-height: 17px !important;
+            }
+            [data-testid="stHorizontalBlock"] > div[data-testid="column"],
+            [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+                min-width: 0 !important;
+                flex-shrink: 1 !important;
+            }
+            .stButton button,
+            div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
+                height: 17px !important;
+                min-height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
+                padding: 0px 1px !important;
+            }
+            [data-testid="stSelectbox"] div[data-baseweb="select"],
+            [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+                min-height: 17px !important;
+                height: 17px !important;
+                font-size: 8px !important;
+                padding-left: 2px !important;
+                padding-right: 2px !important;
+            }
+            div[data-testid="stPills"],
+            div[data-testid="stPills"] button {
+                min-height: 17px !important;
+                height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
+                padding: 0px 1px !important;
+                gap: 1px !important;
+            }
         }
         .sub-header-14 {
             font-size: 16px !important;
@@ -4263,9 +4311,12 @@ if app_mode == "📈 個股籌碼圖表":
         const headerX = plotLeft + b.width * 0.010;
         const headerY = b.top + b.height * (ax1TopFrac + 0.014);
 
-        const fontHeaderDyn = b.width < 1180
-          ? "10.2px Arial, 'Microsoft JhengHei', sans-serif"
-          : "11.2px Arial, 'Microsoft JhengHei', sans-serif";
+        const isCompactMobile = (b.width < 960 || b.height < 420);
+        const fontHeaderDyn = b.width < 760
+          ? "7.6px Arial, 'Microsoft JhengHei', sans-serif"
+          : (b.width < 1180
+            ? "9.2px Arial, 'Microsoft JhengHei', sans-serif"
+            : "11.2px Arial, 'Microsoft JhengHei', sans-serif");
         const prefixTitle = `[${{stockCode}}] ${{stockName}}`;
         drawOutlinedText(prefixTitle, headerX, headerY, "#FFFFFF", fontHeaderDyn, 1.4);
         let hx = headerX + ctx.measureText(prefixTitle).width + 8.0;
@@ -4289,9 +4340,11 @@ if app_mode == "📈 個股籌碼圖表":
         drawOutlinedText(`逆序:${{r.rev_no}}`, hx, headerY, "#00FFFF", fontHeaderDyn, 1.4);
 
         if (r.ma_items && r.ma_items.length > 0) {{
-          const maY = headerY + 20;
+          const maY = headerY + (isCompactMobile ? 12 : 20);
           let curX = headerX;
-          const fontMa = "12px Arial, 'Microsoft JhengHei', sans-serif";
+          const fontMa = isCompactMobile
+            ? "8.5px Arial, 'Microsoft JhengHei', sans-serif"
+            : "12px Arial, 'Microsoft JhengHei', sans-serif";
           r.ma_items.forEach((m) => {{
             drawOutlinedText(m.text, curX, maY, m.color, fontMa, 1.4);
             curX += ctx.measureText(m.text).width + 16.0;
@@ -4315,7 +4368,11 @@ if app_mode == "📈 個股籌碼圖表":
           ctx.restore();
         }}
 
-        const fontSub = "12px Arial, 'Microsoft JhengHei', sans-serif";
+        const fontSub = b.width < 760
+          ? "8.2px Arial, 'Microsoft JhengHei', sans-serif"
+          : (isCompactMobile
+            ? "9.5px Arial, 'Microsoft JhengHei', sans-serif"
+            : "12px Arial, 'Microsoft JhengHei', sans-serif");
         const dotX = plotLeft + b.width * 0.004;
         if (isFourPane) {{
           const y1 = b.top + b.height * (sub1TopFrac + 0.014);
@@ -4370,7 +4427,22 @@ if app_mode == "📈 個股籌碼圖表":
         positionVerticalHudBox(lineX, lineY);
       }}
 
+      function fitIframeToViewport() {{
+        try {{
+          if (window.frameElement && window.parent) {{
+            const parentH = window.parent.innerHeight || document.documentElement.clientHeight;
+            const rect = window.frameElement.getBoundingClientRect();
+            const availH = Math.max(220, Math.floor(parentH - rect.top - 2));
+            if (Math.abs(window.frameElement.clientHeight - availH) > 2) {{
+              window.frameElement.style.height = availH + "px";
+              window.frameElement.setAttribute("height", String(availH));
+            }}
+          }}
+        }} catch (e) {{}}
+      }}
+
       function initDefault() {{
+        fitIframeToViewport();
         setVerticalHudVisible(false);
         const b = getImgBounds();
         if (totalBars > 0 && b.width > 0) {{
@@ -4382,7 +4454,13 @@ if app_mode == "📈 個股籌碼圖表":
 
       img.addEventListener("load", initDefault);
       window.addEventListener("resize", initDefault);
-      setTimeout(initDefault, 80);
+      try {{
+        if (window.parent) {{
+          window.parent.addEventListener("resize", initDefault);
+        }}
+      }} catch (e) {{}}
+      setTimeout(initDefault, 50);
+      setTimeout(initDefault, 220);
 
       let leftMouseDownActive = false;
       let leftMouseStartX = 0;
