@@ -2618,7 +2618,7 @@ DEFAULTS = {
     "show_qt_guide": False,
     "chip_1w_threshold_val": 0.00,
     "auto_flip_active": False,
-    "auto_flip_interval": 10,
+    "auto_flip_interval": 20,#設定秒數位置
     "k_pan_offset": 0,
     "ma_active_map": {
         "5": False,
@@ -2779,7 +2779,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
     )
 
 # ---------------------------------------------------------
-# 8. 頂部導航列（含股票選單、PgUp / PgDn、10秒自動翻閱停住按鈕）
+# 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
 top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
 
@@ -2811,9 +2811,16 @@ with top_cols[2]:
         step_stock_index(+1, len(stock_options))
 
 with top_cols[3]:
+    # ★【自動翻閱秒數設定區 - 顯示文字】★ 若要改秒數，請同步修改下方數字與 DEFAULTS["auto_flip_interval"]
+    AUTO_FLIP_SECONDS = 20  # <--- 在這裡改顯示秒數（目前設為 20 秒）
     flip_on = bool(st.session_state.auto_flip_active)
-    flip_label = "⏸ 停住(10s)" if flip_on else "▶ 10s翻閱"
-    if st.button(flip_label, key="top_auto_flip_btn", use_container_width=True, help="每10秒自動切下一檔，點一下即停住"):
+    flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
+    if st.button(
+        flip_label,
+        key="top_auto_flip_btn",
+        use_container_width=True,
+        help=f"每{AUTO_FLIP_SECONDS}秒自動切下一檔，點一下即停住",
+    ):
         st.session_state.auto_flip_active = not flip_on
         st.rerun()
     if flip_on:
@@ -2847,6 +2854,8 @@ for nav_label, nav_key, col_idx in nav_items:
             st.session_state.app_mode_state = nav_label
             st.rerun()
 
+# ★【自動翻閱秒數設定區 - 實際計時參數】★ 這裡傳入實際翻閱間隔（秒）
+st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS  # <--- 確保實際計時同步為 20 秒
 mount_keyboard_and_auto_flip(
     len(stock_options),
     st.session_state.auto_flip_active,
