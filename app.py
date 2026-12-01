@@ -648,6 +648,143 @@ def _jump_to_chart_with_code(picked_code, picked_name=""):
         pass
     st.rerun()
 
+
+FIXED_PE_OVERRIDES_FILE = "fixed_pe_overrides.json"
+
+def _load_fixed_pe_overrides():
+    if os.path.exists(FIXED_PE_OVERRIDES_FILE):
+        try:
+            with open(FIXED_PE_OVERRIDES_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+def _save_fixed_pe_overrides(overrides_dict):
+    try:
+        with open(FIXED_PE_OVERRIDES_FILE, "w", encoding="utf-8") as f:
+            json.dump(overrides_dict, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"儲存固定式PE覆寫設定失敗: {e}")
+
+def _histock_pe_url(stock_id):
+    clean_id = _clean_code(stock_id)
+    return f"https://histock.tw/stock/{clean_id}/%E6%9C%AC%E7%9B%8A%E6%AF%94"
+
+def _parse_histock_pe_grid_from_html(html_txt):
+    """
+    從 HiStock 本益比頁面解析歷史本益比表格（5欄 x 13列 = 65格），
+    回傳 list[float]（最多 65 筆）。若無法解析則回傳 []。
+    """
+    try:
+        tables = pd.read_html(html_txt)
+    except Exception:
+        return []
+
+    best_vals = []
+    for tbl in tables:
+        if tbl is None or tbl.empty or tbl.shape[1] < 2:
+            continue
+        tbl_str = tbl.astype(str)
+        txt_joined = " ".join(tbl_str.values.ravel().tolist())
+        if "本益比" not in txt_joined and "/" not in txt_joined:
+            continue
+        pe_vals = []
+        for r_i in range(len(tbl_str)):
+            for c_i in range(tbl_str.shape[1]):
+                cell_v = tbl_str.iloc[r_i, c_i].strip()
+                if "/" in cell_v and len(cell_v) <= 10:
+                    continue
+                fv = _parse_pos_float(cell_v)
+                if fv is not None and 0.5 <= fv <= 500.0:
+                    pe_vals.append(float(fv))
+        if len(pe_vals) >= 20:
+            if len(pe_vals) > len(best_vals):
+                best_vals = pe_vals[:65]
+    return best_vals
+
+@st.cache_data(ttl=3600)
+def fetch_histock_fixed_pe_data(stock_id):
+    """
+    抓取 HiStock 本益比頁歷史高低資料（以 65 格本益比總和/65 產生暫定高，最低點為低）。
+    """
+    clean_id = _clean_code(stock_id)
+    url = _histock_pe_url(clean_id)
+    pe_vals = []
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": "https://histock.tw/",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
+            raw_bytes = resp.read()
+        html_txt = raw_bytes.decode("utf-8", errors="ignore")
+        if "本益比" not in html_txt:
+            html_txt = raw_bytes.decode("big5", errors="ignore")
+        pe_vals = _parse_histock_pe_grid_from_html(html_txt)
+    except Exception as e:
+        print(f"HiStock 本益比抓取失敗 ({clean_id}): {e}")
+
+    if len(pe_vals) >= 10:
+        arr = np.array(pe_vals, dtype=float)
+        grid_count = len(arr)
+        total_sum = float(np.sum(arr))
+        low_pe = round(float(np.min(arr)), 2)
+        tentative_high_pe = round(total_sum / float(grid_count), 2)
+        return {
+            "source": "histock_live",
+            "url": url,
+            "grid_count": grid_count,
+            "total_sum": round(total_sum, 2),
+            "low_pe": low_pe,
+            "tentative_high_pe": tentative_high_pe,
+            "raw_max_pe": round(float(np.max(arr)), 2),
+        }
+
+    return {
+        "source": "manual_needed",
+        "url": url,
+        "grid_count": 0,
+        "total_sum": None,
+        "low_pe": None,
+        "tentative_high_pe": None,
+        "raw_max_pe": None,
+    }
+
+def compute_fixed_pe_ladder(low_pe, high_pe, eps_4q):
+    """
+    依低 PE 與高 PE 做 5 等分展開成六階倍數（特價、便宜、合理下緣、合理上緣、昂貴、瘋狂），
+    並乘上近 4 季 EPS 得出各區間價位。
+    """
+    if low_pe is None or high_pe is None:
+        return None
+    low_f = float(low_pe)
+    high_f = float(high_pe)
+    if high_f <= low_f:
+        high_f = round(low_f + 1.0, 2)
+    step = (high_f - low_f) / 5.0
+    mults = [round(low_f + i * step, 2) for i in range(6)]
+    labels = ["特價", "便宜", "合理(下緣)", "合理(上緣)", "昂貴", "瘋狂"]
+    prices = []
+    for m in mults:
+        if eps_4q is not None and float(eps_4q) > 0:
+            prices.append(f"{float(eps_4q) * m:.1f}")
+        else:
+            prices.append("--")
+    return {
+        "low_pe": round(low_f, 2),
+        "high_pe": round(high_f, 2),
+        "step_pe": round(step, 2),
+        "mults": mults,
+        "labels": labels,
+        "prices": prices,
+    }
+
 # ---------------------------------------------------------
 # 5. 本地快取、行情抓取與基本面查詢
 # ---------------------------------------------------------
@@ -1033,195 +1170,6 @@ def _fetch_tpex_pe_yield(stock_id):
         except Exception:
             continue
     return pe_found, yld_found
-
-
-def _recent_year_months_yyyymmdd01(n_months=7):
-    now = datetime.today()
-    y, m = now.year, now.month
-    out = []
-    for _ in range(max(1, int(n_months))):
-        out.append(f"{y:04d}{m:02d}01")
-        m -= 1
-        if m == 0:
-            m = 12
-            y -= 1
-    out.reverse()
-    return out
-
-
-def _recent_roc_year_months(n_months=7):
-    now = datetime.today()
-    y, m = now.year, now.month
-    out = []
-    for _ in range(max(1, int(n_months))):
-        roc_y = y - 1911 if y >= 1912 else y
-        out.append(f"{roc_y:03d}/{m:02d}")
-        m -= 1
-        if m == 0:
-            m = 12
-            y -= 1
-    out.reverse()
-    return out
-
-
-def _parse_roc_date_to_ymd(roc_str):
-    s = str(roc_str).strip()
-    parts = s.split("/")
-    if len(parts) == 3 and parts[0].isdigit():
-        y = int(parts[0])
-        if y < 1911:
-            y += 1911
-        return f"{y:04d}/{parts[1].zfill(2)}/{parts[2].zfill(2)}"
-    return s.replace("-", "/")
-
-
-@st.cache_data(ttl=1800)
-def fetch_twse_bwibbu_history_60_120(stock_id, n_months=7):
-    """
-    直接從證交所 BWIBBU 抓取近數月每日官方本益比序列（並依日期排序去重），
-    回傳 dict:
-      latest_date, latest_pe, avg_pe_60, avg_pe_120,
-      cnt_60, cnt_120, total_valid_days, records
-    """
-    clean_id = str(stock_id).strip().replace(".0", "")
-    empty_out = {
-        "latest_date": "",
-        "latest_pe": None,
-        "avg_pe_60": None,
-        "avg_pe_120": None,
-        "cnt_60": 0,
-        "cnt_120": 0,
-        "total_valid_days": 0,
-        "records": [],
-    }
-    if not clean_id or clean_id == "99991":
-        return empty_out
-
-    code_4 = clean_id.zfill(4) if clean_id.isdigit() else clean_id
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        "Referer": "https://www.twse.com.tw/zh/trading/historical/bwibbu.html",
-    }
-    date_to_pe = {}
-
-    for ym_day in _recent_year_months_yyyymmdd01(n_months=n_months):
-        url = (
-            f"https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU"
-            f"?date={ym_day}&stockNo={code_4}&response=json"
-        )
-        try:
-            data = _fetch_json_url(url, headers=headers, timeout=8)
-            if isinstance(data, dict) and data.get("stat") == "OK" and data.get("data"):
-                fields = [str(f).strip() for f in data.get("fields", [])]
-                pe_idx = fields.index("本益比") if "本益比" in fields else 4
-                for r_item in data["data"]:
-                    if not isinstance(r_item, list) or len(r_item) <= pe_idx:
-                        continue
-                    dt_ymd = _parse_roc_date_to_ymd(r_item[0])
-                    pe_val = _parse_pos_float(r_item[pe_idx])
-                    if dt_ymd and pe_val is not None and pe_val > 0:
-                        date_to_pe[dt_ymd] = float(pe_val)
-        except Exception:
-            continue
-
-    if not date_to_pe:
-        return empty_out
-
-    sorted_items = sorted(date_to_pe.items(), key=lambda kv: kv[0])
-    pe_series = [v for _, v in sorted_items]
-    pe_60 = pe_series[-60:]
-    pe_120 = pe_series[-120:]
-
-    return {
-        "latest_date": sorted_items[-1][0],
-        "latest_pe": round(float(pe_series[-1]), 2),
-        "avg_pe_60": round(float(sum(pe_60)) / len(pe_60), 2) if pe_60 else None,
-        "avg_pe_120": round(float(sum(pe_120)) / len(pe_120), 2) if pe_120 else None,
-        "cnt_60": len(pe_60),
-        "cnt_120": len(pe_120),
-        "total_valid_days": len(pe_series),
-        "records": sorted_items,
-    }
-
-
-@st.cache_data(ttl=1800)
-def fetch_tpex_bwibbu_history_60_120(stock_id, n_months=7):
-    """
-    上櫃標的對應抓取櫃買中心每日歷史本益比序列，計算近 60 日與近 120 日平均本益比。
-    """
-    clean_id = str(stock_id).strip().replace(".0", "")
-    empty_out = {
-        "latest_date": "",
-        "latest_pe": None,
-        "avg_pe_60": None,
-        "avg_pe_120": None,
-        "cnt_60": 0,
-        "cnt_120": 0,
-        "total_valid_days": 0,
-        "records": [],
-    }
-    if not clean_id or clean_id == "99991":
-        return empty_out
-
-    code_4 = clean_id.zfill(4) if clean_id.isdigit() else clean_id
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        "Referer": "https://www.tpex.org.tw/",
-    }
-    date_to_pe = {}
-
-    for ym_roc in _recent_roc_year_months(n_months=n_months):
-        url = (
-            f"https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/"
-            f"pera_result.php?l=zh-tw&d={ym_roc}&stkno={code_4}&o=json"
-        )
-        try:
-            data = _fetch_json_url(url, headers=headers, timeout=8)
-            if isinstance(data, dict) and data.get("aaData"):
-                for r_item in data["aaData"]:
-                    if not isinstance(r_item, list) or len(r_item) < 3:
-                        continue
-                    dt_ymd = _parse_roc_date_to_ymd(r_item[0])
-                    pe_val = _parse_pos_float(r_item[2])
-                    if dt_ymd and pe_val is not None and pe_val > 0:
-                        date_to_pe[dt_ymd] = float(pe_val)
-        except Exception:
-            continue
-
-    if not date_to_pe:
-        return empty_out
-
-    sorted_items = sorted(date_to_pe.items(), key=lambda kv: kv[0])
-    pe_series = [v for _, v in sorted_items]
-    pe_60 = pe_series[-60:]
-    pe_120 = pe_series[-120:]
-
-    return {
-        "latest_date": sorted_items[-1][0],
-        "latest_pe": round(float(pe_series[-1]), 2),
-        "avg_pe_60": round(float(sum(pe_60)) / len(pe_60), 2) if pe_60 else None,
-        "avg_pe_120": round(float(sum(pe_120)) / len(pe_120), 2) if pe_120 else None,
-        "cnt_60": len(pe_60),
-        "cnt_120": len(pe_120),
-        "total_valid_days": len(pe_series),
-        "records": sorted_items,
-    }
-
-
-def get_official_rolling_pe_60_120(stock_id, n_months=7):
-    """
-    優先以證交所 TWSE BWIBBU 官方歷史本益比資料為主；若查無上市紀錄則補查 TPEx 櫃買中心。
-    """
-    twse_res = fetch_twse_bwibbu_history_60_120(stock_id, n_months=n_months)
-    if twse_res.get("total_valid_days", 0) > 0:
-        twse_res["source"] = "TWSE BWIBBU"
-        return twse_res
-    tpex_res = fetch_tpex_bwibbu_history_60_120(stock_id, n_months=n_months)
-    if tpex_res.get("total_valid_days", 0) > 0:
-        tpex_res["source"] = "TPEx"
-        return tpex_res
-    twse_res["source"] = "TWSE BWIBBU"
-    return twse_res
 
 def _fetch_twse_pe_yield(stock_id):
     clean_id = str(stock_id).strip().replace(".0", "")
@@ -5736,48 +5684,67 @@ elif app_mode == "📊 基本面與圖表":
             )
     else:
         # -----------------------------------------------------
-        # 個股模式：近4季EPS * 滾動式本益比（近60日與近120日平均本益比，來源：證交所 BWIBBU）
+        # 個股模式：近4季EPS * 滾動式本益比（近60日平均本益比）
         # -----------------------------------------------------
         _tab4_fund = fetch_stock_fundamentals(stock_id)
         _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
-        _bw_info = get_official_rolling_pe_60_120(stock_id, n_months=7)
 
-        _hist_5 = fetch_raw_history(stock_id, "日線", 5)
+        _hist_60 = fetch_raw_history(stock_id, "日線", 60)
         _eps_4q_num = _fb_eps4q if _fb_eps4q is not None else _parse_pos_float(
             str(_tab4_fund.get("eps_4q_str", "")).replace("元", "")
         )
 
         _latest_close_val = None
-        _base_date_str = datetime.today().strftime("%Y/%m/%d")
-        if _hist_5:
-            _base_date_str = str(_hist_5[-1].get("date", _base_date_str)).split(" ")[0]
-            for _item_h5 in reversed(_hist_5):
-                _c_tmp5 = _parse_pos_float(_item_h5.get("close"))
-                if _c_tmp5 is not None and _c_tmp5 > 0:
-                    _latest_close_val = float(_c_tmp5)
+        if _hist_60:
+            for _item_h in reversed(_hist_60):
+                _c_tmp = _parse_pos_float(_item_h.get("close"))
+                if _c_tmp is not None and _c_tmp > 0:
+                    _latest_close_val = float(_c_tmp)
                     break
-        if _bw_info.get("latest_date"):
-            _base_date_str = _bw_info["latest_date"]
+        if _latest_close_val is None:
+            _hist_5 = fetch_raw_history(stock_id, "日線", 5)
+            if _hist_5:
+                for _item_h5 in reversed(_hist_5):
+                    _c_tmp5 = _parse_pos_float(_item_h5.get("close"))
+                    if _c_tmp5 is not None and _c_tmp5 > 0:
+                        _latest_close_val = float(_c_tmp5)
+                        break
         _close_disp = f"{_latest_close_val:.2f}" if _latest_close_val is not None else "--"
 
-        _avg_pe_60d = _bw_info.get("avg_pe_60")
-        _avg_pe_120d = _bw_info.get("avg_pe_120")
+        _avg_pe_60d = None
+        _base_date_str = datetime.today().strftime("%Y/%m/%d")
+        if _hist_60:
+            _base_date_str = str(_hist_60[-1].get("date", _base_date_str)).split(" ")[0]
+            if _eps_4q_num and _eps_4q_num > 0:
+                _closes_60 = [float(x["close"]) for x in _hist_60 if x.get("close")]
+                if _closes_60:
+                    _avg_pe_60d = (sum(_closes_60) / len(_closes_60)) / _eps_4q_num
+
         _latest_q_label = _fb_q_labels[0] if _fb_q_labels else "近4季"
 
-        def _build_pe_price_cells(avg_pe_val, eps4q_val):
-            mults = [0.618, 0.800, 1.000, 1.200, 1.382]
-            if avg_pe_val is not None and avg_pe_val > 0:
-                pe_c = [f"{avg_pe_val * m:.2f}" for m in mults]
-                if eps4q_val is not None and eps4q_val > 0:
-                    pr_c = [f"{int(round(eps4q_val * avg_pe_val * m))}" for m in mults]
-                else:
-                    pr_c = ["--", "--", "--", "--", "--"]
-                return pe_c, pr_c
-            return ["--", "--", "--", "--", "--"], ["--", "--", "--", "--", "--"]
+        if _avg_pe_60d is None:
+            _avg_pe_60d = _parse_pos_float(str(_tab4_fund.get("pe_str", "")).replace("倍", ""))
 
-        _eps4q_disp = f"{_eps_4q_num:.2f}" if _eps_4q_num is not None else "--"
-        _pe_cells_60, _pr_cells_60 = _build_pe_price_cells(_avg_pe_60d, _eps_4q_num)
-        _pe_cells_120, _pr_cells_120 = _build_pe_price_cells(_avg_pe_120d, _eps_4q_num)
+        if _eps_4q_num and _eps_4q_num > 0 and _avg_pe_60d and _avg_pe_60d > 0:
+            _pe_0618 = _avg_pe_60d * 0.618
+            _pe_0800 = _avg_pe_60d * 0.800
+            _pe_1000 = _avg_pe_60d * 1.000
+            _pe_1200 = _avg_pe_60d * 1.200
+            _pe_1382 = _avg_pe_60d * 1.382
+
+            _p_special = int(round(_eps_4q_num * _pe_0618))
+            _p_cheap   = int(round(_eps_4q_num * _pe_0800))
+            _p_fair    = int(round(_eps_4q_num * _pe_1000))
+            _p_exp     = int(round(_eps_4q_num * _pe_1200))
+            _p_crazy   = int(round(_eps_4q_num * _pe_1382))
+
+            _eps4q_disp = f"{_eps_4q_num:.2f}"
+            _pe_cells = [f"{_pe_0618:.2f}", f"{_pe_0800:.2f}", f"{_pe_1000:.2f}", f"{_pe_1200:.2f}", f"{_pe_1382:.2f}"]
+            _pr_cells = [f"{_p_special}", f"{_p_cheap}", f"{_p_fair}", f"{_p_exp}", f"{_p_crazy}"]
+        else:
+            _eps4q_disp = f"{_eps_4q_num:.2f}" if _eps_4q_num is not None else "--"
+            _pe_cells = ["--", "--", "--", "--", "--"]
+            _pr_cells = ["--", "--", "--", "--", "--"]
 
         _main_left, _main_right = st.columns([1.15, 1.0])
 
@@ -5873,11 +5840,11 @@ elif app_mode == "📊 基本面與圖表":
                   <td class="rpe-peach">平均本益比</td>
                 </tr>
                 <tr>
-                  <td class="rpe-white">{_pe_cells_60[0]}</td>
-                  <td class="rpe-white">{_pe_cells_60[1]}</td>
-                  <td class="rpe-hi-yellow">{_pe_cells_60[2]}</td>
-                  <td class="rpe-white">{_pe_cells_60[3]}</td>
-                  <td class="rpe-white">{_pe_cells_60[4]}</td>
+                  <td class="rpe-white">{_pe_cells[0]}</td>
+                  <td class="rpe-white">{_pe_cells[1]}</td>
+                  <td class="rpe-hi-yellow">{_pe_cells[2]}</td>
+                  <td class="rpe-white">{_pe_cells[3]}</td>
+                  <td class="rpe-white">{_pe_cells[4]}</td>
                 </tr>
                 <tr>
                   <td class="rpe-peach">特價</td>
@@ -5887,68 +5854,199 @@ elif app_mode == "📊 基本面與圖表":
                   <td class="rpe-peach">瘋狂</td>
                 </tr>
                 <tr>
-                  <td class="rpe-white">{_pr_cells_60[0]}</td>
-                  <td class="rpe-white">{_pr_cells_60[1]}</td>
-                  <td class="rpe-white">{_pr_cells_60[2]}</td>
-                  <td class="rpe-white">{_pr_cells_60[3]}</td>
-                  <td class="rpe-white">{_pr_cells_60[4]}</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">0.618*</td>
-                  <td class="rpe-peach">0.8*</td>
-                  <td class="rpe-peach">近120日</td>
-                  <td class="rpe-peach">1.2*</td>
-                  <td class="rpe-peach">1.382*</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                  <td class="rpe-peach">平均本益比</td>
-                </tr>
-                <tr>
-                  <td class="rpe-white">{_pe_cells_120[0]}</td>
-                  <td class="rpe-white">{_pe_cells_120[1]}</td>
-                  <td class="rpe-hi-yellow">{_pe_cells_120[2]}</td>
-                  <td class="rpe-white">{_pe_cells_120[3]}</td>
-                  <td class="rpe-white">{_pe_cells_120[4]}</td>
-                </tr>
-                <tr>
-                  <td class="rpe-peach">特價</td>
-                  <td class="rpe-peach">便宜</td>
-                  <td class="rpe-peach">合理</td>
-                  <td class="rpe-peach">昂貴</td>
-                  <td class="rpe-peach">瘋狂</td>
-                </tr>
-                <tr>
-                  <td class="rpe-white">{_pr_cells_120[0]}</td>
-                  <td class="rpe-white">{_pr_cells_120[1]}</td>
-                  <td class="rpe-white">{_pr_cells_120[2]}</td>
-                  <td class="rpe-white">{_pr_cells_120[3]}</td>
-                  <td class="rpe-white">{_pr_cells_120[4]}</td>
+                  <td class="rpe-white">{_pr_cells[0]}</td>
+                  <td class="rpe-white">{_pr_cells[1]}</td>
+                  <td class="rpe-white">{_pr_cells[2]}</td>
+                  <td class="rpe-white">{_pr_cells[3]}</td>
+                  <td class="rpe-white">{_pr_cells[4]}</td>
                 </tr>
               </table>
             </div>
             """
             st.markdown(_rolling_pe_html, unsafe_allow_html=True)
 
-            _bw_caption = (
-                f"本益比資料來源：{_bw_info.get('source', 'TWSE BWIBBU')}（近60日有效 {_bw_info.get('cnt_60', 0)} 日、"
-                f"近120日有效 {_bw_info.get('cnt_120', 0)} 日，最新本益比 {_bw_info.get('latest_pe') if _bw_info.get('latest_pe') is not None else '--'}）"
-            )
             if _fb_q_vals:
                 _q_cols = _fb_q_labels if len(_fb_q_labels) == len(_fb_q_vals) else [f"近第{i+1}季" for i in range(len(_fb_q_vals))]
                 _q_df = pd.DataFrame([dict(zip(_q_cols, [f"{v:.2f}" for v in _fb_q_vals]))])
                 _q_df["近4季合計"] = _eps4q_disp
-                st.caption(f"資料來源：富邦證券單季損益表 (zcq_{stock_id}.djhtm) ｜ {_bw_caption}")
+                st.caption(f"資料來源：富邦證券單季損益表 (zcq_{stock_id}.djhtm)")
                 st.dataframe(_q_df, use_container_width=True, hide_index=True)
+
+            _fixed_overrides_all = _load_fixed_pe_overrides()
+            _code_key = _clean_code(stock_id)
+            _saved_ov = _fixed_overrides_all.get(_code_key, {})
+            _h_info = fetch_histock_fixed_pe_data(_code_key)
+
+            _default_low = _saved_ov.get("low_pe")
+            if _default_low is None:
+                _default_low = _h_info["low_pe"] if _h_info["low_pe"] is not None else 12.0
+
+            _default_high = _saved_ov.get("high_pe")
+            if _default_high is None:
+                _default_high = (
+                    _h_info["tentative_high_pe"]
+                    if _h_info["tentative_high_pe"] is not None
+                    else 20.0
+                )
+
+            _f_ctrl1, _f_ctrl2, _f_ctrl3, _f_ctrl4 = st.columns([1.0, 1.0, 1.05, 0.95])
+            with _f_ctrl1:
+                _f_low_in = st.number_input(
+                    "固定低PE(自填可覆寫)",
+                    min_value=0.5,
+                    max_value=300.0,
+                    value=float(_default_low),
+                    step=0.1,
+                    format="%.2f",
+                    key=f"fixed_low_pe_{_code_key}",
+                )
+            with _f_ctrl2:
+                _f_high_in = st.number_input(
+                    "固定高PE(暫定均高/自填)",
+                    min_value=0.5,
+                    max_value=500.0,
+                    value=float(_default_high),
+                    step=0.1,
+                    format="%.2f",
+                    key=f"fixed_high_pe_{_code_key}",
+                )
+            with _f_ctrl3:
+                st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
+                st.link_button(
+                    "🔗 查核 HiStock",
+                    _h_info["url"],
+                    use_container_width=True,
+                )
+            with _f_ctrl4:
+                st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
+                if st.button("💾 儲存覆寫", key=f"save_fixed_pe_{_code_key}", use_container_width=True):
+                    _fixed_overrides_all[_code_key] = {
+                        "low_pe": round(float(_f_low_in), 2),
+                        "high_pe": round(float(_f_high_in), 2),
+                        "updated_at": datetime.today().strftime("%Y/%m/%d %H:%M"),
+                    }
+                    _save_fixed_pe_overrides(_fixed_overrides_all)
+                    st.success("已儲存該股固定式PE設定")
+
+            _ladder = compute_fixed_pe_ladder(_f_low_in, _f_high_in, _eps_4q_num)
+            if _h_info["source"] == "histock_live":
+                _src_badge = f"HiStock 抓取 {_h_info['grid_count']} 格｜總和 {_h_info['total_sum']} ÷ {_h_info['grid_count']} = 暫定高 {_h_info['tentative_high_pe']}（最低 {_h_info['low_pe']}）"
             else:
-                st.caption(_bw_caption)
+                _src_badge = "HiStock 連線待查核｜可點左側「查核 HiStock」對照後直接填入低/高 PE 並按「儲存覆寫」"
+
+            _f_mults = _ladder["mults"] if _ladder else ["--"] * 6
+            _f_prices = _ladder["prices"] if _ladder else ["--"] * 6
+
+            _fixed_pe_html = f"""
+            <style>
+              .fpe-wrap {{
+                background-color: #f8fafc;
+                border: 1px solid #94a3b8;
+                border-radius: 6px;
+                padding: 8px 10px;
+                font-family: 'Microsoft JhengHei', Arial, sans-serif;
+                color: #0f172a;
+                margin-top: 4px;
+                margin-bottom: 6px;
+              }}
+              .fpe-title {{
+                font-size: 17px;
+                font-weight: 900;
+                color: #0f172a;
+                margin-bottom: 6px;
+                letter-spacing: 0.4px;
+              }}
+              .fpe-title span {{
+                color: #eab308;
+              }}
+              .fpe-tbl {{
+                width: 100%;
+                border-collapse: collapse;
+                text-align: center;
+                table-layout: fixed;
+                font-size: 12.5px;
+                font-weight: 700;
+              }}
+              .fpe-tbl td {{
+                border: 1px solid #cbd5e1;
+                padding: 5px 3px;
+                white-space: nowrap;
+              }}
+              .fpe-hdr {{
+                background-color: #f4d0c5;
+                color: #7c2d12;
+                font-weight: 800;
+              }}
+              .fpe-hi-yellow {{
+                background-color: #ffff00 !important;
+                color: #000000 !important;
+                font-weight: 900 !important;
+              }}
+              .fpe-sub-lbl {{
+                background-color: #f8fafc;
+                color: #0f172a;
+                font-weight: 800;
+              }}
+              .fpe-val {{
+                background-color: #ffffff;
+                color: #0f172a;
+                font-weight: 800;
+              }}
+            </style>
+            <div class="fpe-wrap">
+              <div class="fpe-title">近4季EPS*<span>固定式</span>本益比(<span>HiStock</span>)</div>
+              <table class="fpe-tbl">
+                <tr>
+                  <td class="fpe-sub-lbl">年度</td>
+                  <td class="fpe-hdr">近4季EPS</td>
+                  <td class="fpe-hdr">特價</td>
+                  <td class="fpe-hdr">便宜</td>
+                  <td class="fpe-hdr">合理(下緣)</td>
+                </tr>
+                <tr>
+                  <td class="fpe-sub-lbl">本益比倍數</td>
+                  <td class="fpe-hi-yellow">{_f_mults[0]}</td>
+                  <td class="fpe-val">{_f_mults[1]}</td>
+                  <td class="fpe-val">{_f_mults[2]}</td>
+                  <td class="fpe-val"></td>
+                </tr>
+                <tr>
+                  <td class="fpe-sub-lbl">{_latest_q_label}</td>
+                  <td class="fpe-hi-yellow">{_eps4q_disp}</td>
+                  <td class="fpe-val">{_f_prices[0]}</td>
+                  <td class="fpe-val">{_f_prices[1]}</td>
+                  <td class="fpe-val">{_f_prices[2]}</td>
+                </tr>
+                <tr>
+                  <td class="fpe-sub-lbl">年度</td>
+                  <td class="fpe-hdr">近4季EPS</td>
+                  <td class="fpe-hdr">合理(上緣)</td>
+                  <td class="fpe-hdr">昂貴</td>
+                  <td class="fpe-hdr">瘋狂</td>
+                </tr>
+                <tr>
+                  <td class="fpe-sub-lbl">本益比倍數</td>
+                  <td class="fpe-val">{_f_prices[3]}</td>
+                  <td class="fpe-val">{_f_mults[3]}</td>
+                  <td class="fpe-val">{_f_mults[4]}</td>
+                  <td class="fpe-hi-yellow">{_f_mults[5]}</td>
+                </tr>
+                <tr>
+                  <td class="fpe-sub-lbl">{_latest_q_label}</td>
+                  <td class="fpe-val">{_eps4q_disp}</td>
+                  <td class="fpe-val">{_f_prices[3]}</td>
+                  <td class="fpe-val">{_f_prices[4]}</td>
+                  <td class="fpe-val">{_f_prices[5]}</td>
+                </tr>
+              </table>
+            </div>
+            """
+            st.markdown(_fixed_pe_html, unsafe_allow_html=True)
+            st.caption(f"📌 {_src_badge}")
 
         with _main_right:
             st.markdown(
-                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區 ｜ [{stock_id}] {stock_name} ｜ 近60/120日證交所本益比</p>',
+                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區 ｜ [{stock_id}] {stock_name}</p>',
                 unsafe_allow_html=True,
             )
             quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
