@@ -1486,6 +1486,308 @@ def fetch_histock_fixed_pe(stock_id, years=5):
         "records": recs,
     }
 
+def build_excel_valuation_workbook(
+    stock_id,
+    stock_name,
+    close_disp,
+    base_date_str,
+    latest_q_label,
+    eps4q_disp,
+    yield_disp,
+    n_years_sel,
+    min_pe_val,
+    eff_max_pe,
+    pe_cells,
+    pr_cells,
+    f_pe_cells,
+    f_pr_cells,
+    tier_info,
+    extreme_mark,
+    ext_cnt,
+    raw_max_disp,
+    eff_max_disp,
+    zcq_data,
+):
+    """
+    依圖片六格估值版面（股票/收盤價/基準日、近4季EPS、特價/便宜/合理(下緣)/合理(上緣)/昂貴/瘋狂）
+    以及滾動式/固定式本益比與富邦單季財報，直接產生可下載的 .xlsx 檔案 (BytesIO)。
+    """
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "估值總表"
+    ws.views.sheetView[0].showGridLines = True
+
+    thin_side = Side(border_style="thin", color="CBD5E1")
+    med_black = Side(border_style="medium", color="0F172A")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    box_border = Border(left=med_black, right=med_black, top=med_black, bottom=med_black)
+
+    font_title = Font(name="Microsoft JhengHei", size=14, bold=True, color="0E7490")
+    font_stock_name = Font(name="Microsoft JhengHei", size=14, bold=True, color="0369A1")
+    font_hdr = Font(name="Microsoft JhengHei", size=11, bold=True, color="1E293B")
+    font_val = Font(name="Microsoft JhengHei", size=11, bold=True, color="0F172A")
+    font_red_hdr = Font(name="Microsoft JhengHei", size=11, bold=True, color="B91C1C")
+    font_hi_black = Font(name="Microsoft JhengHei", size=11, bold=True, color="000000")
+    font_white_bold = Font(name="Microsoft JhengHei", size=11, bold=True, color="FFFFFF")
+
+    fill_white = PatternFill("solid", fgColor="FFFFFF")
+    fill_peach = PatternFill("solid", fgColor="FDE8D7")
+    fill_yellow = PatternFill("solid", fgColor="FFFF00")
+    fill_subhdr = PatternFill("solid", fgColor="E2E8F0")
+    fill_red_alert = PatternFill("solid", fgColor="EF4444")
+    fill_zebra = PatternFill("solid", fgColor="F8FAFC")
+
+    align_c = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    align_r = Alignment(horizontal="right", vertical="center", wrap_text=True)
+
+    # Row 1: 股票 | 名稱 | 收盤價 | 現價 | 基準日 | 日期
+    ws.row_dimensions[1].height = 28
+    ws["A1"] = "股票"
+    ws["B1"] = stock_name or stock_id
+    ws["C1"] = "收盤價"
+    ws["D1"] = _parse_pos_float(close_disp) if _parse_pos_float(close_disp) is not None else close_disp
+    ws["E1"] = "基準日"
+    ws["F1"] = base_date_str
+
+    for col_i in range(1, 7):
+        c = ws.cell(row=1, column=col_i)
+        c.border = box_border
+        c.alignment = align_c
+        if col_i in (1, 3, 5):
+            c.fill = fill_white
+            c.font = font_hdr
+        elif col_i == 2:
+            c.fill = fill_white
+            c.font = font_stock_name
+        elif col_i == 4:
+            c.fill = fill_white
+            c.font = font_stock_name
+            if isinstance(c.value, (int, float)):
+                c.number_format = "0.00"
+        else:
+            c.fill = fill_white
+            c.font = font_hdr
+
+    eps_num = _parse_pos_float(eps4q_disp)
+    q_lbl = latest_q_label or "近4季"
+
+    # 輔助寫入三列一組的估值區塊（年度/近4季EPS/三tier、倍數列、期別/EPS/價格列）
+    def write_three_row_block(start_row, left_top_txt, left_bot_txt, col_names, mult_vals, price_vals, highlight_mult_cols=None, highlight_eps_col=False):
+        highlight_mult_cols = set(highlight_mult_cols or [])
+        ws.row_dimensions[start_row].height = 24
+        ws.row_dimensions[start_row + 1].height = 24
+        ws.row_dimensions[start_row + 2].height = 24
+
+        ws.merge_cells(start_row=start_row, start_column=1, end_row=start_row + 1, end_column=1)
+        c_a = ws.cell(row=start_row, column=1, value=left_top_txt)
+        c_a.fill = fill_peach
+        c_a.font = font_red_hdr
+        c_a.alignment = align_c
+
+        c_b1 = ws.cell(row=start_row, column=2, value="近4季EPS")
+        c_b1.fill = fill_peach
+        c_b1.font = font_hdr
+        c_b1.alignment = align_c
+
+        c_b2 = ws.cell(row=start_row + 1, column=2, value="本益比倍數")
+        c_b2.fill = fill_peach
+        c_b2.font = font_red_hdr
+        c_b2.alignment = align_c
+
+        c_a3 = ws.cell(row=start_row + 2, column=1, value=left_bot_txt)
+        c_a3.fill = fill_white
+        c_a3.font = font_hdr
+        c_a3.alignment = align_c
+
+        c_b3 = ws.cell(row=start_row + 2, column=2, value=eps_num if eps_num is not None else eps4q_disp)
+        c_b3.fill = fill_yellow if highlight_eps_col else fill_white
+        c_b3.font = font_hi_black if highlight_eps_col else font_val
+        c_b3.alignment = align_c
+        if isinstance(c_b3.value, (int, float)):
+            c_b3.number_format = "0.00"
+
+        for idx_k in range(3):
+            col_c = idx_k + 3
+            c_top = ws.cell(row=start_row, column=col_c, value=col_names[idx_k])
+            c_top.fill = fill_peach
+            c_top.font = font_hdr
+            c_top.alignment = align_c
+
+            m_num = _parse_pos_float(mult_vals[idx_k])
+            c_mid = ws.cell(row=start_row + 1, column=col_c, value=m_num if m_num is not None else mult_vals[idx_k])
+            is_hi_m = col_c in highlight_mult_cols
+            c_mid.fill = fill_yellow if is_hi_m else fill_peach
+            c_mid.font = font_hi_black if is_hi_m else font_red_hdr
+            c_mid.alignment = align_c
+            if isinstance(c_mid.value, (int, float)):
+                c_mid.number_format = "0.00"
+
+            p_num = _parse_pos_float(price_vals[idx_k])
+            c_bot = ws.cell(row=start_row + 2, column=col_c, value=p_num if p_num is not None else price_vals[idx_k])
+            c_bot.fill = fill_white
+            c_bot.font = font_val
+            c_bot.alignment = align_c
+            if isinstance(c_bot.value, (int, float)):
+                c_bot.number_format = "0.0"
+
+        for r_i in range(start_row, start_row + 3):
+            for c_i in range(1, 6):
+                ws.cell(row=r_i, column=c_i).border = box_border
+
+    # 滾動式本益比（近60日平均本益比為基準）
+    roll_pe_nums = [_parse_pos_float(v) for v in pe_cells]
+    roll_pr_nums = [_parse_pos_float(v) for v in pr_cells]
+    if all(v is not None for v in roll_pe_nums) and len(roll_pe_nums) >= 5:
+        r_m_lo = [roll_pe_nums[0], roll_pe_nums[1], round((roll_pe_nums[1] + roll_pe_nums[2]) / 2.0, 2)]
+        r_m_hi = [roll_pe_nums[2], roll_pe_nums[3], roll_pe_nums[4]]
+        r_p_lo = [
+            round(eps_num * r_m_lo[0], 1) if eps_num is not None else roll_pr_nums[0],
+            round(eps_num * r_m_lo[1], 1) if eps_num is not None else roll_pr_nums[1],
+            round(eps_num * r_m_lo[2], 1) if eps_num is not None else roll_pr_nums[2],
+        ]
+        r_p_hi = [
+            round(eps_num * r_m_hi[0], 1) if eps_num is not None else roll_pr_nums[2],
+            round(eps_num * r_m_hi[1], 1) if eps_num is not None else roll_pr_nums[3],
+            round(eps_num * r_m_hi[2], 1) if eps_num is not None else roll_pr_nums[4],
+        ]
+    else:
+        r_m_lo = pe_cells[:3]
+        r_m_hi = pe_cells[2:5]
+        r_p_lo = pr_cells[:3]
+        r_p_hi = pr_cells[2:5]
+
+    write_three_row_block(
+        start_row=2,
+        left_top_txt="滾動",
+        left_bot_txt=q_lbl,
+        col_names=["特價", "便宜", "合理(下緣)"],
+        mult_vals=r_m_lo,
+        price_vals=r_p_lo,
+        highlight_mult_cols={3},
+        highlight_eps_col=True,
+    )
+    write_three_row_block(
+        start_row=5,
+        left_top_txt="滾動",
+        left_bot_txt=q_lbl,
+        col_names=["合理(上緣)", "昂貴", "瘋狂"],
+        mult_vals=r_m_hi,
+        price_vals=r_p_hi,
+        highlight_mult_cols={5},
+        highlight_eps_col=True,
+    )
+
+    # 固定式本益比（近 N 年 HiStock 區間）
+    fix_pe_nums = [_parse_pos_float(v) for v in f_pe_cells]
+    fix_pr_nums = [_parse_pos_float(v) for v in f_pr_cells]
+    if all(v is not None for v in fix_pe_nums) and len(fix_pe_nums) >= 5:
+        f_m_lo = [fix_pe_nums[0], fix_pe_nums[1], fix_pe_nums[2]]
+        f_m_hi = [fix_pe_nums[2], fix_pe_nums[3], fix_pe_nums[4]]
+        f_p_lo = [
+            round(eps_num * f_m_lo[0], 1) if eps_num is not None else fix_pr_nums[0],
+            round(eps_num * f_m_lo[1], 1) if eps_num is not None else fix_pr_nums[1],
+            round(eps_num * f_m_lo[2], 1) if eps_num is not None else fix_pr_nums[2],
+        ]
+        f_p_hi = [
+            round(eps_num * f_m_hi[0], 1) if eps_num is not None else fix_pr_nums[2],
+            round(eps_num * f_m_hi[1], 1) if eps_num is not None else fix_pr_nums[3],
+            round(eps_num * f_m_hi[2], 1) if eps_num is not None else fix_pr_nums[4],
+        ]
+    else:
+        f_m_lo = f_pe_cells[:3]
+        f_m_hi = f_pe_cells[2:5]
+        f_p_lo = f_pr_cells[:3]
+        f_p_hi = f_pr_cells[2:5]
+
+    write_three_row_block(
+        start_row=9,
+        left_top_txt=f"固定({n_years_sel}Y)",
+        left_bot_txt=q_lbl,
+        col_names=["特價", "便宜", "合理(下緣)"],
+        mult_vals=f_m_lo,
+        price_vals=f_p_lo,
+        highlight_mult_cols=set(),
+        highlight_eps_col=True,
+    )
+    write_three_row_block(
+        start_row=12,
+        left_top_txt=f"固定({n_years_sel}Y)",
+        left_bot_txt=q_lbl,
+        col_names=["合理(上緣)", "昂貴", "瘋狂"],
+        mult_vals=f_m_hi,
+        price_vals=f_p_hi,
+        highlight_mult_cols={5} if str(extreme_mark) == "1" else set(),
+        highlight_eps_col=True,
+    )
+
+    # 摘要資訊列
+    ws.row_dimensions[15].height = 22
+    summary_pairs = [
+        ("估值區間", tier_info.get("tier", "--")),
+        ("距便宜", f"{tier_info['gap_to_cheap_pct']:+.2f}%" if tier_info.get("gap_to_cheap_pct") is not None else "--"),
+        ("殖利率", yield_disp or "--"),
+        ("極端塗1", f"{extreme_mark} ({ext_cnt}筆)"),
+        ("原始/有效最高PE", f"{raw_max_disp} / {eff_max_disp}"),
+    ]
+    for idx_s, (k_s, v_s) in enumerate(summary_pairs):
+        col_s = idx_s + 1
+        cs = ws.cell(row=15, column=col_s, value=f"{k_s}: {v_s}")
+        cs.font = font_white_bold if (idx_s == 3 and str(extreme_mark) == "1") else font_hdr
+        cs.fill = fill_red_alert if (idx_s == 3 and str(extreme_mark) == "1") else fill_subhdr
+        cs.alignment = align_c
+        cs.border = cell_border
+
+    # 分頁二：富邦單季財報明細
+    ws_q = wb.create_sheet(title="單季財報")
+    ws_q.views.sheetView[0].showGridLines = True
+    q_periods = zcq_data.get("periods") or []
+    if q_periods:
+        headers_q = ["期別", "單季營收(百萬)", "毛利率(%)", "營益率(%)", "單季EPS"]
+        ws_q.append(headers_q)
+        for c_i in range(1, len(headers_q) + 1):
+            hc = ws_q.cell(row=1, column=c_i)
+            hc.font = font_white_bold
+            hc.fill = PatternFill("solid", fgColor="1E293B")
+            hc.alignment = align_c
+
+        rev_l = zcq_data.get("rev_m") or []
+        gm_l = zcq_data.get("gm_pct") or []
+        om_l = zcq_data.get("om_pct") or []
+        eps_l = zcq_data.get("eps") or []
+
+        for r_idx, p_name in enumerate(reversed(q_periods[-12:]), start=2):
+            orig_i = len(q_periods) - 1 - (r_idx - 2)
+            row_vals = [
+                p_name,
+                rev_l[orig_i] if orig_i < len(rev_l) and rev_l[orig_i] is not None else None,
+                gm_l[orig_i] if orig_i < len(gm_l) and gm_l[orig_i] is not None else None,
+                om_l[orig_i] if orig_i < len(om_l) and om_l[orig_i] is not None else None,
+                eps_l[orig_i] if orig_i < len(eps_l) and eps_l[orig_i] is not None else None,
+            ]
+            ws_q.append(row_vals)
+            for c_i in range(1, 6):
+                rc = ws_q.cell(row=r_idx, column=c_i)
+                rc.font = font_val if c_i == 1 else font_hdr
+                rc.fill = fill_zebra if r_idx % 2 == 0 else fill_white
+                rc.border = cell_border
+                rc.alignment = align_c if c_i == 1 else align_r
+                if isinstance(rc.value, (int, float)):
+                    rc.number_format = "0.00" if c_i in (3, 4, 5) else "#,##0"
+
+    for sheet_item in wb.worksheets:
+        for col_idx in range(1, sheet_item.max_column + 1):
+            col_ltr = get_column_letter(col_idx)
+            sheet_item.column_dimensions[col_ltr].width = 18
+
+    out_buf = BytesIO()
+    wb.save(out_buf)
+    out_buf.seek(0)
+    return out_buf.getvalue()
+
 def render_fundamental_tab_stock(
     stock_id,
     stock_name,
@@ -1769,6 +2071,39 @@ def render_fundamental_tab_stock(
         </div>
         """
         st.markdown(rolling_pe_html, unsafe_allow_html=True)
+
+        xlsx_bytes = build_excel_valuation_workbook(
+            stock_id=stock_id,
+            stock_name=stock_name,
+            close_disp=close_disp,
+            base_date_str=base_date_str,
+            latest_q_label=latest_q_label,
+            eps4q_disp=eps4q_disp,
+            yield_disp=tab4_fund.get("yield_str", "--"),
+            n_years_sel=n_years_sel,
+            min_pe_val=min_pe_val,
+            eff_max_pe=eff_max_pe,
+            pe_cells=pe_cells,
+            pr_cells=pr_cells,
+            f_pe_cells=f_pe_cells,
+            f_pr_cells=f_pr_cells,
+            tier_info=tier_info,
+            extreme_mark=extreme_mark,
+            ext_cnt=ext_cnt,
+            raw_max_disp=raw_max_disp,
+            eff_max_disp=eff_max_disp,
+            zcq_data=zcq_data,
+        )
+        safe_name = str(stock_name or "").replace("/", "_").replace("\\", "_").strip()
+        dl_filename = f"{stock_id}_{safe_name}_本益比估值表.xlsx" if safe_name else f"{stock_id}_本益比估值表.xlsx"
+        st.download_button(
+            label=f"📥 產生並下載估值 Excel（{dl_filename}）",
+            data=xlsx_bytes,
+            file_name=dl_filename,
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key=f"dl_val_xlsx_{stock_id}_{n_years_sel}",
+            use_container_width=True,
+        )
 
         fixed_pe_html = f"""
         <div class="rpe-wrap">
