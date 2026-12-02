@@ -1345,6 +1345,121 @@ def _trim_pe_outliers_minmax(pe_values):
     return round(float(min(clean_vals)), 2), round(float(max(clean_vals)), 2)
 
 
+def _extract_pe_values_from_html(raw_txt):
+    """從 HiStock HTML / 表格 / Highcharts 腳本中萃取歷史本益比數列"""
+    vals = []
+    # 1) 嘗試解析 HTML 表格
+    try:
+        tables = pd.read_html(StringIO(raw_txt))
+        for tbl in tables:
+            if tbl is None or tbl.empty:
+                continue
+            for col in tbl.columns:
+                c_name = str(col)
+                if ("本益比" in c_name or "PE" in c_name.upper()) and "河流" not in c_name and "股價" not in c_name:
+                    nums = pd.to_numeric(
+                        tbl[col].astype(str).str.replace(",", "").str.replace("倍", "").str.strip(),
+                        errors="coerce",
+                    ).dropna()
+                    valid = [float(x) for x in nums if 1.0 <= float(x) <= 250.0]
+                    if len(valid) >= 3:
+                        vals.extend(valid)
+    except Exception:
+        pass
+
+    # 2) 嘗試解析 BeautifulSoup 表格 (處理雙層表頭或無 thead 表格)
+    if len(vals) < 3:
+        try:
+            soup = BeautifulSoup(raw_txt, "html.parser")
+            for tr in soup.find_all("tr"):
+                cells = [td.get_text(strip=True) for td in tr.find_all(["th", "td"])]
+                if len(cells) >= 2 and any(re.match(r"^(20\d{2}|1\d{2})[/\-年]?\d{0,2}$", c) for c in cells):
+                    for c in cells[1:]:
+                        fv = _parse_pos_float(c.replace("倍", ""))
+                        if fv is not None and 1.0 <= fv <= 250.0:
+                            vals.append(fv)
+        except Exception:
+            pass
+
+    # 3) 嘗試解析 Highcharts / JSON 內嵌數據 (name:'本益比', data:[...])
+    if len(vals) < 3:
+        for pat in [
+            r"本益比[^\{\]]*?data\s*:\s*\[([^\]]+)\]",
+            r'"pe"\s*:\s*\[([^\]]+)\]',
+            r'"PER"\s*:\s*\[([^\]]+)\]',
+        ]:
+            for m in re.findall(pat, raw_txt, flags=re.IGNORECASE | re.DOTALL):
+                for tok in re.findall(r"[-+]?\d+(?:\.\d+)?", m):
+                    fv = _parse_pos_float(tok)
+                    if fv is not None and 1.0 <= fv <= 250.0:
+                        vals.append(fv)
+            if len(vals) >= 3:
+                break
+
+    return vals
+
+
+def _calc_5y_historical_pe_fallback(stock_id):
+    """備援：若 HiStock 網頁阻擋雲端 IP，改以近 5 年月收盤價與年度/近4季 EPS 推算歷史本益比區間"""
+    clean_id = str(stock_id).strip().replace(".0", "")
+    if not clean_id or clean_id == "99991":
+        return []
+    pe_list = []
+    for suf in [".TW", ".TWO"]:
+        try:
+            tk = yf.Ticker(f"{clean_id}{suf}")
+            hist_5y = tk.history(period="5y", interval="1mo", auto_adjust=True)
+            if hist_5y is None or hist_5y.empty or "Close" not in hist_5y.columns:
+                continue
+            hist_5y = _normalize_yf_df_index(hist_5y)
+            q_inc = None
+            a_inc = None
+            try:
+                q_inc = tk.quarterly_income_stmt
+            except Exception:
+                pass
+            try:
+                a_inc = tk.income_stmt
+            except Exception:
+                pass
+
+            eps_events = []
+            q_row = _extract_eps_row_from_df(q_inc)
+            if q_row is not None and len(q_row) >= 4:
+                q_vals = [float(v) for v in q_row.tolist()]
+                q_dts = list(q_row.index)
+                for i_q in range(3, len(q_vals)):
+                    ttm_eps = sum(q_vals[i_q - 3 : i_q + 1])
+                    if ttm_eps > 0:
+                        eff_dt = (pd.to_datetime(q_dts[i_q]) + pd.Timedelta(days=45)).strftime("%Y/%m/%d")
+                        eps_events.append((eff_dt, ttm_eps))
+
+            a_row = _extract_eps_row_from_df(a_inc)
+            if a_row is not None and not a_row.empty:
+                for a_dt, a_v in zip(a_row.index, a_row.tolist()):
+                    if float(a_v) > 0:
+                        eff_dt = (pd.to_datetime(a_dt) + pd.Timedelta(days=75)).strftime("%Y/%m/%d")
+                        eps_events.append((eff_dt, float(a_v)))
+
+            if not eps_events:
+                continue
+            d_list, v_list = _build_asof_table(eps_events)
+            for dt_idx, row_h in hist_5y.iterrows():
+                c_p = _parse_pos_float(row_h.get("Close"))
+                if c_p is None or c_p <= 0:
+                    continue
+                eps_at = _lookup_asof_value(d_list, v_list, dt_idx.strftime("%Y/%m/%d"))
+                if eps_at and eps_at > 0:
+                    pe_cand = c_p / eps_at
+                    if 1.0 <= pe_cand <= 250.0:
+                        pe_list.append(round(pe_cand, 2))
+            if len(pe_list) >= 6:
+                break
+        except Exception:
+            continue
+    return pe_list
+
+
 @st.cache_data(ttl=1800)
 def fetch_histock_fixed_pe_bands(stock_id):
     """
@@ -1356,53 +1471,39 @@ def fetch_histock_fixed_pe_bands(stock_id):
         return None
 
     urls = [
-        f"https://histock.tw/stock/{clean_id}/本益比河流圖",
+        f"https://histock.tw/stock/{clean_id}/%E6%9C%AC%E7%9B%8A%E6%AF%94%E6%B2%B3%E6%B5%81%E5%9C%96",
         f"https://histock.tw/stock/module/chartdata.aspx?no={clean_id}&type=pe",
         f"https://histock.tw/stock/{clean_id}",
     ]
     extracted_pes = []
+    source_label = "HiStock 本益比"
 
     for url in urls:
         try:
             req = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
                     "Referer": f"https://histock.tw/stock/{clean_id}",
                 },
             )
             with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
                 raw_txt = resp.read().decode("utf-8", errors="ignore")
 
-            try:
-                tables = pd.read_html(StringIO(raw_txt))
-                for tbl in tables:
-                    if tbl is None or tbl.empty:
-                        continue
-                    for col in tbl.columns:
-                        c_name = str(col)
-                        if "本益比" in c_name and "河流" not in c_name and "股價" not in c_name:
-                            nums = pd.to_numeric(
-                                tbl[col].astype(str).str.replace(",", "").str.strip(),
-                                errors="coerce",
-                            ).dropna()
-                            valid = [float(x) for x in nums if 0.5 <= float(x) <= 200.0]
-                            if len(valid) >= 5:
-                                extracted_pes.extend(valid)
-            except Exception:
-                pass
-
-            if not extracted_pes:
-                for m in re.findall(r'"pe"\s*:\s*\[([^\]]+)\]', raw_txt, flags=re.IGNORECASE):
-                    for tok in m.split(","):
-                        fv = _parse_pos_float(tok)
-                        if fv is not None and 0.5 <= fv <= 200.0:
-                            extracted_pes.append(fv)
-
-            if len(extracted_pes) >= 5:
+            cand_pes = _extract_pe_values_from_html(raw_txt)
+            if len(cand_pes) >= 4:
+                extracted_pes = cand_pes
                 break
         except Exception:
             continue
+
+    if len(extracted_pes) < 4:
+        fb_pes = _calc_5y_historical_pe_fallback(clean_id)
+        if len(fb_pes) >= 4:
+            extracted_pes = fb_pes
+            source_label = "近5年歷史本益比區間"
 
     pe_min, pe_max = _trim_pe_outliers_minmax(extracted_pes)
     if pe_min is None or pe_max is None or pe_max <= pe_min:
@@ -1419,44 +1520,90 @@ def fetch_histock_fixed_pe_bands(stock_id):
         "pe_max": multiples[5],
         "multiples": multiples,
         "sample_count": len(extracted_pes),
+        "source_label": source_label,
     }
 
 
 def render_fixed_pe_card(stock_id, stock_name, close_disp, base_date_str, latest_q_label, eps4q_disp, eps_4q_num):
-    """渲染固定式本益比卡片（保留滾動式本益比不變）"""
+    """渲染固定式本益比卡片：支援自動抓取 + 手動輸入高(瘋狂)/低(特價)本益比倍數即時自動試算"""
     hs_bands = fetch_histock_fixed_pe_bands(stock_id)
     cur_close_num = _parse_pos_float(close_disp)
     zone_badge_txt = "固定本益比區間"
     zone_badge_col = "#0284C7"
 
-    if hs_bands and eps_4q_num and eps_4q_num > 0:
-        mults = hs_bands["multiples"]
+    auto_low_pe = float(hs_bands["pe_min"]) if hs_bands else 0.0
+    auto_high_pe = float(hs_bands["pe_max"]) if hs_bands else 0.0
+
+    # 讓使用者可直接輸入/覆寫 低(特價) 與 高(瘋狂) 本益比倍數
+    in_c1, in_c2, in_c3 = st.columns([1.0, 1.0, 0.85])
+    with in_c1:
+        low_pe_in = st.number_input(
+            "低（特價本益比倍數）",
+            min_value=0.0,
+            max_value=500.0,
+            value=auto_low_pe,
+            step=0.1,
+            format="%.2f",
+            key=f"fixed_pe_low_{stock_id}",
+        )
+    with in_c2:
+        high_pe_in = st.number_input(
+            "高（瘋狂本益比倍數）",
+            min_value=0.0,
+            max_value=500.0,
+            value=auto_high_pe,
+            step=0.1,
+            format="%.2f",
+            key=f"fixed_pe_high_{stock_id}",
+        )
+    with in_c3:
+        st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
+        if st.button("🔄 重抓HiStock", key=f"btn_reload_hs_{stock_id}", use_container_width=True):
+            fetch_histock_fixed_pe_bands.clear()
+            for k_del in [f"fixed_pe_low_{stock_id}", f"fixed_pe_high_{stock_id}"]:
+                if k_del in st.session_state:
+                    del st.session_state[k_del]
+            st.rerun()
+
+    eff_low = float(low_pe_in) if low_pe_in > 0 else auto_low_pe
+    eff_high = float(high_pe_in) if high_pe_in > 0 else auto_high_pe
+
+    if eff_low > 0 and eff_high > eff_low:
+        step_pe = (eff_high - eff_low) / 5.0
+        mults = [round(eff_low + step_pe * i, 2) for i in range(6)]
         pe_disp = [f"{m:.2f}" for m in mults]
-        pr_vals = [eps_4q_num * m for m in mults]
-        pr_disp = [f"{pv:.1f}" for pv in pr_vals]
-        hs_note = f"HiStock 本益比（樣本 {hs_bands['sample_count']} 筆，±2σ 剔除極端值）"
-        if cur_close_num is not None:
-            t_info = classify_valuation_tier(
-                cur_close_num,
-                {
-                    "special": pr_vals[0],
-                    "cheap": pr_vals[1],
-                    "fair": pr_vals[3],
-                    "expensive": pr_vals[4],
-                    "crazy": pr_vals[5],
-                },
-            )
-            gap_txt = (
-                f"｜距便宜 {t_info['gap_to_cheap_pct']:+.2f}%"
-                if t_info["gap_to_cheap_pct"] is not None
-                else ""
-            )
-            zone_badge_txt = f"固定式：{t_info['tier']}{gap_txt}"
-            zone_badge_col = t_info["color"]
+        if eps_4q_num and eps_4q_num > 0:
+            pr_vals = [eps_4q_num * m for m in mults]
+            pr_disp = [f"{pv:.1f}" for pv in pr_vals]
+            if cur_close_num is not None:
+                t_info = classify_valuation_tier(
+                    cur_close_num,
+                    {
+                        "special": pr_vals[0],
+                        "cheap": pr_vals[1],
+                        "fair": pr_vals[3],
+                        "expensive": pr_vals[4],
+                        "crazy": pr_vals[5],
+                    },
+                )
+                gap_txt = (
+                    f"｜距便宜 {t_info['gap_to_cheap_pct']:+.2f}%"
+                    if t_info["gap_to_cheap_pct"] is not None
+                    else ""
+                )
+                zone_badge_txt = f"固定式：{t_info['tier']}{gap_txt}"
+                zone_badge_col = t_info["color"]
+        else:
+            pr_disp = ["--"] * 6
+
+        if hs_bands and abs(eff_low - auto_low_pe) < 1e-4 and abs(eff_high - auto_high_pe) < 1e-4:
+            hs_note = f"{hs_bands.get('source_label', 'HiStock 本益比')}（樣本 {hs_bands['sample_count']} 筆，±2σ 剔除極端值）"
+        else:
+            hs_note = f"手動設定區間：低(特價) {eff_low:.2f} 倍 ～ 高(瘋狂) {eff_high:.2f} 倍（自動5等分計算）"
     else:
         pe_disp = ["--"] * 6
         pr_disp = ["--"] * 6
-        hs_note = f"HiStock 本益比待取得（https://histock.tw/stock/{stock_id}）"
+        hs_note = f"請於上方填入「低」與「高」本益比倍數，或參考 https://histock.tw/stock/{stock_id}"
 
     fixed_pe_html = f"""
     <style>
