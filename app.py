@@ -866,236 +866,6 @@ def fetch_raw_history(stock_id, period_type, fetch_len):
         })
     return records
 
-def _norm_y_m_d(date_val):
-    if not date_val:
-        return ""
-    try:
-        if isinstance(date_val, (pd.Timestamp, datetime)):
-            return pd.to_datetime(date_val).strftime("%Y/%m/%d")
-    except Exception:
-        pass
-    s = str(date_val).strip().split(" ")[0].replace("-", "/")
-    parts = s.split("/")
-    if len(parts) == 3:
-        try:
-            y = int(parts[0])
-            if y < 1911:
-                y += 1911
-            return f"{y:04d}/{int(parts[1]):02d}/{int(parts[2]):02d}"
-        except Exception:
-            pass
-    return s
-
-def _build_asof_table(events):
-    rows = []
-    for dt_v, num_v in events:
-        nd = _norm_y_m_d(dt_v)
-        if nd and num_v is not None and pd.notna(num_v):
-            try:
-                rows.append((nd, float(num_v)))
-            except Exception:
-                pass
-    rows.sort(key=lambda item: item[0])
-    return [item[0] for item in rows], [item[1] for item in rows]
-
-def _lookup_asof_value(date_list, val_list, bar_date_str):
-    if not date_list or not val_list:
-        return None
-    q_date = _norm_y_m_d(bar_date_str)
-    chosen = None
-    for d_item, v_item in zip(date_list, val_list):
-        if d_item <= q_date:
-            chosen = v_item
-        else:
-            break
-    return chosen if chosen is not None else val_list[0]
-
-def _extract_eps_row_from_df(df_stmt):
-    if df_stmt is None or not isinstance(df_stmt, pd.DataFrame) or df_stmt.empty:
-        return None
-    candidate_names = [
-        "Basic EPS",
-        "Diluted EPS",
-        "EPS",
-        "BasicEPS",
-        "DilutedEPS",
-        "Earning Per Share",
-        "Earnings Per Share",
-    ]
-    idx_lower_map = {str(i).strip().lower(): i for i in df_stmt.index}
-    matched_row_key = None
-    for cname in candidate_names:
-        if cname in df_stmt.index:
-            matched_row_key = cname
-            break
-        if cname.lower() in idx_lower_map:
-            matched_row_key = idx_lower_map[cname.lower()]
-            break
-    if matched_row_key is None:
-        for idx_item in df_stmt.index:
-            s_idx = str(idx_item).lower()
-            if "eps" in s_idx or "earning per share" in s_idx:
-                matched_row_key = idx_item
-                break
-    if matched_row_key is None:
-        return None
-
-    row_s = pd.to_numeric(df_stmt.loc[matched_row_key], errors="coerce").dropna()
-    if row_s.empty:
-        return None
-    try:
-        row_s.index = pd.to_datetime(row_s.index)
-        row_s = row_s.sort_index()
-    except Exception:
-        pass
-    return row_s
-
-def _fetch_tpex_pe_yield(stock_id):
-    clean_id = str(stock_id).strip().replace(".0", "")
-    if not clean_id or clean_id == "99991":
-        return None, None
-    code_4 = clean_id.zfill(4) if clean_id.isdigit() else clean_id
-    urls = [
-        "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis",
-        "https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php?l=zh-tw&o=json",
-    ]
-    pe_found, yld_found = None, None
-    for url in urls:
-        try:
-            data = _fetch_json_url(
-                url,
-                {
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    "Accept": "application/json, text/plain, */*",
-                    "Referer": "https://www.tpex.org.tw/",
-                },
-            )
-            if isinstance(data, list):
-                for item in data:
-                    item_code = str(
-                        item.get("SecuritiesCompanyCode")
-                        or item.get("Code")
-                        or item.get("股票代號")
-                        or ""
-                    ).strip()
-                    if item_code in (clean_id, code_4):
-                        pe_raw = (
-                            item.get("PriceEarningRatio")
-                            or item.get("PEratio")
-                            or item.get("本益比")
-                        )
-                        yld_raw = None
-                        for yk in [
-                            "DividendYield",
-                            "CashDividendYield",
-                            "Yield",
-                            "殖利率(%)",
-                            "現金殖利率(%)",
-                            "現金殖利率",
-                            "殖利率",
-                        ]:
-                            if yk in item and item.get(yk) not in (None, "", "-", "--"):
-                                yld_raw = item.get(yk)
-                                break
-                        if yld_raw is None:
-                            for k_any, v_any in item.items():
-                                if (
-                                    "yield" in str(k_any).lower()
-                                    or "殖利率" in str(k_any)
-                                ) and v_any not in (None, "", "-", "--"):
-                                    yld_raw = v_any
-                                    break
-                        pe_v = _parse_pos_float(pe_raw)
-                        if pe_v is not None and pe_v <= 0:
-                            pe_v = None
-                        yld_v = _parse_pos_float(yld_raw)
-                        if yld_v is not None and yld_v < 0:
-                            yld_v = None
-                        if pe_found is None and pe_v is not None:
-                            pe_found = pe_v
-                        if yld_found is None and yld_v is not None:
-                            yld_found = yld_v
-                        if pe_found is not None and yld_found is not None:
-                            return pe_found, yld_found
-            elif isinstance(data, dict) and data.get("aaData"):
-                for r_item in data.get("aaData", []):
-                    if not isinstance(r_item, list) or len(r_item) < 5:
-                        continue
-                    if str(r_item[0]).strip() in (clean_id, code_4):
-                        pe_v = _parse_pos_float(r_item[2]) if len(r_item) > 2 else None
-                        if pe_v is not None and pe_v <= 0:
-                            pe_v = None
-                        yld_v = None
-                        for col_i in [5, 4, 6, 3]:
-                            if len(r_item) > col_i:
-                                cand_y = _parse_pos_float(r_item[col_i])
-                                if cand_y is not None and 0 <= cand_y <= 50:
-                                    yld_v = cand_y
-                                    break
-                        if pe_found is None and pe_v is not None:
-                            pe_found = pe_v
-                        if yld_found is None and yld_v is not None:
-                            yld_found = yld_v
-                        if pe_found is not None and yld_found is not None:
-                            return pe_found, yld_found
-        except Exception:
-            continue
-    return pe_found, yld_found
-
-def _fetch_twse_pe_yield(stock_id):
-    clean_id = str(stock_id).strip().replace(".0", "")
-    if not clean_id or clean_id == "99991":
-        return None, None
-    code_4 = clean_id.zfill(4) if clean_id.isdigit() else clean_id
-    urls = [
-        "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL",
-        "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?response=json",
-    ]
-    for url in urls:
-        try:
-            data = _fetch_json_url(
-                url, {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-            )
-            if isinstance(data, list):
-                for item in data:
-                    if str(item.get("Code", "")).strip() in (clean_id, code_4):
-                        pe_v = _parse_pos_float(item.get("PEratio"))
-                        if pe_v is not None and pe_v <= 0:
-                            pe_v = None
-                        yld_v = _parse_pos_float(item.get("DividendYield"))
-                        if yld_v is not None and yld_v < 0:
-                            yld_v = None
-                        if pe_v is not None or yld_v is not None:
-                            return pe_v, yld_v
-            elif isinstance(data, dict) and data.get("data"):
-                fields = [str(f).strip() for f in data.get("fields", [])]
-                code_idx = fields.index("證券代號") if "證券代號" in fields else 0
-                pe_idx = fields.index("本益比") if "本益比" in fields else -1
-                yld_idx = fields.index("殖利率(%)") if "殖利率(%)" in fields else -1
-                for r_item in data.get("data", []):
-                    if not isinstance(r_item, list) or len(r_item) <= code_idx:
-                        continue
-                    if str(r_item[code_idx]).strip() in (clean_id, code_4):
-                        pe_v = (
-                            _parse_pos_float(r_item[pe_idx])
-                            if pe_idx >= 0 and len(r_item) > pe_idx
-                            else None
-                        )
-                        if pe_v is not None and pe_v <= 0:
-                            pe_v = None
-                        yld_v = (
-                            _parse_pos_float(r_item[yld_idx])
-                            if yld_idx >= 0 and len(r_item) > yld_idx
-                            else None
-                        )
-                        if yld_v is not None and yld_v < 0:
-                            yld_v = None
-                        if pe_v is not None or yld_v is not None:
-                            return pe_v, yld_v
-        except Exception:
-            continue
-    return None, None
-
 def _parse_zcq_number(val):
     if val is None:
         return None
@@ -1327,10 +1097,6 @@ def _series_with_fallback(vals, fallback_vals):
     return [float(v) for v in fallback_vals]
 
 def _parse_histock_pe_values(html_txt, years=5):
-    """
-    從 HiStock 本益比頁 (https://histock.tw/stock/{id}/本益比) 擷取歷年/歷月本益比數值。
-    回傳 dict: {"records": [(ym_or_y, pe_val), ...], "raw_max": float|None, "raw_min": float|None}
-    """
     if not html_txt:
         return {"records": [], "raw_max": None, "raw_min": None}
 
@@ -1375,7 +1141,6 @@ def _parse_histock_pe_values(html_txt, years=5):
                         if pe_v is not None and 0.1 <= pe_v <= 5000.0:
                             records.append((cell_v.strip(), float(pe_v)))
 
-    # 文字/標籤備援擷取（例如頁面摘要或圖表統計標示之最高/最低本益比）
     if len(records) < 2:
         plain_txt = BeautifulSoup(html_txt, "html.parser").get_text(" ", strip=True)
         hi_matches = re.findall(r"(?:最高|高點|上限)本益比[^\d\-+]*([0-9]+(?:\.[0-9]+)?)", plain_txt)
@@ -1409,10 +1174,6 @@ def _parse_histock_pe_values(html_txt, years=5):
 
 @st.cache_data(ttl=1800)
 def fetch_histock_fixed_pe(stock_id, years=5):
-    """
-    抓取 https://histock.tw/stock/{stock_id}/本益比 歷史本益比資料，
-    計算過去 N 年最低本益比、原始最高本益比，並判斷高值極端數據（塗1標記）與剔除後最高本益比。
-    """
     clean_id = str(stock_id).strip().replace(".0", "")
     if clean_id.isdigit():
         clean_id = clean_id.zfill(4)
@@ -1463,7 +1224,6 @@ def fetch_histock_fixed_pe(stock_id, years=5):
     min_pe = float(np.min(arr))
     raw_max_pe = float(np.max(arr))
 
-    # 高值極端數據判斷（IQR 1.5x 上界 與 中位數防線 2.2x 雙重防呆）
     q25, med_pe, q75 = np.percentile(arr, [25, 50, 75])
     iqr = float(q75 - q25)
     iqr_fence = float(q75 + 1.5 * iqr) if iqr > 0 else float(q75 * 1.5)
@@ -1602,9 +1362,7 @@ def render_fundamental_tab_stock(
         else "--"
     )
 
-    # ---------------------------------------------------------
     # 左側（滾動式本益比）與 右側（固定式本益比 + HiStock 最高/最低 + 網址連結）
-    # ---------------------------------------------------------
     main_left, main_right = st.columns([1.05, 1.05])
 
     with main_left:
@@ -1761,7 +1519,6 @@ def render_fundamental_tab_stock(
             )
             st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-        # 保留原有 ROE 式算與 30% 成長率上限教學試算區
         with st.expander("🎓 基本面教學試算（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
             default_ni_str = (
                 ", ".join([str(int(round(x))) for x in zcq_data["ni_m"][-4:] if x is not None])
@@ -1807,7 +1564,6 @@ def render_fundamental_tab_stock(
                 f"教學規則（超過 30% 以 30% 計算）：原始 `{g_raw:.1f}%` → 套用後採用 **`{g_capped:.1f}%`**"
             )
 
-        # 左側擴充分析區圖表（保留原有功能）
         raw_p = zcq_data.get("periods") or []
         if raw_p:
             show_cnt = min(6, len(raw_p))
@@ -1887,9 +1643,7 @@ def render_fundamental_tab_stock(
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
 
-    # ---------------------------------------------------------
     # 右側：固定式本益比（抓取 HiStock 最高/最低 + 連結 HiStock 網址）
-    # ---------------------------------------------------------
     with main_right:
         ctrl_c1, ctrl_c2, ctrl_c3 = st.columns([1.35, 0.95, 0.75])
         with ctrl_c1:
@@ -2026,8 +1780,8 @@ def render_fundamental_tab_stock(
         st.markdown(fixed_pe_html, unsafe_allow_html=True)
 
         st.markdown(
-            f"🔗 **HiStock 歷史本益比來源**：[{histock_url}]({histock_url}) ｜ "
-            f"**最低本益比**：`{min_pe_disp}` ｜ **原始最高本益比**：`{raw_max_disp}`"
+            f"🔗 **HiStock 歷史本益比來源**：[{histock_url}]({histock_url})　｜　"
+            f"**最低本益比**：`{min_pe_disp}`　｜　**原始最高本益比**：`{raw_max_disp}`"
         )
 
         with st.expander("📌 固定式本益比「塗 1」極端值判斷與剃除規則說明", expanded=has_ext_high):
