@@ -1590,7 +1590,7 @@ def render_fundamental_tab_stock(
         else "--"
     )
 
-    n_years_sel = st.selectbox(
+    n_years_sel = st.radio(
         "固定式本益比回看年數 (HiStock)",
         [3, 5, 10],
         index=1,
