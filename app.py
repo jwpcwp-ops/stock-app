@@ -1326,6 +1326,166 @@ def _series_with_fallback(vals, fallback_vals):
     return [float(v) for v in fallback_vals]
 
 
+
+def _parse_histock_pe_values(html_txt, years=5):
+    """
+    從 HiStock 本益比頁 (https://histock.tw/stock/{id}/本益比) 擷取歷年/歷月本益比數值。
+    回傳 dict: {"records": [(ym_or_y, pe_val), ...], "raw_max": float|None, "raw_min": float|None}
+    """
+    if not html_txt:
+        return {"records": [], "raw_max": None, "raw_min": None}
+
+    cutoff_year = datetime.today().year - int(max(1, years))
+    records = []
+
+    try:
+        tables = pd.read_html(StringIO(html_txt))
+        for tbl in tables:
+            if tbl is None or tbl.empty or tbl.shape[1] < 2:
+                continue
+            flat_head = " ".join(str(x) for x in tbl.columns.tolist()) + " " + " ".join(
+                " ".join(str(c) for c in r) for r in tbl.astype(str).values[:3]
+            )
+            if "本益比" in flat_head or re.search(r"20\d\d[/\-]\d{1,2}", flat_head):
+                grid = tbl.astype(str).values.tolist()
+                for r_cells in grid:
+                    cleaned = [str(c).replace("\u3000", "").strip() for c in r_cells]
+                    for idx_c, cell_v in enumerate(cleaned):
+                        m = re.match(r"^(20\d\d)[/\-](\d{1,2})$", cell_v)
+                        if m:
+                            yr = int(m.group(1))
+                            if yr >= cutoff_year and idx_c + 1 < len(cleaned):
+                                pe_v = _parse_pos_float(cleaned[idx_c + 1])
+                                if pe_v is not None and 0.1 <= pe_v <= 5000.0:
+                                    records.append((cell_v, float(pe_v)))
+                if len(records) >= 6:
+                    break
+    except Exception:
+        pass
+
+    if len(records) < 4:
+        soup = BeautifulSoup(html_txt, "html.parser")
+        for tr in soup.select("tr"):
+            tds = [td.get_text(" ", strip=True) for td in tr.select("td, th")]
+            for idx_c, cell_v in enumerate(tds):
+                m = re.match(r"^(20\d\d)[/\-](\d{1,2})$", cell_v.strip())
+                if m:
+                    yr = int(m.group(1))
+                    if yr >= cutoff_year and idx_c + 1 < len(tds):
+                        pe_v = _parse_pos_float(tds[idx_c + 1])
+                        if pe_v is not None and 0.1 <= pe_v <= 5000.0:
+                            records.append((cell_v.strip(), float(pe_v)))
+
+    seen_keys = set()
+    dedup_records = []
+    for lbl, val in records:
+        k = (lbl, round(val, 4))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            dedup_records.append((lbl, val))
+
+    vals_only = [v for _, v in dedup_records if v is not None and np.isfinite(v) and v > 0]
+    if not vals_only:
+        return {"records": [], "raw_max": None, "raw_min": None}
+
+    return {
+        "records": dedup_records,
+        "raw_max": round(float(max(vals_only)), 2),
+        "raw_min": round(float(min(vals_only)), 2),
+    }
+
+
+@st.cache_data(ttl=1800)
+def fetch_histock_fixed_pe(stock_id, years=5):
+    """
+    抓取 https://histock.tw/stock/{stock_id}/本益比 歷史本益比資料，
+    計算過去 N 年最低本益比、原始最高本益比，並判斷高值極端數據（塗1標記）與剔除後最高本益比。
+    """
+    clean_id = str(stock_id).strip().replace(".0", "")
+    if clean_id.isdigit():
+        clean_id = clean_id.zfill(4)
+
+    empty_out = {
+        "ok": False,
+        "years": int(years),
+        "url": f"https://histock.tw/stock/{clean_id}/本益比",
+        "count": 0,
+        "min_pe": None,
+        "raw_max_pe": None,
+        "trimmed_max_pe": None,
+        "effective_max_pe": None,
+        "upper_fence": None,
+        "extreme_high_count": 0,
+        "extreme_flag_mark": "0",
+        "extreme_items": [],
+        "records": [],
+    }
+    if not clean_id or clean_id == "99991":
+        return empty_out
+
+    url = f"https://histock.tw/stock/{clean_id}/本益比"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://histock.tw/",
+        },
+    )
+    html_txt = ""
+    try:
+        with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
+            raw_b = resp.read()
+        html_txt = raw_b.decode("utf-8", errors="ignore")
+        if "本益比" not in html_txt:
+            html_txt = raw_b.decode("big5", errors="ignore")
+    except Exception as e:
+        print(f"HiStock 本益比抓取失敗 ({clean_id}): {e}")
+        return empty_out
+
+    parsed = _parse_histock_pe_values(html_txt, years=years)
+    recs = parsed.get("records") or []
+    if not recs:
+        return empty_out
+
+    arr = np.array([v for _, v in recs], dtype=float)
+    min_pe = float(np.min(arr))
+    raw_max_pe = float(np.max(arr))
+
+    # 高值極端數據判斷（IQR 1.5x 上界 與 中位數防線 2.2x 雙重防呆）
+    q25, med_pe, q75 = np.percentile(arr, [25, 50, 75])
+    iqr = float(q75 - q25)
+    iqr_fence = float(q75 + 1.5 * iqr) if iqr > 0 else float(q75 * 1.5)
+    med_fence = float(med_pe * 2.2) if med_pe > 0 else iqr_fence
+    upper_fence = max(iqr_fence, med_fence) if len(arr) >= 6 else iqr_fence
+
+    extreme_items = [(lbl, round(float(v), 2)) for lbl, v in recs if float(v) > upper_fence]
+    extreme_cnt = len(extreme_items)
+    has_extreme_high = extreme_cnt > 0
+
+    non_extreme = [float(v) for _, v in recs if float(v) <= upper_fence]
+    if non_extreme:
+        trimmed_max_pe = float(max(non_extreme))
+    else:
+        trimmed_max_pe = float(np.percentile(arr, 90))
+
+    effective_max_pe = trimmed_max_pe if has_extreme_high else raw_max_pe
+
+    return {
+        "ok": True,
+        "years": int(years),
+        "url": url,
+        "count": int(len(arr)),
+        "min_pe": round(min_pe, 2),
+        "raw_max_pe": round(raw_max_pe, 2),
+        "trimmed_max_pe": round(trimmed_max_pe, 2),
+        "effective_max_pe": round(effective_max_pe, 2),
+        "upper_fence": round(float(upper_fence), 2),
+        "extreme_high_count": int(extreme_cnt),
+        "extreme_flag_mark": "1" if has_extreme_high else "0",
+        "extreme_items": extreme_items,
+        "records": recs,
+    }
+
 def render_fundamental_tab_stock(
     stock_id,
     stock_name,
@@ -1429,6 +1589,53 @@ def render_fundamental_tab_stock(
         if tier_info["gap_to_cheap_pct"] is not None
         else "--"
     )
+
+    n_years_sel = st.selectbox(
+        "固定式本益比回看年數 (HiStock)",
+        [3, 5, 10],
+        index=1,
+        key=f"fixed_pe_years_{stock_id}",
+        horizontal=True,
+    )
+    hpe = fetch_histock_fixed_pe(stock_id, years=int(n_years_sel))
+    extreme_mark = hpe.get("extreme_flag_mark", "0")
+    has_ext_high = (extreme_mark == "1")
+    ext_cnt = int(hpe.get("extreme_high_count", 0))
+    raw_max_pe = hpe.get("raw_max_pe")
+    min_pe_val = hpe.get("min_pe")
+    eff_max_pe = hpe.get("effective_max_pe")
+    upper_fence_val = hpe.get("upper_fence")
+
+    if eps_4q_num and eps_4q_num > 0 and min_pe_val and eff_max_pe and eff_max_pe >= min_pe_val:
+        span_pe = eff_max_pe - min_pe_val
+        f_pe_1 = min_pe_val
+        f_pe_2 = min_pe_val + span_pe * 0.25
+        f_pe_3 = min_pe_val + span_pe * 0.50
+        f_pe_4 = min_pe_val + span_pe * 0.75
+        f_pe_5 = eff_max_pe
+        f_pe_cells = [f"{v:.2f}" for v in [f_pe_1, f_pe_2, f_pe_3, f_pe_4, f_pe_5]]
+        f_pr_cells = [
+            f"{int(round(eps_4q_num * v))}"
+            for v in [f_pe_1, f_pe_2, f_pe_3, f_pe_4, f_pe_5]
+        ]
+    else:
+        f_pe_cells = ["--", "--", "--", "--", "--"]
+        f_pr_cells = ["--", "--", "--", "--", "--"]
+
+    ext_cell_style = (
+        "background-color: #ef4444 !important; color: #ffffff !important; font-weight: 900 !important;"
+        if has_ext_high
+        else "background-color: #ffffff; color: #0f172a; font-weight: 800;"
+    )
+    ext_mark_style = (
+        "background-color: #ef4444 !important; color: #ffff00 !important; font-weight: 900 !important;"
+        if has_ext_high
+        else "background-color: #e2e8f0; color: #334155; font-weight: 800;"
+    )
+    raw_max_disp = f"{raw_max_pe:.2f}" if raw_max_pe is not None else "--"
+    eff_max_disp = f"{eff_max_pe:.2f}" if eff_max_pe is not None else "--"
+    min_pe_disp = f"{min_pe_val:.2f}" if min_pe_val is not None else "--"
+    fence_disp = f"{upper_fence_val:.2f}" if upper_fence_val is not None else "--"
 
     main_left, main_right = st.columns([1.15, 1.0])
 
@@ -1562,6 +1769,71 @@ def render_fundamental_tab_stock(
         </div>
         """
         st.markdown(rolling_pe_html, unsafe_allow_html=True)
+
+        fixed_pe_html = f"""
+        <div class="rpe-wrap">
+          <div class="rpe-title">
+            <div>近4季EPS*<span>固定式</span>本益比（近{n_years_sel}年）</div>
+            <div class="rpe-badge" style="background-color: {'#dc2626' if has_ext_high else '#0284c7'};">
+              極端塗1：{extreme_mark}（{ext_cnt}筆超標）
+            </div>
+          </div>
+          <table class="rpe-tbl">
+            <tr>
+              <td class="rpe-top-lbl">資料來源</td>
+              <td class="rpe-top-val" colspan="2">HiStock 歷年本益比</td>
+              <td class="rpe-top-lbl">極端高值塗1</td>
+              <td style="{ext_mark_style}">{extreme_mark}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">過去{n_years_sel}年最低</td>
+              <td class="rpe-white">{min_pe_disp}</td>
+              <td class="rpe-peach">原始最高</td>
+              <td style="{ext_cell_style}">{raw_max_disp}</td>
+              <td class="rpe-hi-yellow">剔除後最高 {eff_max_disp}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">最低(特價)</td>
+              <td class="rpe-peach">25%分位</td>
+              <td class="rpe-peach">50%中位</td>
+              <td class="rpe-peach">75%分位</td>
+              <td class="rpe-peach">有效最高(瘋狂)</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{f_pe_cells[0]}</td>
+              <td class="rpe-white">{f_pe_cells[1]}</td>
+              <td class="rpe-hi-yellow">{f_pe_cells[2]}</td>
+              <td class="rpe-white">{f_pe_cells[3]}</td>
+              <td style="{ext_cell_style}">{f_pe_cells[4]}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">特價估算</td>
+              <td class="rpe-peach">便宜估算</td>
+              <td class="rpe-peach">合理估算</td>
+              <td class="rpe-peach">昂貴估算</td>
+              <td class="rpe-peach">瘋狂估算</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{f_pr_cells[0]}</td>
+              <td class="rpe-white">{f_pr_cells[1]}</td>
+              <td class="rpe-white">{f_pr_cells[2]}</td>
+              <td class="rpe-white">{f_pr_cells[3]}</td>
+              <td class="rpe-white">{f_pr_cells[4]}</td>
+            </tr>
+          </table>
+        </div>
+        """
+        st.markdown(fixed_pe_html, unsafe_allow_html=True)
+
+        with st.expander("📌 固定式本益比「塗 1」極端值判斷與剃除規則說明", expanded=has_ext_high):
+            st.markdown(
+                f"""
+                * **數據來源**：抓取 `https://histock.tw/stock/{stock_id}/本益比` 近 **{n_years_sel}** 年歷史本益比序列（共 `{hpe.get("count", 0)}` 筆）。
+                * **最低值與高值差異**：**最低本益比**通常穩健易找（目前 `{min_pe_disp}` 倍）；但**高值**常因單季 EPS 驟降、虧損轉盈或景氣循環谷底導致本益比飆升（原始最高 `{raw_max_disp}` 倍）。
+                * **「塗 1」判斷邏輯**：以四分位距上界 `Q75 + 1.5 × IQR` 與中位數防線 `2.2 × 中位數` 取較寬者作為極端高值門檻（目前上界 `≈ {fence_disp}` 倍）。只要偵測到超過門檻的極端高值，即**塗 1**（標記 `1` 並醒目紅底提示，目前為 **`{extreme_mark}`**，共 `{ext_cnt}` 筆）。
+                * **剃除極端數據方式**：將超過上界的極端高值剔除後，以剩餘正常樣本的最大值作為固定式高值上限（目前剔除後最高為 **`{eff_max_disp}`** 倍），避免單一極端倍數拉歪整組估值區間。
+                """
+            )
 
         q_vals_show = zcq_data.get("eps") if zcq_data.get("eps") else fb_q_vals
         q_lbls_show = zcq_data.get("periods") if zcq_data.get("periods") else fb_q_labels
@@ -1708,6 +1980,7 @@ def render_fundamental_tab_stock(
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
+
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
