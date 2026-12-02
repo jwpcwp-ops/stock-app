@@ -5057,7 +5057,7 @@ if app_mode == "📈 個股籌碼圖表":
 
       function drawRulerOverlay(b, plotLeft, plotRight, plotW) {{
         const targetEnd = (rulerEndIdx !== null) ? rulerEndIdx : rulerPreviewIdx;
-        if (rulerStartIdx === null || targetEnd === null) return;
+       if (rulerStartIdx === null || targetEnd === null) return;
         const st = calcRangeStats(rulerStartIdx, targetEnd);
         if (!st) return;
 
@@ -5086,10 +5086,10 @@ if app_mode == "📈 個股籌碼圖表":
         const sgn = isUp ? "+" : "";
         const psgn = st.diffPct >= 0 ? "+" : "";
         const tagText =
-          `尺規(${st.barCount}K): ` +
-          `${sgn}${st.diffPts.toFixed(2)} (${psgn}${st.diffPct.toFixed(2)}%) | ` +
-          `高${st.maxH.toFixed(1)}/低${st.minL.toFixed(1)} (振${st.ampPct.toFixed(1)}%) | ` +
-          `量${st.sumVol.toLocaleString()}` +
+          `尺規(${{st.barCount}}K): ` +
+          `${{sgn}}${{st.diffPts.toFixed(2)}} (${{psgn}}${{st.diffPct.toFixed(2)}}%) | ` +
+          `高${{st.maxH.toFixed(1)}}/低${{st.minL.toFixed(1)}} (振${{st.ampPct.toFixed(1)}}%) | ` +
+          `量${{st.sumVol.toLocaleString()}}` +
           (rulerEndIdx !== null ? " [已鎖定]" : " [拖曳/點選終點]");
 
         ctx.font = FONT_SM;
@@ -5107,8 +5107,7 @@ if app_mode == "📈 個股籌碼圖表":
         ctx.fillStyle = isUp ? "#FF6666" : "#00FF88";
         ctx.fillText(tagText, tx + 7, ty + 15);
         ctx.restore();
-      }}
-
+      }}}}
       function drawOverlay() {{
         syncSize();
         const w = canvas.width;
