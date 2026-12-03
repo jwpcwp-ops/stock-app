@@ -1503,18 +1503,28 @@ def render_fundamental_tab_stock(
             font-size: 13.5px;
             font-weight: 800;
           }}
-          .fubon-src-link {{
-            font-size: 12px;
-            color: #94a3b8;
-            margin: 2px 0 4px 0;
-            line-height: 1.3;
+          .fubon-src-box {{
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin: 6px 0 8px 0;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            font-size: 13px;
+            color: #e2e8f0;
+            line-height: 1.5;
+            clear: both;
           }}
-          .fubon-src-link a {{
+          .fubon-src-box a {{
             color: #38bdf8;
+            font-weight: 700;
             text-decoration: underline;
             word-break: break-all;
           }}
-          .fubon-src-link a:hover {{
+          .fubon-src-box a:hover {{
             color: #7dd3fc;
           }}
         </style>
@@ -1580,7 +1590,7 @@ def render_fundamental_tab_stock(
 
         fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
         st.markdown(
-            f'<div class="fubon-src-link">資料來源：富邦證券單季損益表 (<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>)</div>',
+            f'<div class="fubon-src-box">🔗 資料來源：富邦證券單季損益表　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a></div>',
             unsafe_allow_html=True,
         )
 
