@@ -1611,7 +1611,7 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-        with st.expander("🎓 基本面教學試算（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
+        with st.expander("🎓股東權益試算表（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
             default_ni_str = (
                 ", ".join([str(int(round(x))) for x in zcq_data["ni_m"][-4:] if x is not None])
                 if len([x for x in zcq_data.get("ni_m", [])[-4:] if x is not None]) == 4
