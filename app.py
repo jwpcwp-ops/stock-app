@@ -9,6 +9,8 @@ import urllib.request
 import certifi
 import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
+import matplotlib
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -1896,203 +1898,78 @@ def render_fundamental_tab_stock(
             f'<td class="rt-div-val">{_fmt_float_2(pv, "%")}</td>' for pv in payout_list
         )
 
+        yr_growth_cells = []
+        for idx_y in range(len(yr_cols)):
+            cur_e = yr_cols[idx_y].get("eps")
+            prev_e = yr_cols[idx_y + 1].get("eps") if (idx_y + 1) < len(yr_cols) else None
+            if cur_e is not None and prev_e is not None and prev_e != 0:
+                g_val = ((cur_e - prev_e) / abs(prev_e)) * 100.0
+                yr_growth_cells.append(f"{g_val:.2f}%")
+            else:
+                yr_growth_cells.append("--")
+
         right_roe_html = f"""
-        <style>
-          .rt-wrap {{
-            background-color: #ffffff;
-            border: 1.5px solid #2563eb;
-            border-radius: 5px;
-            padding: 3px 4px;
-            font-family: 'Microsoft JhengHei', Arial, sans-serif;
-            color: #0f172a;
-            margin-bottom: 4px;
-          }}
-          .rt-tbl {{
-            width: 100%;
-            border-collapse: collapse;
-            text-align: center;
-            table-layout: fixed;
-            font-size: 10.5px;
-            line-height: 1.15;
-          }}
-          .rt-tbl td, .rt-tbl th {{
-            border: 1px solid #93c5fd;
-            padding: 2px 1px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-          }}
-          .rt-sec-title {{
-            background-color: #e0f2fe;
-            color: #0f172a;
-            font-size: 12px;
-            font-weight: 900;
-            text-align: left;
-            padding-left: 4px !important;
-          }}
-          .rt-sec-link {{
-            background-color: #eff6ff;
-            font-size: 12px;
-            font-weight: 900;
-          }}
-          .rt-sec-link a {{
-            color: #1d4ed8;
-            text-decoration: underline;
-          }}
-          .rt-sub-lbl {{
-            background-color: #f1f5f9;
-            color: #0f172a;
-            font-weight: 800;
-          }}
-          .rt-q-hdr {{
-            background-color: #f8fafc;
-            color: #1e293b;
-            font-weight: 800;
-          }}
-          .rt-val-blue {{
-            background-color: #ffffff;
-            color: #0369a1;
-            font-weight: 700;
-          }}
-          .rt-split-grid {{
-            display: flex;
-            gap: 3px;
-            margin-top: 3px;
-          }}
-          .rt-left-box {{
-            flex: 0.92;
-          }}
-          .rt-right-box {{
-            flex: 1.08;
-          }}
-          .rt-area-cap {{
-            font-size: 11px;
-            font-weight: 900;
-            color: #0f172a;
-            text-align: left;
-            padding: 1px 2px;
-          }}
-          .rt-roe-th {{
-            background-color: #f1f5f9;
-            color: #0f172a;
-            font-weight: 800;
-            font-size: 9.5px;
-            line-height: 1.1;
-          }}
-          .rt-roe-th-blue {{
-            background-color: #f1f5f9;
-            color: #1d4ed8;
-            font-weight: 900;
-            font-size: 10.5px;
-          }}
-          .rt-q {{
-            background-color: #f8fafc;
-            color: #0f172a;
-            font-weight: 800;
-          }}
-          .rt-num {{
-            background-color: #ffffff;
-            color: #1e293b;
-            font-weight: 700;
-          }}
-          .rt-roe {{
-            background-color: #ffffff;
-            color: #dc2626;
-            font-size: 11.5px;
-            font-weight: 900;
-          }}
-          .rt-div-th {{
-            background-color: #f8fafc;
-            color: #0f172a;
-            font-weight: 800;
-            font-size: 9.5px;
-            line-height: 1.1;
-          }}
-          .rt-div-lbl {{
-            background-color: #f1f5f9;
-            color: #0f172a;
-            font-weight: 800;
-            font-size: 10px;
-          }}
-          .rt-div-lbl a {{
-            color: #1d4ed8;
-            text-decoration: underline;
-            font-weight: 900;
-          }}
-          .rt-div-val {{
-            background-color: #ffffff;
-            color: #0f172a;
-            font-weight: 800;
-          }}
-          .rt-est-lbl {{
-            background-color: #7dd3fc;
-            color: #0f172a;
-            font-weight: 900;
-            font-size: 10px;
-          }}
-          .rt-est-val {{
-            background-color: #fef9c3;
-            color: #1d4ed8;
-            font-weight: 900;
-          }}
-        </style>
         <div class="rt-wrap">
           <table class="rt-tbl">
             <tr>
-              <td class="rt-sec-title" colspan="2">母公司股東權益合計</td>
-              <td class="rt-sec-link" colspan="3"><a href="{zcp_url}" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+              <td class="rt-sec-title" colspan="1">母公司股東權益合計</td>
+              <td class="rt-sec-link" colspan="4"><a href="{zcp_url}" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
             </tr>
             <tr>
-              <td class="rt-sub-lbl" rowspan="2">項目 / 季度</td>
+              <td class="rt-sub-lbl">項目 / 季度</td>
               <td class="rt-q-hdr">{newest_periods[0]}</td>
               <td class="rt-q-hdr">{newest_periods[1]}</td>
               <td class="rt-q-hdr">{newest_periods[2]}</td>
               <td class="rt-q-hdr">{newest_periods[3]}</td>
             </tr>
             <tr>
+              <td class="rt-sub-lbl">股東權益 (A)</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[0])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[1])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[2])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[3])}</td>
             </tr>
             <tr>
-              <td class="rt-sub-lbl" rowspan="2">股東權益<br>(A)</td>
+              <td class="rt-sub-lbl">項目 / 季度</td>
               <td class="rt-q-hdr">{newest_periods[4]}</td>
               <td class="rt-q-hdr">{newest_periods[5]}</td>
               <td class="rt-q-hdr">{newest_periods[6]}</td>
               <td class="rt-q-hdr">{newest_periods[7]}</td>
             </tr>
             <tr>
+              <td class="rt-sub-lbl">股東權益 (A)</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[4])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[5])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[6])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_eq[7])}</td>
             </tr>
             <tr>
-              <td class="rt-sec-title" colspan="2">歸屬母公司淨利（損）</td>
-              <td class="rt-sec-link" colspan="3"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+              <td class="rt-sec-title" colspan="1">歸屬母公司淨利（損）</td>
+              <td class="rt-sec-link" colspan="4"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
             </tr>
             <tr>
-              <td class="rt-sub-lbl" rowspan="2">項目 / 季度</td>
+              <td class="rt-sub-lbl">項目 / 季度</td>
               <td class="rt-q-hdr">{newest_periods[0]}</td>
               <td class="rt-q-hdr">{newest_periods[1]}</td>
               <td class="rt-q-hdr">{newest_periods[2]}</td>
               <td class="rt-q-hdr">{newest_periods[3]}</td>
             </tr>
             <tr>
+              <td class="rt-sub-lbl">單季淨利 (B)</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[0])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[1])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[2])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[3])}</td>
             </tr>
             <tr>
-              <td class="rt-sub-lbl" rowspan="2">單季淨利<br>(B)</td>
+              <td class="rt-sub-lbl">項目 / 季度</td>
               <td class="rt-q-hdr">{newest_periods[4]}</td>
               <td class="rt-q-hdr">{newest_periods[5]}</td>
               <td class="rt-q-hdr">{newest_periods[6]}</td>
               <td class="rt-q-hdr">{newest_periods[7]}</td>
             </tr>
             <tr>
+              <td class="rt-sub-lbl">單季淨利 (B)</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[4])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[5])}</td>
               <td class="rt-val-blue">{_fmt_int_comma(newest_ni[6])}</td>
@@ -2104,55 +1981,93 @@ def render_fundamental_tab_stock(
           <div class="rt-split-grid">
             <div class="rt-left-box">
               <table class="rt-tbl">
-                <tr>
-                  <th class="rt-roe-th">季度</th>
-                  <th class="rt-roe-th">近四季單季<br>淨利合計(分子)</th>
-                  <th class="rt-roe-th">近四季平均<br>股東權益(分母)</th>
-                  <th class="rt-roe-th-blue">近四季ROE</th>
-                </tr>
-                {roe_trial_rows_html}
+                <thead>
+                  <tr>
+                    <th class="rt-roe-th">季度</th>
+                    <th class="rt-roe-th">近四季單季<br>淨利合計(分子)</th>
+                    <th class="rt-roe-th">近四季平均<br>股東權益(分母)</th>
+                    <th class="rt-roe-th-blue">近四季ROE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roe_trial_rows_html}
+                </tbody>
               </table>
             </div>
             <div class="rt-right-box">
               <table class="rt-tbl">
-                <tr>
-                  <th class="rt-div-th">年度</th>
-                  {div_headers_html}
-                </tr>
-                <tr>
-                  <td class="rt-div-lbl"><a href="{zcc_url}" target="_blank" rel="noopener noreferrer">股息</a></td>
-                  {div_vals_html}
-                </tr>
-                <tr>
-                  <td class="rt-div-lbl"><a href="{zch_url}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
-                  {eps_vals_html}
-                </tr>
-                <tr>
-                  <td class="rt-div-lbl">盈餘<br>分配率</td>
-                  {payout_vals_html}
-                </tr>
-                <tr>
-                  <td class="rt-div-lbl">盈餘<br>成長率</td>
-                  <td class="rt-div-val">{eps_growth_disp}</td>
-                  <td class="rt-div-lbl"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
-                  <td class="rt-div-val">{eps4q_disp}</td>
-                  <td class="rt-div-lbl">盈餘分配率<br>5年平均</td>
-                  <td class="rt-div-val">{_fmt_float_2(avg_payout_5y, "%")}</td>
-                </tr>
-                <tr>
-                  <td class="rt-est-lbl">預估未來<br>EPS</td>
-                  <td class="rt-est-val">{_fmt_float_2(est_future_eps)}</td>
-                  <td class="rt-div-lbl">EPS<br>成長率</td>
-                  <td class="rt-div-val">{eps_growth_disp}</td>
-                  <td class="rt-est-lbl">評價</td>
-                  <td class="rt-div-val" style="color:{eval_color};font-weight:900;">{eval_text}</td>
-                </tr>
+                <thead>
+                  <tr>
+                    <th class="rt-div-th">年度</th>
+                    {div_headers_html}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="rt-div-lbl"><a href="{zcc_url}" target="_blank" rel="noopener noreferrer">股息</a></td>
+                    {div_vals_html}
+                  </tr>
+                  <tr>
+                    <td class="rt-div-lbl"><a href="{zch_url}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
+                    {eps_vals_html}
+                  </tr>
+                  <tr>
+                    <td class="rt-div-lbl">盈餘<br>分配率</td>
+                    {payout_vals_html}
+                  </tr>
+                  <tr>
+                    <td class="rt-div-lbl">盈餘<br>成長率</td>
+                    <td class="rt-div-val">{yr_growth_cells[0]}</td>
+                    <td class="rt-div-lbl"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
+                    <td class="rt-div-val">{eps4q_disp}</td>
+                    <td class="rt-div-lbl">盈餘分配率<br>5年平均</td>
+                    <td class="rt-div-val">{_fmt_float_2(avg_payout_5y, "%")}</td>
+                  </tr>
+                  <tr>
+                    <td class="rt-est-lbl">預估未來<br>EPS</td>
+                    <td class="rt-est-val">{_fmt_float_2(est_future_eps)}</td>
+                    <td class="rt-mid-yellow">EPS<br>成長率</td>
+                    <td class="rt-div-val">{eps_growth_disp}</td>
+                    <td class="rt-eval-lbl">評價</td>
+                    <td class="rt-div-val" style="color:{eval_color};font-weight:900;">{eval_text}</td>
+                  </tr>
+                </tbody>
               </table>
             </div>
           </div>
         </div>
         """
         st.markdown(right_roe_html, unsafe_allow_html=True)
+
+        # 搭配右側 ROE 試算與股東權益/淨利走勢圖表
+        _rt_valid_periods = [rt["period"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
+        _rt_valid_roes = [rt["roe"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
+        if _rt_valid_periods and _rt_valid_roes:
+            _p_plot = list(reversed(_rt_valid_periods))
+            _r_plot = list(reversed(_rt_valid_roes))
+            plt.style.use("dark_background")
+            _fig_r, _ax_r = plt.subplots(figsize=(6.2, 2.05))
+            _bars = _ax_r.bar(_p_plot, _r_plot, width=0.45, color="#38BDF8", alpha=0.85, label="近四季ROE(%)")
+            _ax_r.plot(_p_plot, _r_plot, color="#FACC15", marker="o", markersize=4.5, linewidth=1.5)
+            for _xi, _yv in enumerate(_r_plot):
+                _ax_r.annotate(
+                    f"{_yv:.2f}%",
+                    (_p_plot[_xi], _yv),
+                    textcoords="offset points",
+                    xytext=(0, 4),
+                    ha="center",
+                    fontsize=8,
+                    color="#FDE047",
+                    fontweight="bold",
+                )
+            _ax_r.axhline(15.0, color="#FF5555", linestyle="--", linewidth=0.9, alpha=0.8, label="15%標準線")
+            _ax_r.set_title(f"[{stock_id}] {stock_name} 近四季 ROE 走勢圖", color="#FFFFFF", fontsize=9.5, fontweight="bold")
+            _ax_r.tick_params(axis="both", labelsize=8, colors="#E2E8F0")
+            _ax_r.grid(True, linestyle=":", color="#475569", alpha=0.5)
+            _ax_r.legend(loc="upper left", fontsize=7.5, frameon=False)
+            _fig_r.tight_layout(pad=0.35)
+            st.pyplot(_fig_r, use_container_width=True)
+            plt.close(_fig_r)
 
     # =========================================================
     # 下半部：全寬「點選擠壓展開（手風琴）」擴充分析區
