@@ -1326,6 +1326,124 @@ def _series_with_fallback(vals, fallback_vals):
     return [float(v) for v in fallback_vals]
 
 
+
+import urllib3 as _urllib3_fubon
+_urllib3_fubon.disable_warnings(_urllib3_fubon.exceptions.InsecureRequestWarning)
+
+def _clean_num_fubon(text):
+    if not text:
+        return 0.0
+    s = str(text).strip()
+    if s in ["--", "", "N/A", "nan", "None"]:
+        return 0.0
+    t = s.replace(",", "").replace("−", "-").replace("－", "-").strip()
+    try:
+        if "(" in t and ")" in t:
+            return -float(t.replace("(", "").replace(")", ""))
+        return float(t)
+    except Exception:
+        return 0.0
+
+def _fetch_fubon_fig1_bundle(code):
+    empty_bundle = {
+        "periods_8": [],
+        "equity_8": [0.0] * 8,
+        "ni_8": [0.0] * 8,
+        "div_map": {},
+        "eps_y_list": [],
+        "eps_4q_sum": None,
+    }
+    cid = str(code or "").strip().replace(".0", "")
+    if not cid or cid == "99991":
+        return empty_bundle
+
+    sess = requests.Session()
+    sess.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
+    })
+
+    periods_8 = []
+    equity_8 = [0.0] * 8
+    ni_8 = [0.0] * 8
+    div_map = {}
+    eps_y_list = []
+
+    try:
+        r1 = sess.get(
+            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp/zcp.djhtm?a={cid}&b=1&c=Q",
+            verify=False,
+            timeout=10,
+        )
+        r1.encoding = "big5"
+        soup1 = BeautifulSoup(r1.text, "lxml")
+        spans1 = soup1.find_all("span")
+        q_cands = [sp.get_text(strip=True) for sp in spans1 if sp.get_text(strip=True).endswith("Q")]
+        if q_cands:
+            periods_8 = q_cands[:8]
+        for i, v in enumerate(spans1):
+            if "母公司股東權益合計" in v.get_text():
+                equity_8 = [_clean_num_fubon(spans1[i + j].get_text()) for j in range(1, 9)]
+                break
+    except Exception:
+        pass
+
+    try:
+        r2 = sess.get(
+            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={cid}&b=Q",
+            verify=False,
+            timeout=10,
+        )
+        r2.encoding = "big5"
+        spans2 = BeautifulSoup(r2.text, "lxml").find_all("span")
+        for i, v in enumerate(spans2):
+            if "歸屬母公司淨利" in v.get_text():
+                ni_8 = [_clean_num_fubon(spans2[i + j].get_text()) for j in range(1, 9)]
+                break
+    except Exception:
+        pass
+
+    try:
+        r_d = sess.get(
+            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
+            verify=False,
+            timeout=10,
+        )
+        r_d.encoding = "big5"
+        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
+            yr_txt = td.get_text(strip=True)
+            if yr_txt:
+                vt = td.find_next_sibling("td", class_="t3n1")
+                if vt:
+                    div_map[yr_txt] = _clean_num_fubon(vt.get_text())
+    except Exception:
+        pass
+
+    try:
+        r_yr = sess.get(
+            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
+            verify=False,
+            timeout=10,
+        )
+        r_yr.encoding = "big5"
+        y_lb = BeautifulSoup(r_yr.text, "lxml").find("span", string="每股盈餘－完全稀釋")
+        if y_lb and y_lb.find_parent():
+            eps_y_list = [
+                c.get_text(strip=True)
+                for c in y_lb.find_parent().find_all("span", class_="table-cell")
+                if "每股盈餘" not in c.get_text()
+            ]
+    except Exception:
+        pass
+
+    return {
+        "periods_8": periods_8,
+        "equity_8": equity_8,
+        "ni_8": ni_8,
+        "div_map": div_map,
+        "eps_y_list": eps_y_list,
+    }
+
 def render_fundamental_tab_stock(
     stock_id,
     stock_name,
@@ -1610,6 +1728,313 @@ def render_fundamental_tab_stock(
             q_df["近4季合計"] = eps4q_disp
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
+
+        _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
+        _p8 = _fb_fig1.get("periods_8") or []
+        _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
+        _ni8 = _fb_fig1.get("ni_8") or ([0.0] * 8)
+        _dmap = _fb_fig1.get("div_map") or {}
+        _epsy = _fb_fig1.get("eps_y_list") or []
+
+        def _pad8(arr, fill=0.0):
+            out = [_clean_num_fubon(x) for x in (arr or [])[:8]]
+            while len(out) < 8:
+                out.append(fill)
+            return out
+
+        _eq8 = _pad8(_eq8, 0.0)
+        _ni8 = _pad8(_ni8, 0.0)
+
+        q_top_default = [
+            _p8[i] if i < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
+        ]
+        q_bot_default = [
+            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        ]
+
+        eq_top_default = [int(round(_eq8[i])) for i in range(4)]
+        eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
+        ni_top_default = [int(round(_ni8[i])) for i in range(4)]
+        ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
+
+        roe_rows_calc = []
+        for idx_r in range(5):
+            if idx_r + 3 < 8:
+                q_lbl = _p8[idx_r] if idx_r < len(_p8) else f"近第{idx_r+1}季"
+                s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
+                avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
+                avg_eq_disp = int(round(avg_eq4))
+                r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
+                roe_rows_calc.append((q_lbl, s_ni4, avg_eq_disp, r_pct))
+
+        roe_trs_html = "".join(
+            f"<tr>"
+            f"<td class='f2-q-cell'>{rq}</td>"
+            f"<td class='f2-num-cell'>{s_ni:,}</td>"
+            f"<td class='f2-num-cell'>{a_eq:,}</td>"
+            f"<td class='f2-roe-red'>{r_pct:.2f}</td>"
+            f"</tr>"
+            for rq, s_ni, a_eq, r_pct in roe_rows_calc
+        )
+
+        yr_cols = ["2026", "2025", "2024", "2023", "2022"]
+        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
+        eps_vals_5y = [
+            f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
+            for i in range(5)
+        ]
+
+        payout_nums = []
+        payout_cells = []
+        for y_idx in range(5):
+            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
+            e_num = _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
+            if e_num > 0:
+                p_val = round((d_num / e_num) * 100.0, 2)
+                payout_nums.append(p_val)
+                payout_cells.append(f"{p_val:.2f}%")
+            else:
+                payout_cells.append("--")
+
+        avg_payout_5y = (
+            f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
+            if payout_nums
+            else "--"
+        )
+
+        e0 = _clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0
+        e1 = _clean_num_fubon(_epsy[1]) if len(_epsy) >= 2 else 0.0
+        if e1 != 0:
+            eps_growth_num = round(((e0 - e1) / abs(e1)) * 100.0, 2)
+            eps_growth_disp = f"{eps_growth_num:.2f}%"
+        else:
+            eps_growth_num = 0.0
+            eps_growth_disp = "--"
+
+        eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else e0
+        est_future_eps_disp = (
+            f"{(eps_4q_curr * (1.0 + eps_growth_num / 100.0)):.2f}"
+            if eps_4q_curr > 0
+            else "--"
+        )
+
+        top_roe = roe_rows_calc[0][3] if roe_rows_calc else 0.0
+        eval_pass = (top_roe >= 15.0) and (eps_growth_num > 0)
+        eval_text = "符合標準" if eval_pass else "未達標準"
+        eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
+
+        fig1_roe_html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    background-color: #ffffff;
+    font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
+    color: #111827;
+    padding: 4px;
+  }}
+  .f2-master-wrap {{
+    width: 100%;
+    border: 2px solid #60a5fa;
+    background-color: #ffffff;
+  }}
+  .f2-tbl {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: center;
+  }}
+  .f2-tbl td, .f2-tbl th {{
+    border: 1px solid #93c5fd;
+    padding: 5px 4px;
+    vertical-align: middle;
+    line-height: 1.25;
+  }}
+  .f2-banner-left {{
+    background-color: #e0f2fe;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 900;
+  }}
+  .f2-banner-right {{
+    background-color: #f0f9ff;
+    color: #1d4ed8;
+    font-size: 16px;
+    font-weight: 900;
+    text-decoration: underline;
+    letter-spacing: 2px;
+  }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
+  .f2-roe-bar {{
+    background-color: #ffffff;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 900;
+    text-align: left;
+    padding: 4px 10px;
+    border-top: 2px solid #60a5fa;
+    border-bottom: 1px solid #93c5fd;
+  }}
+  .f2-bottom-grid {{ display: grid; grid-template-columns: 42% 58%; width: 100%; }}
+  @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
+  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 11px; font-weight: 800; }}
+  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 900; }}
+  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
+  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 13px; font-weight: 700; }}
+  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 14.5px; font-weight: 900; }}
+  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 12px; font-weight: 800; }}
+  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 900; text-decoration: underline; }}
+  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 11.5px; font-weight: 800; }}
+  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 13px; font-weight: 900; }}
+  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 12px; font-weight: 900; }}
+  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 900; }}
+  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 12px; font-weight: 800; }}
+  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 12.5px; font-weight: 900; }}
+  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 12.5px; font-weight: 900; }}
+</style>
+</head>
+<body>
+  <div class="f2-master-wrap">
+    <table class="f2-tbl">
+      <tr>
+        <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;">資產負債簡表</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_top_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
+        <td class="f2-banner-right" colspan="4">綜合損益表季表</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_top_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
+      </tr>
+    </table>
+    <div class="f2-roe-bar">【ROE試算區】</div>
+    <div class="f2-bottom-grid">
+      <table class="f2-tbl">
+        <tr>
+          <td class="f2-q-cell" style="width:22%;">季度</td>
+          <td class="f2-sub-hdr-sm" style="width:27%;">近四季單季<br>淨利合計 (分子)</td>
+          <td class="f2-sub-hdr-sm" style="width:28%;">近四季平均<br>股東權益 (分母)</td>
+          <td class="f2-sub-hdr-blue" style="width:23%;">近四季ROE</td>
+        </tr>
+        {roe_trs_html}
+      </table>
+      <table class="f2-tbl">
+        <tr>
+          <td class="f2-q-cell" style="width:17%;">年度</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[0]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[1]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[2]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[3]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[4]}合計<br>股利</td>
+        </tr>
+        <tr>
+          <td class="f2-link-blue">股息</td>
+          <td class="f2-dark-val">{div_vals_5y[0]}</td>
+          <td class="f2-dark-val">{div_vals_5y[1]}</td>
+          <td class="f2-dark-val">{div_vals_5y[2]}</td>
+          <td class="f2-dark-val">{div_vals_5y[3]}</td>
+          <td class="f2-dark-val">{div_vals_5y[4]}</td>
+        </tr>
+        <tr>
+          <td class="f2-link-blue">查年度<br>EPS</td>
+          <td class="f2-dark-val">{eps_vals_5y[0]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[1]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[2]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[3]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[4]}</td>
+        </tr>
+        <tr>
+          <td class="f2-muted-lbl">盈餘<br>分配率</td>
+          <td class="f2-dark-val">{payout_cells[0]}</td>
+          <td class="f2-dark-val">{payout_cells[1]}</td>
+          <td class="f2-dark-val">{payout_cells[2]}</td>
+          <td class="f2-dark-val">{payout_cells[3]}</td>
+          <td class="f2-dark-val">{payout_cells[4]}</td>
+        </tr>
+        <tr>
+          <td class="f2-muted-lbl">盈餘<br>成長率</td>
+          <td class="f2-dark-val">{eps_growth_disp}</td>
+          <td class="f2-link-blue">近4季<br>EPS</td>
+          <td class="f2-dark-val">{eps4q_disp}</td>
+          <td class="f2-muted-lbl">盈餘分配率<br>5年平均</td>
+          <td class="f2-dark-val">{avg_payout_5y}</td>
+        </tr>
+        <tr>
+          <td class="f2-cyan-box">預估未來<br>EPS</td>
+          <td class="f2-est-blue">{est_future_eps_disp}</td>
+          <td class="f2-beige-box">EPS<br>成長率</td>
+          <td class="f2-dark-val">{eps_growth_disp}</td>
+          <td class="f2-cyan-box">評價</td>
+          <td class="{eval_cls}">{eval_text}</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
+"""
+        components.html(fig1_roe_html, height=560, scrolling=True)
+
 
     with main_right:
         st.markdown(
