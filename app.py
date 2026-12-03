@@ -1952,36 +1952,6 @@ def render_fundamental_tab_stock(
 """
         st.markdown(right_roe_html.strip(), unsafe_allow_html=True)
 
-        # 搭配右側 ROE 試算與股東權益/淨利走勢圖表
-        _rt_valid_periods = [rt["period"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
-        _rt_valid_roes = [rt["roe"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
-        if _rt_valid_periods and _rt_valid_roes:
-            _p_plot = list(reversed(_rt_valid_periods))
-            _r_plot = list(reversed(_rt_valid_roes))
-            plt.style.use("dark_background")
-            _fig_r, _ax_r = plt.subplots(figsize=(6.2, 2.05))
-            _bars = _ax_r.bar(_p_plot, _r_plot, width=0.45, color="#38BDF8", alpha=0.85, label="近四季ROE(%)")
-            _ax_r.plot(_p_plot, _r_plot, color="#FACC15", marker="o", markersize=4.5, linewidth=1.5)
-            for _xi, _yv in enumerate(_r_plot):
-                _ax_r.annotate(
-                    f"{_yv:.2f}%",
-                    (_p_plot[_xi], _yv),
-                    textcoords="offset points",
-                    xytext=(0, 4),
-                    ha="center",
-                    fontsize=8,
-                    color="#FDE047",
-                    fontweight="bold",
-                )
-            _ax_r.axhline(15.0, color="#FF5555", linestyle="--", linewidth=0.9, alpha=0.8, label="15%標準線")
-            _ax_r.set_title(f"[{stock_id}] {stock_name} 近四季 ROE 走勢圖", color="#FFFFFF", fontsize=9.5, fontweight="bold")
-            _ax_r.tick_params(axis="both", labelsize=8, colors="#E2E8F0")
-            _ax_r.grid(True, linestyle=":", color="#475569", alpha=0.5)
-            _ax_r.legend(loc="upper left", fontsize=7.5, frameon=False)
-            _fig_r.tight_layout(pad=0.35)
-            st.pyplot(_fig_r, use_container_width=True)
-            plt.close(_fig_r)
-
     # =========================================================
     # 下半部：全寬「點選擠壓展開（手風琴）」擴充分析區
     # =========================================================
@@ -2036,6 +2006,16 @@ def render_fundamental_tab_stock(
             "val2": [],
             "lbl2": "",
         },
+        {
+            "key": "roe_4q",
+            "title": "近四季 ROE 走勢圖 (%)",
+            "val1": [rt["roe"] for rt in reversed(roe_trial_rows) if rt["period"] != "--" and rt["roe"] is not None],
+            "lbl1": "近四季ROE(%)",
+            "val2": [],
+            "lbl2": "",
+            "quarters_custom": [rt["period"] for rt in reversed(roe_trial_rows) if rt["period"] != "--" and rt["roe"] is not None],
+            "ref_line": 15.0,
+        },
     ]
 
     # 點選擠壓（手風琴 Accordion）方式展開圖表：預設不繪圖，點選哪一項才擠壓展開該張全寬圖表
@@ -2055,32 +2035,70 @@ def render_fundamental_tab_stock(
             st.rerun()
 
         if st.session_state[open_key_state] == ds["key"]:
+            plot_q = ds.get("quarters_custom") or quarters
+            plot_v1 = ds.get("val1") or []
+            if not plot_q or not plot_v1:
+                st.info("目前無可用的近四季 ROE 資料。")
+                continue
+
             plt.style.use("dark_background")
             fig, ax = plt.subplots(figsize=(10.5, 2.35))
-            ax.plot(
-                quarters,
-                ds["val1"],
-                marker="o",
-                markersize=5,
-                color="#00FF66",
-                linewidth=1.8,
-                label=ds["lbl1"],
-            )
-            for x_i, y_v in enumerate(ds["val1"]):
+            if ds.get("key") == "roe_4q":
+                ax.bar(
+                    plot_q,
+                    plot_v1,
+                    width=0.45,
+                    color="#38BDF8",
+                    alpha=0.85,
+                    label=ds["lbl1"],
+                )
+                ax.plot(
+                    plot_q,
+                    plot_v1,
+                    marker="o",
+                    markersize=5,
+                    color="#FACC15",
+                    linewidth=1.6,
+                )
+            else:
+                ax.plot(
+                    plot_q,
+                    plot_v1,
+                    marker="o",
+                    markersize=5,
+                    color="#00FF66",
+                    linewidth=1.8,
+                    label=ds["lbl1"],
+                )
+            for x_i, y_v in enumerate(plot_v1):
+                lbl_txt = (
+                    f"{y_v:.2f}%"
+                    if ds.get("key") == "roe_4q"
+                    else (f"{y_v:,.2f}" if isinstance(y_v, float) and abs(y_v) < 1000 else f"{y_v:,.0f}")
+                )
                 ax.annotate(
-                    f"{y_v:,.2f}" if isinstance(y_v, float) and abs(y_v) < 1000 else f"{y_v:,.0f}",
-                    (quarters[x_i], y_v),
+                    lbl_txt,
+                    (plot_q[x_i], y_v),
                     textcoords="offset points",
                     xytext=(0, 6),
                     ha="center",
                     fontsize=8,
-                    color="#00FF66",
+                    color="#FDE047" if ds.get("key") == "roe_4q" else "#00FF66",
                     fontweight="bold",
+                )
+            if ds.get("ref_line") is not None:
+                ax.axhline(
+                    ds["ref_line"],
+                    color="#FF5555",
+                    linestyle="--",
+                    linewidth=0.9,
+                    alpha=0.8,
+                    label=f"{ds['ref_line']:.0f}%標準線",
                 )
             if ds["val2"]:
                 ax2 = ax.twinx()
                 ax2.plot(
-                    quarters,
+                    plot_q,
                     ds["val2"],
                     marker="s",
                     markersize=4.5,
@@ -2092,7 +2110,7 @@ def render_fundamental_tab_stock(
                 for x_i, y_v2 in enumerate(ds["val2"]):
                     ax2.annotate(
                         f"{y_v2:.2f}",
-                        (quarters[x_i], y_v2),
+                        (plot_q[x_i], y_v2),
                         textcoords="offset points",
                         xytext=(0, -12),
                         ha="center",
@@ -2117,7 +2135,6 @@ def render_fundamental_tab_stock(
             fig.tight_layout(pad=0.4)
             st.pyplot(fig, use_container_width=True)
             plt.close(fig)
-
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
