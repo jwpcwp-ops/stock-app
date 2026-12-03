@@ -6204,3 +6204,16 @@ elif app_mode == "📊 基本面與圖表":
             fb_q_labels=_fb_q_labels,
             fb_q_vals=_fb_q_vals,
             hist_60=_hist_60,
+            else:
+        _tab4_fund = fetch_stock_fundamentals(stock_id)
+        _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
+        _hist_60 = fetch_raw_history(stock_id, "日線", 60)
+        render_fundamental_tab_stock(
+            stock_id=stock_id,
+            stock_name=stock_name,
+            tab4_fund=_tab4_fund,
+            fb_eps4q=_fb_eps4q,
+            fb_q_labels=_fb_q_labels,
+            fb_q_vals=_fb_q_vals,
+            hist_60=_hist_60,
+        )
