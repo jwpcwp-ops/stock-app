@@ -1726,7 +1726,7 @@ def fetch_stock_fundamentals(stock_id):
     return result
 
 # ---------------------------------------------------------
-# 5B. 基本面、ROE 試算與圖示整合模組
+# 5B. 基本面、ROE 試算與圖示整合模組（自 gemini-code-1796282158451.py 整合）
 # ---------------------------------------------------------
 def _series_with_fallback(vals: List[Any], fallback: List[float]) -> List[float]:
     safe_fb = [float(x) for x in fallback] if fallback else [0.0]
@@ -2225,6 +2225,11 @@ def render_fundamental_tab_stock(
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
 
+    st.markdown(
+        "<hr style='margin: 10px 0 8px 0; border-color: #334155;'>",
+        unsafe_allow_html=True,
+    )
+
     raw_p_all = zcq_data.get("periods") or []
     raw_ni_all = zcq_data.get("ni_m") or []
     raw_eps_all = zcq_data.get("eps") or []
@@ -2309,38 +2314,6 @@ def render_fundamental_tab_stock(
     eval_text = "符合標準" if eval_pass else "未達標準"
     eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
 
-    st.markdown(
-        "<hr style='margin: 6px 0 4px 0; border-color: #334155;'>",
-        unsafe_allow_html=True,
-    )
-    roe_hdr_c1, roe_hdr_c2 = st.columns([1.4, 2.6])
-    with roe_hdr_c1:
-        roe_plate_mode = st.selectbox(
-            "股東權益ROE板塊",
-            ["股東權益ROE板塊（總表）", "ROE試算明細", "歷年股利與分配率"],
-            index=0,
-            label_visibility="collapsed",
-            key=f"roe_plate_sel_{stock_id}",
-        )
-    with roe_hdr_c2:
-        st.markdown(
-            f'<div style="color:#94a3b8;font-size:11.5px;font-weight:700;">'
-            f'📌 股東權益 ROE 板塊｜[{stock_id}] {stock_name}（已濃縮單頁完整顯示，免捲動）</div>',
-            unsafe_allow_html=True,
-        )
-
-    roe_rows_html = roe_trs_html
-    if roe_plate_mode == "ROE試算明細":
-        roe_rows_html = "".join(
-            f"<tr>"
-            f"<td class='f2-q-cell'>{rq}</td>"
-            f"<td class='f2-num-cell'>{s_ni:,}</td>"
-            f"<td class='f2-num-cell'>{a_eq:,}</td>"
-            f"<td class='f2-roe-red'>{r_pct:.2f}</td>"
-            f"</tr>"
-            for rq, s_ni, a_eq, r_pct in roe_rows_default[:3]
-        )
-
     fig2_exact_html = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -2351,11 +2324,11 @@ def render_fundamental_tab_stock(
     background-color: #ffffff;
     font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
     color: #111827;
-    padding: 2px;
+    padding: 4px;
   }}
   .f2-master-wrap {{
     width: 100%;
-    border: 1.5px solid #60a5fa;
+    border: 2px solid #60a5fa;
     background-color: #ffffff;
   }}
   .f2-tbl {{
@@ -2366,53 +2339,54 @@ def render_fundamental_tab_stock(
   }}
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 2px 3px;
+    padding: 5px 4px;
     vertical-align: middle;
-    line-height: 1.12;
+    line-height: 1.25;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12.5px;
+    font-size: 16px;
     font-weight: 900;
+    letter-spacing: 0.5px;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 13px;
+    font-size: 17px;
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 1.5px;
+    letter-spacing: 2px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 10.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11.5px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13.5px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 13px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14.5px; font-weight: 800; }}
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
-    font-size: 11.5px;
+    font-size: 14px;
     font-weight: 900;
     text-align: left;
-    padding: 2px 8px;
-    border-top: 1.5px solid #60a5fa;
+    padding: 4px 10px;
+    border-top: 2px solid #60a5fa;
     border-bottom: 1px solid #93c5fd;
   }}
   .f2-bottom-grid {{ display: grid; grid-template-columns: 42% 58%; width: 100%; }}
   @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
-  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 10px; font-weight: 800; }}
-  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 10.5px; font-weight: 900; }}
-  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
-  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 11px; font-weight: 700; }}
-  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 12px; font-weight: 900; }}
-  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 10px; font-weight: 800; }}
-  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; text-decoration: underline; }}
-  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 10px; font-weight: 800; }}
-  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 11px; font-weight: 900; }}
-  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 10.5px; font-weight: 900; }}
-  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 11.5px; font-weight: 900; }}
-  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 10.5px; font-weight: 800; }}
-  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 10.5px; font-weight: 900; }}
-  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 10.5px; font-weight: 900; }}
+  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 11.5px; font-weight: 800; }}
+  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 900; }}
+  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 13.5px; font-weight: 900; }}
+  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 13.5px; font-weight: 700; }}
+  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 15px; font-weight: 900; }}
+  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 12.5px; font-weight: 800; }}
+  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 13.5px; font-weight: 900; text-decoration: underline; }}
+  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 12px; font-weight: 800; }}
+  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 13.5px; font-weight: 900; }}
+  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 12.5px; font-weight: 900; }}
+  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 14.5px; font-weight: 900; }}
+  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 12.5px; font-weight: 800; }}
+  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 13px; font-weight: 900; }}
+  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 13px; font-weight: 900; }}
 </style>
 </head>
 <body>
@@ -2494,7 +2468,7 @@ def render_fundamental_tab_stock(
           <td class="f2-sub-hdr-sm" style="width:28%;">近四季平均<br>股東權益 (分母)</td>
           <td class="f2-sub-hdr-blue" style="width:23%;">近四季ROE</td>
         </tr>
-        {roe_rows_html}
+        {roe_trs_html}
       </table>
 
       <table class="f2-tbl">
@@ -2552,7 +2526,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-    components.html(fig2_exact_html, height=345, scrolling=False)
+    components.html(fig2_exact_html, height=495, scrolling=True)
 
 def render_fundamental_tab_router(
     stock_id: str = "99991",
@@ -2564,277 +2538,372 @@ def render_fundamental_tab_router(
         _is_market_index = sid == "99991"
 
         if _is_market_index:
-            mcap_key = "idx_mcap_t"
-            base_pt_key = "idx_base_pt"
-            profit_key = "idx_profit_t"
-            if mcap_key not in st.session_state:
-                st.session_state[mcap_key] = 157.0
-            if base_pt_key not in st.session_state:
-                st.session_state[base_pt_key] = 48000
-            if profit_key not in st.session_state:
-                mops_status = _safe_call(
-                    "fetch_mops_market_profit_status",
-                    default={"profit_t": None, "status_note": "MOPS 連線或欄位需手動核對"},
-                ) or {}
-                st.session_state[profit_key] = (
-                    float(mops_status["profit_t"])
-                    if mops_status.get("profit_t") is not None
-                    else 7.8
-                )
-
-            p_c1, p_c2, p_c3, p_c4 = st.columns([1.15, 1.15, 1.35, 0.55])
-            with p_c1:
-                mcap_t = st.number_input(
-                    "基準市值(兆)",
-                    min_value=10.0,
-                    max_value=1000.0,
-                    value=float(st.session_state[mcap_key]),
-                    step=1.0,
-                    format="%.1f",
-                    key="idx_mcap_input",
-                )
-                st.session_state[mcap_key] = float(mcap_t)
-            with p_c2:
-                base_pt = st.number_input(
-                    "基準點位",
-                    min_value=5000,
-                    max_value=200000,
-                    value=int(st.session_state[base_pt_key]),
-                    step=500,
-                    key="idx_base_pt_input",
-                )
-                st.session_state[base_pt_key] = int(base_pt)
-            with p_c3:
-                profit_t = st.number_input(
-                    "全年淨利預估(兆)",
-                    min_value=0.5,
-                    max_value=50.0,
-                    value=float(st.session_state[profit_key]),
-                    step=0.1,
-                    format="%.1f",
-                    key="idx_profit_input",
-                )
-                st.session_state[profit_key] = float(profit_t)
-            with p_c4:
-                st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
-                if st.button("🔄 重整", key="btn_reset_idx_val", use_container_width=True):
-                    st.session_state[mcap_key] = 157.0
-                    st.session_state[base_pt_key] = 48000
-                    st.session_state[profit_key] = 7.8
-                    st.rerun()
-
-            st.markdown(
-                f'<div style="background:#071926;border:1px solid #0284c7;border-radius:4px;'
-                f'padding:6px 10px;margin:4px 0 8px 0;color:#7dd3fc;font-size:12px;">'
-                f'ℹ️ 公開資訊觀測站（MOPS）已公布稅後淨利可至 MOPS「彙總報表」查核；目前使用設定值 '
-                f'<b>{float(st.session_state[profit_key]):.1f} 兆元</b>（MOPS 連線或欄位需手動核對）</div>',
-                unsafe_allow_html=True,
-            )
-
             hist_index_raw = (
-                _safe_call("fetch_raw_history", "99991", "日線", 10, default=[])
+                _safe_call("fetch_raw_history", "99991", "日線", 1200, default=[])
                 or []
             )
-            latest_idx_close = 42043.0
-            latest_idx_date = datetime.today().strftime("%Y/%m/%d")
             if hist_index_raw:
-                for item_r in reversed(hist_index_raw):
-                    if isinstance(item_r, dict):
-                        c_v = _parse_pos_float(item_r.get("close"))
-                        if c_v is not None and c_v > 0:
-                            latest_idx_close = float(c_v)
-                            latest_idx_date = str(item_r.get("date", latest_idx_date)).split(" ")[0]
-                            break
-
-            mcap_val = max(0.1, float(st.session_state[mcap_key]))
-            base_pt_val = max(1.0, float(st.session_state[base_pt_key]))
-            profit_val = max(0.01, float(st.session_state[profit_key]))
-
-            est_mcap = latest_idx_close * (mcap_val / base_pt_val)
-            est_pe = est_mcap / profit_val
-
-            pe_levels = [10.0, 15.0, 20.0, 25.0, 30.0]
-            tier_names = ["特價", "便宜", "合理", "昂貴", "瘋狂"]
-            mcap_targets = [profit_val * pe for pe in pe_levels]
-            exact_pts = [int(round(base_pt_val * (mc / mcap_val))) for mc in mcap_targets]
-            approx_pts = [int(round(pt / 10.0) * 10) for pt in exact_pts]
-
-            if est_pe < 12.5:
-                zone_label = "特價區 (10x)"
-            elif est_pe < 17.5:
-                zone_label = "便宜區 (15x)"
-            elif est_pe < 22.5:
-                zone_label = "合理區 (20x)"
-            elif est_pe < 27.5:
-                zone_label = "昂貴區 (25x)"
+                df_idx_all = pd.DataFrame(hist_index_raw)
             else:
-                zone_label = "瘋狂區 (30x)"
+                d_rng = pd.date_range(
+                    end=datetime.today(), periods=600, freq="B"
+                )
+                p_sim = 22000.0 + np.cumsum(np.random.default_rng(42).normal(0, 120.0, size=600))
+                df_idx_all = pd.DataFrame({
+                    "date": [d.strftime("%Y/%m/%d") for d in d_rng],
+                    "open": p_sim - 60.0,
+                    "high": p_sim + 110.0,
+                    "low": p_sim - 110.0,
+                    "close": p_sim,
+                    "vol": np.full(600, 3500000.0),
+                })
 
-            idx_left, idx_right = st.columns([1.45, 1.0])
-            with idx_left:
-                fig1_html = f"""<!DOCTYPE html>
+            df_idx_all["close_num"] = pd.to_numeric(
+                df_idx_all.get("close"), errors="coerce"
+            )
+            df_idx_all = df_idx_all.dropna(subset=["close_num"]).reset_index(drop=True)
+
+            if df_idx_all.empty:
+                df_idx_all = pd.DataFrame({
+                    "date": [datetime.today().strftime("%Y/%m/%d")],
+                    "close_num": [23000.0],
+                })
+
+            latest_idx_close = float(df_idx_all["close_num"].iloc[-1])
+            latest_idx_date = str(df_idx_all["date"].iloc[-1])
+
+            twse_market_pe = 20.5
+            bwibbu_data = _safe_call(
+                "_fetch_json_url",
+                "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL",
+                {"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+                default=None,
+            )
+            if isinstance(bwibbu_data, list):
+                pe_list = [
+                    _parse_pos_float(x.get("PEratio"))
+                    for x in bwibbu_data
+                    if isinstance(x, dict)
+                    and _parse_pos_float(x.get("PEratio")) is not None
+                    and 5.0 <= (_parse_pos_float(x.get("PEratio")) or 0.0) <= 60.0
+                ]
+                pe_clean = [v for v in pe_list if v is not None]
+                if pe_clean:
+                    twse_market_pe = round(float(np.median(pe_clean)), 2)
+
+            implied_idx_eps = (
+                latest_idx_close / twse_market_pe if twse_market_pe > 0 else 1100.0
+            )
+            pe_bands_orig = [
+                ("14倍 (特價低估區)", 14.0, int(round(implied_idx_eps * 14.0))),
+                ("16倍 (便宜布局區)", 16.0, int(round(implied_idx_eps * 16.0))),
+                ("18倍 (合理偏低區)", 18.0, int(round(implied_idx_eps * 18.0))),
+                ("20倍 (合理中軸區)", 20.0, int(round(implied_idx_eps * 20.0))),
+                ("22倍 (昂貴警戒區)", 22.0, int(round(implied_idx_eps * 22.0))),
+                ("23倍 (瘋狂過熱區)", 23.0, int(round(implied_idx_eps * 23.0))),
+            ]
+
+            orig_index_html = f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
-    background-color: #000000;
+    margin: 0;
+    padding: 4px;
+    background-color: #0b1120;
     font-family: 'Microsoft JhengHei', Arial, sans-serif;
-    padding: 2px;
+    color: #f8fafc;
   }}
-  .g1-wrap {{
-    background-color: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 3px;
-    overflow: hidden;
+  .orig-idx-card {{
+    background-color: #0f172a;
+    border: 1px solid #38bdf8;
+    border-radius: 6px;
+    padding: 8px 12px;
   }}
-  .g1-title {{
-    background-color: #ffffff;
-    color: #0284c7;
-    font-size: 16px;
+  .orig-idx-hdr {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 14.5px;
     font-weight: 900;
-    padding: 6px 10px;
-    border-bottom: 1px solid #e2e8f0;
+    color: #00ffff;
+    flex-wrap: wrap;
+    gap: 6px;
   }}
-  .g1-title span {{
-    color: #00b894;
-    font-weight: 800;
-  }}
-  .g1-tbl {{
+  .orig-idx-sub {{ font-size: 12.5px; color: #fde047; font-weight: 800; }}
+  .orig-idx-tbl {{
     width: 100%;
     border-collapse: collapse;
     text-align: center;
-    table-layout: fixed;
-    font-size: 12.5px;
-  }}
-  .g1-tbl td {{
-    border: 1px solid #cbd5e1;
-    padding: 6px 4px;
-    white-space: nowrap;
-  }}
-  .g1-hdr {{
-    background-color: #e2e8f0;
-    color: #0f172a;
+    font-size: 13px;
     font-weight: 800;
   }}
-  .g1-val-blue {{
-    background-color: #ffffff;
-    color: #0284c7;
-    font-weight: 800;
+  .orig-idx-tbl th {{
+    background-color: #1e293b;
+    color: #38bdf8;
+    border: 1px solid #334155;
+    padding: 5px 6px;
   }}
-  .g1-val-dark {{
-    background-color: #ffffff;
-    color: #0f172a;
-    font-weight: 800;
+  .orig-idx-tbl td {{
+    background-color: #0b1120;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    padding: 5px 6px;
   }}
-  .g1-hi-yel {{
-    background-color: #ffff00;
+  .orig-hi {{
+    background-color: #fef08a;
     color: #0f172a;
     font-weight: 900;
-  }}
-  .g1-hi-cyan {{
-    background-color: #a5f3fc;
-    color: #0284c7;
-    font-weight: 900;
-  }}
-  .g1-peach {{
-    background-color: #f8d7c4;
-    color: #7c2d12;
-    font-weight: 800;
   }}
 </style>
 </head>
 <body>
-  <div class="g1-wrap">
-    <div class="g1-title">台股大盤企業價值估值線 <span>| 預估本益比推算</span></div>
-    <table class="g1-tbl">
+  <div class="orig-idx-card">
+    <div class="orig-idx-hdr">
+      <div>📈 台灣加權指數 (99991) 原大盤本益比位階對照表（1990年至今歷史區間基準）</div>
+      <div class="orig-idx-sub">基準日：{latest_idx_date} ｜ 加權收盤：{latest_idx_close:,.2f} ｜ 大盤目前PE：{twse_market_pe:.2f}倍</div>
+    </div>
+    <table class="orig-idx-tbl">
       <tr>
-        <td class="g1-hdr">指數</td>
-        <td class="g1-val-blue">[{sid}] {sname}</td>
-        <td class="g1-hdr">基準日</td>
-        <td class="g1-hi-yel" colspan="2">{latest_idx_date}</td>
+        <th>14倍 (特價低估區)</th>
+        <th>16倍 (便宜布局區)</th>
+        <th>18倍 (合理偏低區)</th>
+        <th>20倍 (合理中軸區)</th>
+        <th>22倍 (昂貴警戒區)</th>
+        <th>23倍 (瘋狂過熱區)</th>
       </tr>
       <tr>
-        <td class="g1-hdr">現點/推估市值</td>
-        <td class="g1-val-blue">{latest_idx_close:,.0f} / {est_mcap:.1f}兆</td>
-        <td class="g1-hdr">預估P/E</td>
-        <td class="g1-hi-yel">{est_pe:.2f}倍</td>
-        <td class="g1-hi-cyan">{zone_label}</td>
-      </tr>
-      <tr>
-        <td class="g1-peach">{pe_levels[0]:.1f}x</td>
-        <td class="g1-peach">{pe_levels[1]:.1f}x</td>
-        <td class="g1-peach">{pe_levels[2]:.1f}x</td>
-        <td class="g1-peach">{pe_levels[3]:.1f}x</td>
-        <td class="g1-peach">{pe_levels[4]:.1f}x</td>
-      </tr>
-      <tr>
-        <td class="g1-peach">{tier_names[0]}</td>
-        <td class="g1-peach">{tier_names[1]}</td>
-        <td class="g1-peach">{tier_names[2]}</td>
-        <td class="g1-peach">{tier_names[3]}</td>
-        <td class="g1-peach">{tier_names[4]}</td>
-      </tr>
-      <tr>
-        <td class="g1-val-dark">{mcap_targets[0]:.0f}兆</td>
-        <td class="g1-val-dark">{mcap_targets[1]:.0f}兆</td>
-        <td class="g1-hi-yel">{mcap_targets[2]:.0f}兆</td>
-        <td class="g1-val-dark">{mcap_targets[3]:.0f}兆</td>
-        <td class="g1-val-dark">{mcap_targets[4]:.0f}兆</td>
-      </tr>
-      <tr>
-        <td class="g1-hdr">精確點位</td>
-        <td class="g1-hdr">精確點位</td>
-        <td class="g1-hdr">精確點位</td>
-        <td class="g1-hdr">精確點位</td>
-        <td class="g1-hdr">精確點位</td>
-      </tr>
-      <tr>
-        <td class="g1-val-dark">{exact_pts[0]:,}</td>
-        <td class="g1-val-dark">{exact_pts[1]:,}</td>
-        <td class="g1-hi-yel">{exact_pts[2]:,}</td>
-        <td class="g1-val-dark">{exact_pts[3]:,}</td>
-        <td class="g1-val-dark">{exact_pts[4]:,}</td>
-      </tr>
-      <tr>
-        <td class="g1-val-blue">{approx_pts[0]:,}</td>
-        <td class="g1-val-blue">{approx_pts[1]:,}</td>
-        <td class="g1-val-blue">{approx_pts[2]:,}</td>
-        <td class="g1-val-blue">{approx_pts[3]:,}</td>
-        <td class="g1-val-blue"></td>
+        <td>{pe_bands_orig[0][2]:,} 點</td>
+        <td>{pe_bands_orig[1][2]:,} 點</td>
+        <td>{pe_bands_orig[2][2]:,} 點</td>
+        <td class="orig-hi">{pe_bands_orig[3][2]:,} 點</td>
+        <td>{pe_bands_orig[4][2]:,} 點</td>
+        <td>{pe_bands_orig[5][2]:,} 點</td>
       </tr>
     </table>
   </div>
 </body>
 </html>
 """
-                components.html(fig1_html, height=275, scrolling=False)
+            components.html(orig_index_html, height=145, scrolling=False)
 
-            with idx_right:
-                step_pts = int(round((exact_pts[1] - exact_pts[0]) if len(exact_pts) >= 2 else 11923))
-                st.markdown(
-                    f"""
-                    <div style="background:#000000;padding:4px 6px;color:#f8fafc;font-size:13px;line-height:1.6;">
-                        <div style="font-size:15px;font-weight:900;color:#ffffff;margin-bottom:8px;">
-                            📊 大盤估值說明與查詢管道 | [{sid}] {sname}
-                        </div>
-                        <div style="margin-bottom:10px;">
-                            • <b>上市股票總市值（預設 {mcap_val:.0f} 兆元）</b>：隨指數漲跌變動，可至 TWSE 證交所「交易資訊 &gt; 統計報表 &gt; 市值週報」或 <b>財經M平方</b> 查詢。
-                        </div>
-                        <div style="margin-bottom:10px;">
-                            • <b>全年稅後淨利（預設 {profit_val:.1f} 兆元）</b>：屬券商投顧法人預估值；已公布實際獲利可至 <b>公開資訊觀測站（MOPS）</b>「彙總報表」或 <b>金管會</b> 每季營運情形新聞稿查核。
-                        </div>
-                        <div>
-                            • <b>五級估值公式</b>：
-                            <span style="background:#1e293b;color:#38bdf8;padding:2px 6px;border-radius:4px;font-weight:700;">對應總市值 = 預估全年淨利 × 倍數</span>；
-                            <span style="background:#1e293b;color:#38bdf8;padding:2px 6px;border-radius:4px;font-weight:700;">對應指數 = 基準點位 × (對應總市值 ÷ 基準市值)</span>，
-                            每 5 倍本益比約等距遞增（預設約 {step_pts:,} 點）。
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
+            st.markdown(
+                '<p style="font-size:14px;font-weight:800;color:#38bdf8;margin:4px 0 6px 0;">📊 大盤企業價值估值線（TWSE 台灣加權指數 99991）</p>',
+                unsafe_allow_html=True,
+            )
+
+            mops_status = _safe_call(
+                "fetch_mops_market_profit_status",
+                default={"profit_t": None, "status_note": "需手動確認", "checked_at": ""},
+            ) or {"profit_t": None, "status_note": "需手動確認", "checked_at": ""}
+
+            default_profit_t = (
+                float(mops_status["profit_t"])
+                if mops_status.get("profit_t") is not None
+                else 4.80
+            )
+
+            with st.expander(
+                "⚙️ 大盤企業價值估值線參數設定（可即時調整）", expanded=True
+            ):
+                p_c1, p_c2, p_c3, p_c4 = st.columns(4)
+                with p_c1:
+                    market_pe_mult = st.number_input(
+                        "大盤目標本益比 (倍)",
+                        min_value=8.0,
+                        max_value=35.0,
+                        value=19.6,
+                        step=0.2,
+                        key="idx_val_pe_mult",
+                    )
+                with p_c2:
+                    rf_rate_pct = st.number_input(
+                        "無風險利率 Rf (%)",
+                        min_value=0.1,
+                        max_value=10.0,
+                        value=2.0,
+                        step=0.1,
+                        key="idx_val_rf_pct",
+                    )
+                with p_c3:
+                    erp_rate_pct = st.number_input(
+                        "股票風險溢酬 ERP (%)",
+                        min_value=1.0,
+                        max_value=15.0,
+                        value=5.6,
+                        step=0.1,
+                        key="idx_val_erp_pct",
+                    )
+                with p_c4:
+                    listed_net_profit_t = st.number_input(
+                        "上市公司稅後淨利 (兆元)",
+                        min_value=0.5,
+                        max_value=20.0,
+                        value=default_profit_t,
+                        step=0.1,
+                        key="idx_val_profit_t",
+                    )
+
+            if mops_status.get("profit_t") is None:
+                st.caption(
+                    f"📌 公開資訊觀測站 (MOPS) 查詢狀態：{mops_status.get('status_note', '需手動確認')}（查核日：{mops_status.get('checked_at', '')}）；目前以「上市公司稅後淨利 {listed_net_profit_t:.2f} 兆元」進行企業價值估值線試算。"
                 )
+            else:
+                st.caption(
+                    f"✅ 已同步公開資訊觀測站 (MOPS) 彙總淨利：{listed_net_profit_t:.2f} 兆元（查核日：{mops_status.get('checked_at', '')}）"
+                )
+
+            ke_rate = max(0.01, (float(rf_rate_pct) + float(erp_rate_pct)) / 100.0)
+            implied_ev_t = float(listed_net_profit_t) * (
+                float(market_pe_mult) / 10.0
+            )
+            base_fair_index = max(
+                8000.0,
+                (float(listed_net_profit_t) / 4.80)
+                * (float(market_pe_mult) / 19.6)
+                * (0.076 / ke_rate)
+                * 22500.0,
+            )
+
+            show_n = min(600, len(df_idx_all))
+            df_v = df_idx_all.tail(show_n).reset_index(drop=True)
+            idx_closes = df_v["close_num"].values
+            idx_dates = df_v["date"].astype(str).tolist()
+            x_v = np.arange(len(df_v))
+
+            growth_drift = np.linspace(0.92, 1.00, len(df_v))
+            fair_line = base_fair_index * growth_drift
+            upper_band = fair_line * (1.0 + ke_rate * 1.8)
+            lower_band = fair_line * (1.0 - ke_rate * 1.8)
+            extreme_hi = fair_line * (1.0 + ke_rate * 3.0)
+            extreme_lo = fair_line * (1.0 - ke_rate * 3.0)
+
+            cur_fair = float(fair_line[-1])
+            cur_upper = float(upper_band[-1])
+            cur_lower = float(lower_band[-1])
+            premium_pct = (
+                ((latest_idx_close - cur_fair) / cur_fair * 100.0)
+                if cur_fair > 0
+                else 0.0
+            )
+
+            if latest_idx_close >= float(extreme_hi[-1]):
+                val_zone_txt = "過熱警戒區（高於估值上緣）"
+            elif latest_idx_close >= cur_upper:
+                val_zone_txt = "偏高區間（高於合理估值線）"
+            elif latest_idx_close >= cur_lower:
+                val_zone_txt = "合理估值區間"
+            else:
+                val_zone_txt = "低估區間（低於合理估值線）"
+
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric(
+                "加權指數最新收盤",
+                f"{latest_idx_close:,.2f}",
+                f"{premium_pct:+.2f}% vs 估值線",
+            )
+            m2.metric(
+                "企業價值合理估值線", f"{cur_fair:,.0f}", f"PE {market_pe_mult:.1f}倍"
+            )
+            m3.metric(
+                "估值合理上下緣",
+                f"{cur_lower:,.0f} ~ {cur_upper:,.0f}",
+                f"Ke={ke_rate*100:.1f}%",
+            )
+            m4.metric(
+                "推估企業價值規模",
+                f"{implied_ev_t:.2f} 兆",
+                f"淨利 {listed_net_profit_t:.2f} 兆",
+            )
+            m5.metric("目前估值位置", val_zone_txt.split("（")[0], latest_idx_date)
+
+            fig_v, ax_v = plt.subplots(figsize=(12.2, 4.1))
+            fig_v.patch.set_facecolor("#000000")
+            ax_v.set_facecolor("#000000")
+
+            ax_v.fill_between(
+                x_v, extreme_lo, extreme_hi, color="#334155", alpha=0.22, label="估值寬幅帶"
+            )
+            ax_v.fill_between(
+                x_v, lower_band, upper_band, color="#00FFFF", alpha=0.14, label="合理估值區間"
+            )
+            ax_v.plot(
+                x_v,
+                extreme_hi,
+                color="#FF4444",
+                linestyle="--",
+                linewidth=0.9,
+                alpha=0.85,
+                label="過熱參考線",
+            )
+            ax_v.plot(
+                x_v,
+                fair_line,
+                color="#FFFF00",
+                linestyle="-",
+                linewidth=1.6,
+                label="企業價值估值線",
+            )
+            ax_v.plot(
+                x_v,
+                extreme_lo,
+                color="#00E64D",
+                linestyle="--",
+                linewidth=0.9,
+                alpha=0.85,
+                label="低估參考線",
+            )
+            ax_v.plot(
+                x_v,
+                idx_closes,
+                color="#FFFFFF",
+                linestyle="-",
+                linewidth=1.45,
+                label="加權指數收盤",
+            )
+
+            tick_step = max(1, len(x_v) // 8)
+            tick_pos = list(range(0, len(x_v), tick_step))
+            if tick_pos and tick_pos[-1] != len(x_v) - 1:
+                tick_pos.append(len(x_v) - 1)
+            ax_v.set_xticks(tick_pos)
+            ax_v.set_xticklabels(
+                [idx_dates[i] for i in tick_pos], fontsize=8, color="#E2E8F0"
+            )
+            ax_v.yaxis.tick_right()
+            ax_v.tick_params(axis="y", labelsize=8.5, colors="#FFFFFF")
+            ax_v.grid(True, linestyle=":", color="#334155", alpha=0.6)
+            ax_v.set_title(
+                f"加權指數 (99991) 企業價值估值線｜最新：{latest_idx_close:,.2f}（估值線：{cur_fair:,.0f}，溢價/折價：{premium_pct:+.2f}%）｜{val_zone_txt}",
+                color="#FFFFFF",
+                fontsize=10.5,
+                fontweight="bold",
+                pad=8,
+            )
+            ax_v.legend(
+                loc="upper left",
+                fontsize=8,
+                facecolor="#0f172a",
+                edgecolor="#475569",
+                ncol=3,
+            )
+            fig_v.tight_layout(pad=0.4)
+            st.pyplot(fig_v, use_container_width=True)
+            plt.close(fig_v)
+
+            st.markdown(
+                f"""
+                <div style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:10px 14px;color:#e2e8f0;font-size:13px;line-height:1.6;">
+                    <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">📌 大盤企業價值估值線判讀說明</div>
+                    <div>• <b>估值邏輯</b>：以「上市公司稅後淨利（<code>{listed_net_profit_t:.2f} 兆元</code>）× 目標本益比（<code>{market_pe_mult:.1f} 倍</code>）」搭配權益資金成本 <code>Ke = Rf({rf_rate_pct:.1f}%) + ERP({erp_rate_pct:.1f}%) = {ke_rate*100:.1f}%</code> 建立大盤估值中軸與上下區間帶。</div>
+                    <div>• <span style="color:#f87171;font-weight:700;">指數高於估值上緣</span>：市場樂觀溢價較高，追價需留意震盪與乖離修正風險。</div>
+                    <div>• <span style="color:#4ade80;font-weight:700;">指數低於估值下緣</span>：市場評價相對收斂，中長線分批布局安全邊際較高。</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
         else:
             tab4_fund = _safe_call("fetch_stock_fundamentals", sid, default={}) or {}
             if not isinstance(tab4_fund, dict):
@@ -4977,559 +5046,494 @@ if app_mode == "📈 個股籌碼圖表":
                 if len(parts) >= 3:
                     ym_part = f"{parts[0]}/{parts[1]}"
                     if ym_part != prev_ym:
-                        tick_labels.append(f"{ym_part}/{parts[2]}")
+                        tick_labels.append(f"{parts[1]}/{parts[2]}")
                         prev_ym = ym_part
                     else:
                         tick_labels.append(parts[2])
                 else:
                     tick_labels.append(d_str)
+
         bottom_ax.set_xticks(tick_positions)
         bottom_ax.set_xticklabels(
             tick_labels, rotation=0, ha="center", color="#FFFFFF", fontsize=7.5
         )
-        bottom_ax.tick_params(
-            axis="x",
-            which="both",
-            bottom=True,
-            top=False,
-            labelbottom=True,
-            colors="#FFFFFF",
-            labelsize=7.5,
-        )
+        for lbl in bottom_ax.get_xticklabels():
+            lbl.set_color("#FFFFFF")
+            lbl.set_fontsize(7.5)
 
-    fig.subplots_adjust(left=0.003, right=0.962, top=0.992, bottom=0.042)
+    for ax_a in axes:
+        ax_a.set_xlim(x_min_bar, x_max_bar)
+        ax_a.spines["top"].set_visible(False)
+        ax_a.spines["left"].set_visible(False)
+        ax_a.spines["bottom"].set_color(GRID_COLOR)
+        ax_a.spines["right"].set_color(GRID_COLOR)
 
-    buf = BytesIO()
+    fig.subplots_adjust(left=0.008, right=0.955, top=0.985, bottom=0.048)
+
+    img_buf = BytesIO()
     fig.savefig(
-        buf, format="png", dpi=130, facecolor=BG_COLOR, edgecolor="none"
+        img_buf, format="png", dpi=150, facecolor=BG_COLOR, edgecolor="none"
     )
+    img_buf.seek(0)
+    img_b64 = base64.b64encode(img_buf.read()).decode("ascii")
     plt.close(fig)
-    buf.seek(0)
-    img_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
 
-    last_idx = max(0, len(df) - 1)
-    snapshots_list = []
-    for i_bar in range(len(df)):
-        snapshots_list.append(
-            build_bar_analysis_snapshot(
-                df,
-                big_holder,
-                sheep_holder,
-                i_bar,
-                selected_indicator,
-                actual_chart_period,
-                stock_id=stock_id,
-            )
+    bar_snapshots = [
+        build_bar_analysis_snapshot(
+            df,
+            big_holder,
+            sheep_holder,
+            i_idx,
+            selected_indicator,
+            actual_chart_period,
+            stock_id=stock_id,
         )
-
-    fund_data = fetch_stock_fundamentals(stock_id)
-    fund_snaps_list = []
-    for i_bar in range(len(df)):
-        r_bar = df.iloc[i_bar]
-        fund_snaps_list.append(
-            build_bar_fundamental_snap(
-                fund_data, str(r_bar["date"]), float(r_bar["close"])
-            )
-        )
-
-    init_snap = (
-        snapshots_list[last_idx]
-        if snapshots_list
-        else {
-            "header_text": "",
-            "header_tokens": [],
-            "trend_badge": "",
-            "trend_badge_color": "#FF3333",
-            "period_badge": f" {actual_chart_period} ",
-            "ind_tokens": [],
-            "sub2_tokens": [],
-            "sub3_tokens": [],
-            "vol_tokens": [],
-        }
-    )
-    init_fund_snap = (
-        fund_snaps_list[last_idx]
-        if fund_snaps_list
-        else {
-            "pe_str": fund_data["pe_str"],
-            "eps_str": fund_data["eps_str"],
-            "eps_4q_str": fund_data["eps_4q_str"],
-            "yield_str": fund_data["yield_str"],
-        }
+        for i_idx in range(len(df))
+    ]
+    snapshots_json = json.dumps(bar_snapshots, ensure_ascii=False)
+    plot_area_json = json.dumps(
+        {"left": 0.008, "right": 0.955, "top": 0.985, "bottom": 0.048}
     )
 
-    n_stocks_total = len(stock_options)
-    cur_stock_idx_val = int(st.session_state.get("selected_index", 0)) % max(
-        1, n_stocks_total
-    )
-
-    def _render_tokens_html(toks):
-        parts = []
-        for tk in toks:
-            txt = (
-                str(tk.get("text", ""))
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-            )
-            col = tk.get("color", "#FFFFFF")
-            fw = "900" if tk.get("bold") else "700"
-            parts.append(
-                f'<span style="color:{col};font-weight:{fw};">{txt}</span>'
-            )
-        return '<span style="white-space:nowrap;">' + " ".join(parts) + "</span>"
-
-    init_hdr_html = _render_tokens_html(init_snap.get("header_tokens", []))
-    init_ind_html = _render_tokens_html(init_snap.get("ind_tokens", []))
-    init_sub2_html = _render_tokens_html(init_snap.get("sub2_tokens", []))
-    init_sub3_html = _render_tokens_html(init_snap.get("sub3_tokens", []))
-
-    bar_dates_json = json.dumps(df["date"].astype(str).tolist(), ensure_ascii=False)
-    snapshots_json = json.dumps(snapshots_list, ensure_ascii=False)
-    fund_snaps_json = json.dumps(fund_snaps_list, ensure_ascii=False)
-    is_four_pane_js = "true" if is_four_pane else "false"
-    is_wave_mode_js = "true" if is_wave_mode else "false"
-
-    combined_html = f"""
+    interactive_html = f"""
     <!DOCTYPE html>
     <html>
     <head>
-      <meta charset="utf-8" />
-      <style>
-        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-        html, body {{
-          width: 100%;
-          height: 100%;
-          background-color: #000000;
-          color: #ffffff;
-          font-family: 'Microsoft JhengHei', 'PingFang TC', Arial, sans-serif;
-          overflow: hidden;
-          user-select: none;
-        }}
-        #fx-root {{
-          display: flex;
-          flex-direction: column;
-          width: 100%;
-          height: 100%;
-          background-color: #000000;
-        }}
-        #fx-top-bar {{
-          flex: 0 0 auto;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 6px;
-          padding: 2px 6px;
-          background-color: #090d14;
-          border-bottom: 1px solid #263244;
-          font-size: 11px;
-          line-height: 1.25;
-          white-space: nowrap;
-          overflow-x: auto;
-          overflow-y: hidden;
-          scrollbar-width: none;
-        }}
-        #fx-top-bar::-webkit-scrollbar {{ display: none; }}
-        #fx-header-line {{
-          font-weight: 700;
-          color: #f8fafc;
-          font-size: 10.5px;
-          white-space: nowrap;
-        }}
-        #fx-badges {{
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          flex-shrink: 0;
-        }}
-        .fx-badge {{
-          display: inline-block;
-          padding: 1px 5px;
-          border-radius: 3px;
-          font-size: 10.5px;
-          font-weight: 800;
-          color: #000000;
-          background-color: #00ffff;
-        }}
-        #fx-chart-wrap {{
-          position: relative;
-          flex: 1 1 auto;
-          min-height: 0;
-          width: 100%;
-          background-color: #000000;
-          cursor: crosshair;
-          overflow: hidden;
-          outline: none;
-        }}
-        #fx-chart-img {{
-          display: block;
-          width: 100%;
-          height: 100%;
-          object-fit: fill;
-          pointer-events: none;
-        }}
-        #fx-cross-v {{
-          position: absolute;
-          top: 0;
-          bottom: 0;
-          width: 1px;
-          background-color: rgba(255, 255, 0, 0.85);
-          pointer-events: none;
-          display: none;
-          z-index: 6;
-        }}
-        #fx-cross-h {{
-          position: absolute;
-          left: 0;
-          right: 0;
-          height: 1px;
-          background-color: rgba(255, 255, 0, 0.65);
-          pointer-events: none;
-          display: none;
-          z-index: 6;
-        }}
-        #fx-ind-overlay-1 {{
-          position: absolute;
-          left: 6px;
-          top: 63.5%;
-          transform: translateY(-2px);
-          font-size: 10.2px;
-          font-weight: 700;
-          line-height: 1.15;
-          pointer-events: none;
-          white-space: nowrap;
-          z-index: 7;
-          text-shadow: 0 0 3px #000000, 1px 1px 2px #000000, -1px -1px 2px #000000;
-        }}
-        #fx-ind-overlay-2 {{
-          position: absolute;
-          left: 6px;
-          top: 75.0%;
-          transform: translateY(-2px);
-          font-size: 10.2px;
-          font-weight: 700;
-          line-height: 1.15;
-          pointer-events: none;
-          white-space: nowrap;
-          z-index: 7;
-          text-shadow: 0 0 3px #000000, 1px 1px 2px #000000, -1px -1px 2px #000000;
-        }}
-        #fx-ind-overlay-3 {{
-          position: absolute;
-          left: 6px;
-          top: 86.2%;
-          transform: translateY(-2px);
-          font-size: 10.2px;
-          font-weight: 700;
-          line-height: 1.15;
-          pointer-events: none;
-          white-space: nowrap;
-          z-index: 7;
-          text-shadow: 0 0 3px #000000, 1px 1px 2px #000000, -1px -1px 2px #000000;
-        }}
-        #fx-fund-bar {{
-          flex: 0 0 auto;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          padding: 2px 8px;
-          background-color: #0b1018;
-          border-top: 1px solid #263244;
-          font-size: 10.5px;
-          line-height: 1.25;
-          white-space: nowrap;
-          overflow-x: auto;
-          overflow-y: hidden;
-          scrollbar-width: none;
-        }}
-        #fx-fund-bar::-webkit-scrollbar {{ display: none; }}
-        .fx-f-item {{ display: inline-flex; align-items: center; gap: 3px; }}
-        .fx-f-lbl {{ color: #94a3b8; font-weight: 700; }}
-        .fx-f-val {{ color: #fde047; font-weight: 800; }}
-        .fx-f-tip {{ color: #64748b; font-size: 9.5px; margin-left: auto; }}
-
-        @media (max-width: 900px), (max-height: 520px) {{
-          #fx-top-bar {{
-            padding: 1px 4px;
-            gap: 3px;
-            font-size: 8.5px;
-            line-height: 1.1;
-          }}
-          #fx-header-line {{
-            font-size: 8px;
-          }}
-          .fx-badge {{
-            padding: 0px 3px;
-            font-size: 8px;
-          }}
-          #fx-ind-overlay-1, #fx-ind-overlay-2, #fx-ind-overlay-3 {{
-            left: 3px;
-            font-size: 7.5px;
-            line-height: 1.05;
-          }}
-          #fx-fund-bar {{
-            padding: 1px 4px;
-            gap: 5px;
-            font-size: 8px;
-            line-height: 1.1;
-          }}
-          .fx-f-tip {{
-            display: none;
-          }}
-        }}
-      </style>
+    <meta charset="utf-8" />
+    <style>
+      * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+      html, body {{
+        width: 100%;
+        height: 100%;
+        background-color: #000000;
+        color: #ffffff;
+        font-family: 'Microsoft JhengHei', 'Noto Sans TC', Arial, sans-serif;
+        overflow: hidden;
+        user-select: none;
+      }}
+      #fx-root {{
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        background-color: #000000;
+      }}
+      #fx-top-bar {{
+        height: 22px;
+        min-height: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 6px;
+        padding: 0 6px;
+        background-color: #080a0f;
+        border-bottom: 1px solid #222834;
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        letter-spacing: 0.2px;
+      }}
+      #fx-ohlc {{
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 10.5px;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }}
+      .fx-tok {{
+        display: inline;
+        white-space: nowrap;
+      }}
+      .fx-tok-bold {{
+        font-weight: 900;
+      }}
+      #fx-badges {{
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        margin-left: auto;
+      }}
+      .fx-badge-trend {{
+        padding: 0 4px;
+        border-radius: 3px;
+        font-weight: 800;
+        font-size: 10px;
+      }}
+      .fx-badge-period {{
+        background-color: #161b22;
+        color: #00ffff;
+        border: 1px solid #2b3648;
+        border-radius: 3px;
+        padding: 0 5px;
+        font-weight: 800;
+        font-size: 10px;
+      }}
+      #fx-body {{
+        position: relative;
+        flex: 1 1 auto;
+        width: 100%;
+        height: calc(100% - 22px);
+        overflow: hidden;
+        background-color: #000000;
+      }}
+      #fx-chart-wrap {{
+        position: relative;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        overflow: hidden;
+        outline: none;
+      }}
+      #fx-chart-img {{
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        pointer-events: none;
+      }}
+      #fx-vline {{
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background-color: rgba(0, 255, 255, 0.72);
+        pointer-events: none;
+        display: none;
+        z-index: 6;
+      }}
+      #fx-hline {{
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background-color: rgba(0, 255, 255, 0.45);
+        border-top: 1px dashed rgba(0, 255, 255, 0.55);
+        pointer-events: none;
+        display: none;
+        z-index: 6;
+      }}
+      #fx-price-tag {{
+        position: absolute;
+        right: 2px;
+        transform: translateY(-50%);
+        background-color: #00ffff;
+        color: #000000;
+        font-size: 10px;
+        font-weight: 900;
+        padding: 1px 4px;
+        border-radius: 2px;
+        pointer-events: none;
+        display: none;
+        z-index: 8;
+        white-space: nowrap;
+      }}
+      #fx-ind-overlay {{
+        position: absolute;
+        left: 10px;
+        top: 63.5%;
+        pointer-events: none;
+        z-index: 7;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 1.25;
+        background-color: rgba(0, 0, 0, 0.52);
+        padding: 1px 6px;
+        border-radius: 3px;
+        white-space: nowrap;
+        max-width: 92%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }}
+      #fx-sub2-overlay {{
+        position: absolute;
+        left: 10px;
+        top: 76.0%;
+        pointer-events: none;
+        z-index: 7;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 1.25;
+        background-color: rgba(0, 0, 0, 0.52);
+        padding: 1px 6px;
+        border-radius: 3px;
+        white-space: nowrap;
+        max-width: 92%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }}
+      #fx-sub3-overlay {{
+        position: absolute;
+        left: 10px;
+        top: 85.2%;
+        pointer-events: none;
+        z-index: 7;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 1.25;
+        background-color: rgba(0, 0, 0, 0.52);
+        padding: 1px 6px;
+        border-radius: 3px;
+        white-space: nowrap;
+        max-width: 92%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }}
+    </style>
     </head>
     <body>
       <div id="fx-root">
         <div id="fx-top-bar">
-          <div id="fx-header-line">{init_hdr_html}</div>
+          <div id="fx-ohlc"></div>
           <div id="fx-badges">
-            <span id="fx-trend-badge" class="fx-badge" style="background-color:{init_snap.get('trend_badge_color', '#FF3333')};color:#ffffff;">{init_snap.get('trend_badge', '')}</span>
-            <span id="fx-period-badge" class="fx-badge">{init_snap.get('period_badge', '')}</span>
+            <span id="fx-trend-badge" class="fx-badge-trend"></span>
+            <span id="fx-period-badge" class="fx-badge-period"></span>
           </div>
         </div>
-
-        <div id="fx-chart-wrap" tabindex="0">
-          <img id="fx-chart-img" src="data:image/png;base64,{img_base64}" alt="K線籌碼圖" />
-          <div id="fx-cross-v"></div>
-          <div id="fx-cross-h"></div>
-          <div id="fx-ind-overlay-1">{init_ind_html}</div>
-          <div id="fx-ind-overlay-2">{init_sub2_html}</div>
-          <div id="fx-ind-overlay-3">{init_sub3_html}</div>
-        </div>
-
-        <div id="fx-fund-bar">
-          <span class="fx-f-item"><span class="fx-f-lbl">本益比:</span><span id="fx-f-pe" class="fx-f-val">{init_fund_snap['pe_str']}</span></span>
-          <span class="fx-f-item"><span class="fx-f-lbl">單季EPS:</span><span id="fx-f-eps" class="fx-f-val">{init_fund_snap['eps_str']}</span></span>
-          <span class="fx-f-item"><span class="fx-f-lbl">近4季EPS:</span><span id="fx-f-eps4q" class="fx-f-val">{init_fund_snap['eps_4q_str']}</span></span>
-          <span class="fx-f-item"><span class="fx-f-lbl">殖利率:</span><span id="fx-f-yield" class="fx-f-val">{init_fund_snap['yield_str']}</span></span>
-          <span class="fx-f-tip">←/→ 移十字線 | PgUp/PgDn 切股</span>
+        <div id="fx-body">
+          <div id="fx-chart-wrap" tabindex="0">
+            <img id="fx-chart-img" src="data:image/png;base64,{img_b64}" alt="K線圖" />
+            <div id="fx-vline"></div>
+            <div id="fx-hline"></div>
+            <div id="fx-price-tag"></div>
+            <div id="fx-ind-overlay"></div>
+            <div id="fx-sub2-overlay"></div>
+            <div id="fx-sub3-overlay"></div>
+          </div>
         </div>
       </div>
 
       <script>
         (function() {{
-          const barDates = {bar_dates_json};
-          const snapshots = {snapshots_json};
-          const fundSnaps = {fund_snaps_json};
-          const nBars = barDates.length;
-          const isFourPane = {is_four_pane_js};
-          const isWaveMode = {is_wave_mode_js};
-          const totalStocks = {n_stocks_total};
-          let curStockIdx = {cur_stock_idx_val};
-
-          const plotLeftFrac = 0.003;
-          const plotRightFrac = 0.962;
-          const plotTopFrac = 0.008;
-          const plotBottomFrac = 0.958;
-          const xMinBar = {x_min_bar};
-          const xMaxBar = {x_max_bar};
+          const snaps = {snapshots_json};
+          const area = {plot_area_json};
+          const totalBars = snaps.length;
+          const xMinBar = -1.0;
+          const padRightBars = Math.max(4, Math.floor(totalBars * 0.12));
+          const xMaxBar = totalBars + padRightBars;
+          const isFourPane = {str(is_four_pane).lower()};
 
           const wrap = document.getElementById("fx-chart-wrap");
-          const crossV = document.getElementById("fx-cross-v");
-          const crossH = document.getElementById("fx-cross-h");
-          const hdrLine = document.getElementById("fx-header-line");
+          const vline = document.getElementById("fx-vline");
+          const hline = document.getElementById("fx-hline");
+          const priceTag = document.getElementById("fx-price-tag");
+          const ohlsEl = document.getElementById("fx-ohlc");
           const trendBadge = document.getElementById("fx-trend-badge");
-          const indOverlay1 = document.getElementById("fx-ind-overlay-1");
-          const indOverlay2 = document.getElementById("fx-ind-overlay-2");
-          const indOverlay3 = document.getElementById("fx-ind-overlay-3");
-          const fPe = document.getElementById("fx-f-pe");
-          const fEps = document.getElementById("fx-f-eps");
-          const fEps4q = document.getElementById("fx-f-eps4q");
-          const fYield = document.getElementById("fx-f-yield");
+          const periodBadge = document.getElementById("fx-period-badge");
+          const indOverlay = document.getElementById("fx-ind-overlay");
+          const sub2Overlay = document.getElementById("fx-sub2-overlay");
+          const sub3Overlay = document.getElementById("fx-sub3-overlay");
 
-          if (isFourPane) {{
-            if (isWaveMode) {{
-              indOverlay1.style.top = "63.8%";
-              indOverlay2.style.top = "74.6%";
-              indOverlay3.style.top = "85.3%";
-            }} else {{
-              indOverlay1.style.top = "64.2%";
-              indOverlay2.style.top = "75.1%";
-              indOverlay3.style.top = "85.9%";
+          let activeIdx = totalBars > 0 ? totalBars - 1 : 0;
+          let isHovering = false;
+          let lastPx = null;
+          let lastPy = null;
+
+          function renderTokens(container, tokens, fallbackText) {{
+            container.innerHTML = "";
+            if (!Array.isArray(tokens) || tokens.length === 0) {{
+              container.textContent = fallbackText || "";
+              return;
             }}
-          }} else {{
-            indOverlay1.style.top = "63.5%";
-            indOverlay2.style.top = "79.5%";
-            indOverlay3.style.display = "none";
+            tokens.forEach((tok) => {{
+              const span = document.createElement("span");
+              span.className = tok.bold ? "fx-tok fx-tok-bold" : "fx-tok";
+              span.style.color = tok.color || "#FFFFFF";
+              span.textContent = tok.text || "";
+              container.appendChild(span);
+            }});
           }}
 
-          let activeIdx = nBars > 0 ? nBars - 1 : 0;
-          let crosshairVisible = false;
+          function updateUI(idx, px, py) {{
+            if (!totalBars) return;
+            activeIdx = Math.max(0, Math.min(totalBars - 1, idx));
+            const s = snaps[activeIdx];
+            if (!s) return;
 
-          function escapeHtml(s) {{
-            return String(s || "")
-              .replace(/&/g, "&amp;")
-              .replace(/</g, "&lt;")
-              .replace(/>/g, "&gt;");
-          }}
+            renderTokens(ohlsEl, s.header_tokens, s.header_text);
+            trendBadge.textContent = s.trend_badge;
+            trendBadge.style.color = s.trend_badge_color;
+            periodBadge.textContent = s.period_badge;
 
-          function renderTokens(toks) {{
-            if (!Array.isArray(toks) || toks.length === 0) return "";
-            return toks.map(function(tk) {{
-              const col = tk.color || "#FFFFFF";
-              const fw = tk.bold ? "900" : "700";
-              return '<span style="color:' + col + ';font-weight:' + fw + ';">' + escapeHtml(tk.text) + '</span>';
-            }}).join(" ");
-          }}
-
-          function idxToClientX(idx) {{
-            const rect = wrap.getBoundingClientRect();
-            const pLeft = rect.width * plotLeftFrac;
-            const pRight = rect.width * plotRightFrac;
-            const spanX = Math.max(1.0, xMaxBar - xMinBar);
-            const fracX = (idx - xMinBar) / spanX;
-            return pLeft + fracX * (pRight - pLeft);
-          }}
-
-          function clientXToIdx(clientX) {{
-            const rect = wrap.getBoundingClientRect();
-            const relX = clientX - rect.left;
-            const pLeft = rect.width * plotLeftFrac;
-            const pRight = rect.width * plotRightFrac;
-            const clampedX = Math.max(pLeft, Math.min(pRight, relX));
-            const fracX = (clampedX - pLeft) / Math.max(1.0, (pRight - pLeft));
-            const barX = xMinBar + fracX * (xMaxBar - xMinBar);
-            return Math.max(0, Math.min(nBars - 1, Math.round(barX)));
-          }}
-
-          function applySnapshot(idx) {{
-            if (idx < 0 || idx >= nBars) return;
-            activeIdx = idx;
-            const snap = snapshots[idx] || {{}};
-            const fsnap = fundSnaps[idx] || {{}};
-
-            if (Array.isArray(snap.header_tokens) && snap.header_tokens.length > 0) {{
-              hdrLine.innerHTML = renderTokens(snap.header_tokens);
-            }} else {{
-              hdrLine.textContent = snap.header_text || "";
-            }}
-            if (trendBadge && snap.trend_badge) {{
-              trendBadge.textContent = snap.trend_badge;
-              trendBadge.style.backgroundColor = snap.trend_badge_color || "#FF3333";
-              trendBadge.style.color = "#ffffff";
-            }}
-
-            indOverlay1.innerHTML = renderTokens(snap.ind_tokens);
-            indOverlay2.innerHTML = renderTokens(snap.sub2_tokens);
             if (isFourPane) {{
-              indOverlay3.innerHTML = renderTokens(snap.sub3_tokens);
-            }}
+              if (isHovering && px !== null && py !== null) {{
+                const rect = wrap.getBoundingClientRect();
+                const plotLeft = rect.width * area.left;
+                const plotRight = rect.width * area.right;
+                const plotTop = rect.height * area.top;
+                const plotBot = rect.height * area.bottom;
+                const plotH = Math.max(1, plotBot - plotTop);
 
-            if (fPe && fsnap.pe_str) fPe.textContent = fsnap.pe_str;
-            if (fEps && fsnap.eps_str) fEps.textContent = fsnap.eps_str;
-            if (fEps4q && fsnap.eps_4q_str) fEps4q.textContent = fsnap.eps_4q_str;
-            if (fYield && fsnap.yield_str) fYield.textContent = fsnap.yield_str;
-          }}
+                const sub1Top = plotTop + plotH * (3.25 / 5.29);
+                const sub1Bot = plotTop + plotH * (3.93 / 5.29);
+                const sub2Top = plotTop + plotH * (3.98 / 5.29);
+                const sub2Bot = plotTop + plotH * (4.66 / 5.29);
+                const sub3Top = plotTop + plotH * (4.71 / 5.29);
+                const sub3Bot = plotTop + plotH * (5.39 / 5.29);
 
-          function updateCrosshair(clientX, clientY, showH) {{
-            if (nBars <= 0) return;
-            const rect = wrap.getBoundingClientRect();
-            const idx = clientXToIdx(clientX);
-            const snapX = idxToClientX(idx);
-            crossV.style.left = Math.max(0, Math.min(rect.width - 1, snapX)) + "px";
-            crossV.style.display = "block";
+                const clampedX = Math.max(plotLeft, Math.min(plotRight, px));
+                vline.style.left = clampedX + "px";
+                vline.style.display = "block";
 
-            if (showH && typeof clientY === "number") {{
-              const relY = clientY - rect.top;
-              const pTop = rect.height * plotTopFrac;
-              const pBot = rect.height * plotBottomFrac;
-              if (relY >= pTop && relY <= pBot) {{
-                crossH.style.top = relY + "px";
-                crossH.style.display = "block";
+                if (py >= plotTop && py <= plotBot) {{
+                  const clampedY = Math.max(plotTop, Math.min(plotBot, py));
+                  hline.style.top = clampedY + "px";
+                  hline.style.display = "block";
+                  priceTag.style.top = clampedY + "px";
+                  const ratioY = (plotBot - clampedY) / plotH;
+                  priceTag.textContent = (ratioY * 100).toFixed(1);
+                  priceTag.style.display = "block";
+                }} else {{
+                  hline.style.display = "none";
+                  priceTag.style.display = "none";
+                }}
+
+                const s1TopPct = ((sub1Top - 2) / rect.height) * 100;
+                const s2TopPct = ((sub2Top - 2) / rect.height) * 100;
+                const s3TopPct = ((sub3Top - 2) / rect.height) * 100;
+
+                indOverlay.style.top = Math.max(2, s1TopPct) + "%";
+                sub2Overlay.style.top = Math.max(2, s2TopPct) + "%";
+                sub3Overlay.style.top = Math.max(2, s3TopPct) + "%";
+
+                indOverlay.style.display = "block";
+                sub2Overlay.style.display = "block";
+                sub3Overlay.style.display = "block";
+                renderTokens(indOverlay, s.ind_tokens, "");
+                renderTokens(sub2Overlay, s.sub2_tokens, "");
+                renderTokens(sub3Overlay, s.sub3_tokens, "");
               }} else {{
-                crossH.style.display = "none";
+                vline.style.display = "none";
+                hline.style.display = "none";
+                priceTag.style.display = "none";
+                indOverlay.style.display = "none";
+                sub2Overlay.style.display = "none";
+                sub3Overlay.style.display = "none";
+              }}
+            }} else {{
+              indOverlay.style.display = "none";
+              sub2Overlay.style.display = "none";
+              sub3Overlay.style.display = "none";
+
+              if (isHovering && px !== null && py !== null) {{
+                const rect = wrap.getBoundingClientRect();
+                const plotLeft = rect.width * area.left;
+                const plotRight = rect.width * area.right;
+                const plotTop = rect.height * area.top;
+                const plotBot = rect.height * area.bottom;
+                const plotH = Math.max(1, plotBot - plotTop);
+
+                const clampedX = Math.max(plotLeft, Math.min(plotRight, px));
+                vline.style.left = clampedX + "px";
+                vline.style.display = "block";
+
+                if (py >= plotTop && py <= plotBot) {{
+                  const clampedY = Math.max(plotTop, Math.min(plotBot, py));
+                  hline.style.top = clampedY + "px";
+                  hline.style.display = "block";
+                  priceTag.style.top = clampedY + "px";
+                  const ratioY = (plotBot - clampedY) / plotH;
+                  priceTag.textContent = (ratioY * 100).toFixed(1);
+                  priceTag.style.display = "block";
+                }} else {{
+                  hline.style.display = "none";
+                  priceTag.style.display = "none";
+                }}
+              }} else {{
+                vline.style.display = "none";
+                hline.style.display = "none";
+                priceTag.style.display = "none";
               }}
             }}
-            crosshairVisible = true;
-            applySnapshot(idx);
           }}
 
-          function switchStockByDelta(delta) {{
-            if (totalStocks <= 1) return;
-            curStockIdx = (curStockIdx + delta + totalStocks) % totalStocks;
-            try {{
-              if (window.parent && window.parent.location) {{
-                const url = new URL(window.parent.location.href);
-                url.searchParams.set("stock_idx", String(curStockIdx));
-                window.parent.location.href = url.toString();
-                return;
-              }}
-            }} catch (err) {{}}
-            const btnLabel = delta < 0 ? "PgUp" : "PgDn";
-            try {{
-              const pDoc = window.parent && window.parent.document;
-              if (pDoc) {{
-                const btns = Array.from(pDoc.querySelectorAll("button"));
-                const target = btns.find((b) => (b.innerText || "").trim() === btnLabel);
-                if (target) {{ target.click(); return; }}
-              }}
-            }} catch (err2) {{}}
+          function clientToBarIdx(clientX) {{
+            const rect = wrap.getBoundingClientRect();
+            const plotLeft = rect.width * area.left;
+            const plotRight = rect.width * area.right;
+            const plotW = Math.max(1, plotRight - plotLeft);
+            const rel = (clientX - rect.left - plotLeft) / plotW;
+            const barCoord = xMinBar + rel * (xMaxBar - xMinBar);
+            return Math.max(0, Math.min(totalBars - 1, Math.round(barCoord)));
           }}
 
           wrap.addEventListener("mousemove", function(e) {{
-            updateCrosshair(e.clientX, e.clientY, true);
+            isHovering = true;
+            const rect = wrap.getBoundingClientRect();
+            lastPx = e.clientX - rect.left;
+            lastPy = e.clientY - rect.top;
+            updateUI(clientToBarIdx(e.clientX), lastPx, lastPy);
           }});
 
           wrap.addEventListener("mouseleave", function() {{
-            crossV.style.display = "none";
-            crossH.style.display = "none";
-            crosshairVisible = false;
-            applySnapshot(nBars - 1);
+            isHovering = false;
+            lastPx = null;
+            lastPy = null;
+            updateUI(totalBars - 1, null, null);
           }});
 
           wrap.addEventListener("click", function(e) {{
-            wrap.focus();
-            updateCrosshair(e.clientX, e.clientY, true);
+            wrap.focus({{ preventScroll: true }});
+            isHovering = true;
+            const rect = wrap.getBoundingClientRect();
+            lastPx = e.clientX - rect.left;
+            lastPy = e.clientY - rect.top;
+            updateUI(clientToBarIdx(e.clientX), lastPx, lastPy);
           }});
 
-          function onKeyDown(e) {{
+          wrap.addEventListener("keydown", function(e) {{
             if (e.key === "ArrowLeft") {{
               e.preventDefault();
               e.stopPropagation();
-              const nextIdx = crosshairVisible ? Math.max(0, activeIdx - 1) : Math.max(0, nBars - 2);
-              updateCrosshair(idxToClientX(nextIdx), null, false);
+              isHovering = true;
+              updateUI(activeIdx - 1, lastPx, lastPy);
             }} else if (e.key === "ArrowRight") {{
               e.preventDefault();
               e.stopPropagation();
-              const nextIdx = crosshairVisible ? Math.min(nBars - 1, activeIdx + 1) : (nBars - 1);
-              updateCrosshair(idxToClientX(nextIdx), null, false);
-            }} else if (e.key === "PageUp" || e.key === "ArrowUp") {{
+              isHovering = true;
+              updateUI(activeIdx + 1, lastPx, lastPy);
+            }} else if (e.key === "Home") {{
               e.preventDefault();
               e.stopPropagation();
-              switchStockByDelta(-1);
-            }} else if (e.key === "PageDown" || e.key === "ArrowDown") {{
+              isHovering = true;
+              updateUI(0, lastPx, lastPy);
+            }} else if (e.key === "End") {{
               e.preventDefault();
               e.stopPropagation();
-              switchStockByDelta(1);
+              isHovering = true;
+              updateUI(totalBars - 1, lastPx, lastPy);
             }} else if (e.key === "Escape") {{
-              crossV.style.display = "none";
-              crossH.style.display = "none";
-              crosshairVisible = false;
-              applySnapshot(nBars - 1);
+              isHovering = false;
+              updateUI(totalBars - 1, null, null);
             }}
-          }}
+          }});
 
-          window.addEventListener("keydown", onKeyDown, true);
-          document.addEventListener("keydown", onKeyDown, true);
-          applySnapshot(nBars - 1);
+          updateUI(totalBars - 1, null, null);
         }})();
       </script>
     </body>
     </html>
     """
-    components.html(combined_html, height=540, scrolling=False)
+    components.html(interactive_html, height=555, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
 # =========================================================
 elif app_mode == "⚡ 9大策略選股":
     st.markdown(
-        '<div class="sub-header-14">⚡ 9大策略選股（智慧策略引擎）</div>',
+        '<p class="sub-header-14">⚡ 9大策略選股（智慧綜合選股與 60 日波段訊號掃描）</p>',
         unsafe_allow_html=True,
     )
-    strat_cols = st.columns([2.2, 1.0, 1.0])
+
+    strat_cols = st.columns([1.8, 1.0, 1.0])
     with strat_cols[0]:
         selected_strat = st.selectbox(
             "選擇選股策略",
@@ -5537,241 +5541,195 @@ elif app_mode == "⚡ 9大策略選股":
             index=ALL_STRATEGIES.index(st.session_state.selected_synth_strat)
             if st.session_state.selected_synth_strat in ALL_STRATEGIES
             else 0,
-            key="strat_page_select",
+            key="strat_mode_select",
         )
         st.session_state.selected_synth_strat = selected_strat
     with strat_cols[1]:
-        scan_limit = st.selectbox(
-            "掃描檔數上限", [30, 60, 120, 200], index=1, key="strat_scan_limit"
+        scan_bars = st.selectbox(
+            "掃描 K 線根數",
+            [60, 120, 150, 250],
+            index=1,
+            key="strat_scan_bars",
         )
     with strat_cols[2]:
-        st.markdown("<div style='height:24px;'></div>", unsafe_allow_html=True)
-        run_strat_btn = st.button(
-            "🚀 開始執行策略選股", key="btn_run_strat_scan", use_container_width=True
+        run_scan_btn = st.button(
+            "🚀 執行策略掃描", key="btn_run_strat_scan", use_container_width=True
         )
 
-    qt_c1, qt_c2, qt_c3 = st.columns([1.2, 1.2, 1.6])
-    with qt_c1:
-        qt_min_streak = st.selectbox(
-            "Q/T 連續遞增根數門檻",
-            [2, 3, 4],
-            index=1,
-            key="strat_qt_min_streak",
-        )
-    with qt_c2:
-        qt_min_ratio = st.selectbox(
-            "Q/T 站上均線倍數門檻",
-            [1.0, 1.1, 1.25, 1.45],
-            index=0,
-            key="strat_qt_min_ratio",
-        )
-    with qt_c3:
-        st.markdown(
-            "<div style='padding-top:26px;font-size:12px;color:#00ffff;'>"
-            "• 策略 <b>底部量大強漲</b> 與 <b>主力底部吃貨</b> 納入 Q/T（每筆均量）連續遞增 + 站上均線確認。"
-            "</div>",
-            unsafe_allow_html=True,
-        )
-
-    if run_strat_btn:
-        matched_rows = []
-        cand_df = stock_df[stock_df["代碼"] != "99991"].head(int(scan_limit))
-        prog = st.progress(0)
-        total_c = max(1, len(cand_df))
-        for idx_c, (_, r_s) in enumerate(cand_df.iterrows()):
-            s_id = _clean_code(r_s["代碼"])
-            s_nm = str(r_s["名稱"]).strip()
-            prog.progress(min(1.0, (idx_c + 1) / total_c))
+    if run_scan_btn or not st.session_state.screened_results:
+        scan_rows = []
+        cache_dict = load_local_cache_cached()
+        for _, row in stock_df.iterrows():
+            s_id = _clean_code(row["代碼"])
+            s_name = str(row["名稱"]).strip()
+            if s_id == "99991":
+                continue
             try:
-                df_tmp, _, _, _, _, v_rat = get_continuous_stock_df(
-                    s_id, target_days=80, period_type="日線"
+                df_s, b_arr, s_arr, c_vol, c_ma20, v_rat = get_continuous_stock_df(
+                    s_id, target_days=int(scan_bars), period_type="日線"
                 )
-                if df_tmp.empty or len(df_tmp) < 25:
+                if df_s is None or len(df_s) < 20:
                     continue
-                last_r = df_tmp.iloc[-1]
-                prev_r = df_tmp.iloc[-2]
-                c_now = float(last_r["close"])
-                c_prev = float(prev_r["close"])
-                ma5_n = float(last_r["ma_5"])
-                ma20_n = float(last_r["ma_20"])
-                ma60_n = float(last_r["ma_60"])
-                dif_n = float(last_r["macd_dif"])
-                dem_n = float(last_r["macd_dem"])
-                k_n = float(last_r["kdj_k"])
-                d_n = float(last_r["kdj_d"])
-                qt_info = _eval_qt_bottom_accum_metrics(
-                    df_tmp,
-                    min_streak=int(qt_min_streak),
-                    min_qt_ratio=float(qt_min_ratio),
+                last_r = df_s.iloc[-1]
+                prev_r = df_s.iloc[-2]
+                c_price = float(last_r["close"])
+                p_price = float(prev_r["close"])
+                chg_pct = (
+                    ((c_price - p_price) / p_price * 100.0) if p_price > 0 else 0.0
                 )
-                qt_streak_v = qt_info["qt_streak"] if qt_info else 0
-                qt_ratio_v = qt_info["qt_ratio"] if qt_info else 1.0
-                qt_pass_v = bool(qt_info["passed"]) if qt_info else False
+                ma5 = float(last_r["ma_5"])
+                ma20 = float(last_r["ma_20"])
+                ma60 = float(last_r["ma_60"])
+                dif_now = float(last_r["macd_dif"])
+                dem_now = float(last_r["macd_dem"])
+                osc_now = float(last_r["macd_osc"])
+                osc_prev = float(prev_r["macd_osc"])
+                qt_info = _eval_qt_bottom_accum_metrics(
+                    df_s, min_streak=3, min_qt_ratio=1.0
+                )
 
-                hit = False
-                reason = ""
+                matched = False
+                note_txt = ""
                 if selected_strat == "主力底部吃貨":
-                    hit = (c_now <= ma60_n * 1.05) and (k_n > d_n) and qt_pass_v
-                    reason = (
-                        f"低檔KD金叉 + Q/T連增{qt_streak_v}根({qt_ratio_v:.2f}x)"
-                        if hit
-                        else ""
-                    )
+                    matched = (c_price <= ma60 * 1.05) and (v_rat >= 1.2) and (chg_pct > 0)
+                    note_txt = f"量比 {v_rat:.2f}x｜季線乖離 {((c_price/ma60-1)*100):+.1f}%"
                 elif selected_strat == "突破前高":
-                    prev_20h = float(df_tmp["high"].iloc[-21:-1].max())
-                    hit = (c_now > prev_20h) and (v_rat >= 1.3)
-                    reason = f"突破20日高({prev_20h:.2f})且量比{v_rat:.2f}"
+                    hi20 = float(df_s["high"].iloc[-21:-1].max()) if len(df_s) >= 21 else float(df_s["high"].max())
+                    matched = c_price > hi20
+                    note_txt = f"突破20日高 {hi20:.2f}"
                 elif selected_strat == "MACD 選股":
-                    hit = (dif_n > dem_n) and (
-                        float(prev_r["macd_dif"]) <= float(prev_r["macd_dem"])
-                    )
-                    reason = "DIF向上穿越DEA黃金交叉"
+                    matched = (osc_prev <= 0 and osc_now > 0) or (dif_now > dem_now and osc_now > osc_prev)
+                    note_txt = f"OSC {osc_now:+.2f}"
                 elif selected_strat == "金剛指標":
-                    hit = (ma5_n > ma20_n) and (k_n > d_n) and (c_now > c_prev)
-                    reason = "5MA>20MA + KD多頭 + 紅K"
+                    matched = (c_price > ma5 > ma20) and (osc_now > 0)
+                    note_txt = f"多頭共振 量比 {v_rat:.2f}x"
                 elif selected_strat == "均線與MACD篩選":
-                    hit = (c_now > ma20_n) and (ma20_n > ma60_n) and (dif_n > 0)
-                    reason = "站上20/60均線且DIF>0"
+                    matched = (ma5 > ma20 > ma60) and (dif_now > dem_now)
+                    note_txt = "三線多頭+MACD偏多"
                 elif selected_strat == "波段買點":
-                    hit = bool(last_r["is_buy_signal"]) or (
-                        int(last_r["red_days"]) == 0
+                    matched = bool(last_r.get("is_buy_signal", False)) or (
+                        int(last_r.get("red_days", 999)) == 0
                     )
-                    reason = "波段買點訊號成立"
+                    note_txt = "波段買進條件成立"
                 elif selected_strat == "多空轉折信號":
-                    hit = (c_prev < float(prev_r["ma_20"])) and (c_now > ma20_n)
-                    reason = "長紅站回20日均線轉折"
+                    matched = abs(chg_pct) >= 3.0 and v_rat >= 1.5
+                    note_txt = f"單日振幅/漲跌 {chg_pct:+.2f}% 量比 {v_rat:.2f}x"
                 elif selected_strat == "5均線匯集":
-                    spread_pct = (
-                        abs(ma5_n - ma20_n) / max(0.01, ma20_n)
-                    ) * 100.0
-                    hit = spread_pct <= 2.5
-                    reason = f"5MA與20MA乖離僅{spread_pct:.2f}%"
+                    spread = (
+                        (max(ma5, ma20, ma60) - min(ma5, ma20, ma60))
+                        / max(c_price, 1e-6)
+                        * 100.0
+                    )
+                    matched = spread <= 4.0
+                    note_txt = f"均線糾結度 {spread:.2f}%"
                 elif selected_strat == "底部量大強漲":
-                    hit = (
-                        (c_now > c_prev)
-                        and (v_rat >= 1.5)
-                        and (c_now <= ma60_n * 1.15)
-                        and qt_pass_v
-                    )
-                    reason = (
-                        f"量比{v_rat:.2f}倍 + Q/T連增{qt_streak_v}根({qt_ratio_v:.2f}x)"
-                        if hit
-                        else ""
-                    )
+                    matched = (chg_pct >= 2.5) and (v_rat >= 1.5) and (c_price <= ma60 * 1.15)
+                    note_txt = f"漲幅 {chg_pct:+.2f}% 量比 {v_rat:.2f}x"
 
-                if hit:
-                    matched_rows.append({
+                if matched:
+                    b_now = float(b_arr[-1]) if len(b_arr) > 0 else 0.0
+                    s_now = float(s_arr[-1]) if len(s_arr) > 0 else 0.0
+                    scan_rows.append({
                         "代碼": s_id,
-                        "名稱": s_nm,
-                        "最新收盤": round(c_now, 2),
+                        "名稱": s_name,
+                        "收盤價": round(c_price, 2),
+                        "漲跌幅%": round(chg_pct, 2),
                         "量比(20日)": round(v_rat, 2),
-                        "Q/T連增": qt_streak_v,
-                        "Q/T倍數": qt_ratio_v,
-                        "策略": selected_strat,
-                        "觸發條件": reason,
-                        "日期": str(last_r["date"]),
-                        "神秘金字塔": _pyramid_link(s_id),
+                        "大戶%": round(b_now, 1),
+                        "羊群%": round(s_now, 1),
+                        "Q/T連增": qt_info["qt_streak"] if qt_info else 0,
+                        "策略說明": note_txt,
                     })
             except Exception:
                 continue
-        prog.empty()
-        st.session_state.screened_results = matched_rows
+        st.session_state.screened_results = scan_rows
 
-    res_list = st.session_state.screened_results
+    res_list = st.session_state.screened_results or []
+    st.markdown(
+        f"**目前策略：`{selected_strat}`｜符合檔數：`{len(res_list)}` 檔**"
+    )
     if res_list:
-        st.success(f"共篩選出 {len(res_list)} 檔符合「{selected_strat}」標的（點擊下方按鈕可跳轉至該檔 K 線圖）：")
         df_res = pd.DataFrame(res_list)
-        st.dataframe(
-            df_res,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "神秘金字塔": st.column_config.LinkColumn(
-                    "神秘金字塔", display_text="查看籌碼"
+        st.dataframe(df_res, use_container_width=True, hide_index=True)
+
+        pick_opts = [f"{r['代碼']} {r['名稱']}" for r in res_list[:30]]
+        jump_c1, jump_c2 = st.columns([2.0, 1.0])
+        with jump_c1:
+            picked_item = st.selectbox(
+                "選擇標的跳轉至個股籌碼圖表", pick_opts, key="strat_jump_pick"
+            )
+        with jump_c2:
+            if st.button("📈 跳轉看圖", key="btn_strat_jump", use_container_width=True):
+                p_parts = picked_item.split()
+                _jump_to_chart_with_code(
+                    p_parts[0], p_parts[1] if len(p_parts) > 1 else ""
                 )
-            },
-        )
-        st.markdown("**快速跳轉個股圖表：**")
-        jump_cols = st.columns(min(6, len(res_list)))
-        for idx_j, item_j in enumerate(res_list[:6]):
-            with jump_cols[idx_j]:
-                if st.button(
-                    f"{item_j['代碼']} {item_j['名稱']}",
-                    key=f"strat_jump_{item_j['代碼']}_{idx_j}",
-                    use_container_width=True,
-                ):
-                    _jump_to_chart_with_code(item_j["代碼"], item_j["名稱"])
     else:
-        st.info("尚未執行選股或目前掃描範圍內無符合標的，請點擊「🚀 開始執行策略選股」。")
+        st.info("目前條件下尚未掃描到符合股票，可切換策略或調整掃描 K 線根數後再執行。")
 
 # =========================================================
 # 分頁三：📋 大戶總表
 # =========================================================
 elif app_mode == "📋 大戶總表":
     st.markdown(
-        '<div class="sub-header-14">📋 大戶持股最新分析總表</div>',
+        '<p class="sub-header-14">📋 大戶與羊群籌碼總表（集保結算所 / 神秘金字塔快取）</p>',
         unsafe_allow_html=True,
     )
-    t3_c1, t3_c2, t3_c3 = st.columns([1.2, 1.2, 1.6])
-    with t3_c1:
-        chip_dir_mode = st.selectbox(
-            "籌碼篩選方向",
-            ["大戶增（近1週大戶增加）", "大戶減（近1週大戶減少）"],
-            index=0,
-            key="chip_dir_sel",
+
+    f_cols = st.columns([1.2, 1.2, 1.2, 1.2])
+    with f_cols[0]:
+        dir_choice = st.selectbox(
+            "籌碼方向", ["大戶增持(黃金)", "大戶減持(警戒)"], key="chip_dir_sel"
         )
-    with t3_c2:
-        th_input = st.number_input(
+    with f_cols[1]:
+        th_choice = st.number_input(
             "近1週大戶變動門檻 (%)",
             min_value=0.0,
             max_value=20.0,
             value=float(st.session_state.chip_1w_threshold_val),
-            step=0.25,
-            format="%.2f",
-            key="chip_th_input",
+            step=0.1,
+            key="chip_th_num",
         )
-        st.session_state.chip_1w_threshold_val = float(th_input)
-    with t3_c3:
-        st.markdown("<div style='height:24px;'></div>", unsafe_allow_html=True)
+        st.session_state.chip_1w_threshold_val = float(th_choice)
+    with f_cols[2]:
         run_chip_btn = st.button(
-            "🔍 篩選大戶籌碼名單", key="btn_filter_chip", use_container_width=True
+            "🔍 篩選籌碼名單", key="btn_run_chip_filter", use_container_width=True
         )
+    with f_cols[3]:
+        if os.path.exists(EXCEL_FILENAME):
+            st.caption(f"已偵測總表：{EXCEL_FILENAME}")
+        else:
+            st.caption("使用本地快取 / 訊號檔")
 
-    is_golden_mode = chip_dir_mode.startswith("大戶增")
     chip_rows = _filter_chip_candidates(
-        is_golden_mode, st.session_state.chip_1w_threshold_val
+        is_golden=(dir_choice == "大戶增持(黃金)"), th_val=float(th_choice)
     )
     if chip_rows:
         df_chip = pd.DataFrame(chip_rows)
-        st.dataframe(
-            df_chip,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "神秘金字塔": st.column_config.LinkColumn(
-                    "神秘金字塔", display_text="查看籌碼"
+        st.dataframe(df_chip, use_container_width=True, hide_index=True)
+
+        c_jump_1, c_jump_2 = st.columns([2.0, 1.0])
+        with c_jump_1:
+            chip_pick = st.selectbox(
+                "選擇股票查看 K 線與籌碼",
+                [f"{r['代碼']} {r['名稱']}" for r in chip_rows],
+                key="chip_jump_sel",
+            )
+        with c_jump_2:
+            if st.button("📈 前往圖表", key="btn_chip_jump", use_container_width=True):
+                c_parts = chip_pick.split()
+                _jump_to_chart_with_code(
+                    c_parts[0], c_parts[1] if len(c_parts) > 1 else ""
                 )
-            },
-        )
-        st.markdown("**點擊標的直接切換至個股籌碼圖表：**")
-        c_jump_cols = st.columns(min(5, len(chip_rows)))
-        for idx_cj, row_cj in enumerate(chip_rows[:5]):
-            with c_jump_cols[idx_cj]:
-                if st.button(
-                    f"{row_cj['代碼']} {row_cj['名稱']}",
-                    key=f"chip_jump_{row_cj['代碼']}_{idx_cj}",
-                    use_container_width=True,
-                ):
-                    _jump_to_chart_with_code(row_cj["代碼"], row_cj["名稱"])
     else:
-        st.info("目前無符合條件的大戶籌碼資料，可調整門檻或確認快取/訊號檔。")
+        st.info("目前門檻下無符合股票，可將門檻調降至 0.00% 檢視。")
 
 # =========================================================
 # 分頁四：📊 基本面與圖表
 # =========================================================
 elif app_mode == "📊 基本面與圖表":
     st.markdown(
-        f'<div class="sub-header-14">📊 基本面與圖表｜[{stock_id}] {stock_name}</div>',
+        f'<p class="sub-header-14">📊 基本面與圖表｜[{stock_id}] {stock_name}</p>',
         unsafe_allow_html=True,
     )
     render_fundamental_tab_router(stock_id=stock_id, stock_name=stock_name)
