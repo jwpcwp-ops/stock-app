@@ -1439,17 +1439,17 @@ def render_fundamental_tab_stock(
             background-color: #f8fafc;
             border: 1px solid #94a3b8;
             border-radius: 6px;
-            padding: 8px 10px;
+            padding: 5px 8px;
             font-family: 'Microsoft JhengHei', Arial, sans-serif;
             color: #0f172a;
-            margin-bottom: 6px;
+            margin-bottom: 4px;
           }}
           .rpe-title {{
-            font-size: 18px;
+            font-size: 16px;
             font-weight: 900;
             color: #0e7490;
-            margin-bottom: 6px;
-            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+            letter-spacing: 0.4px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -1458,9 +1458,9 @@ def render_fundamental_tab_stock(
             color: #ec4899;
           }}
           .rpe-badge {{
-            font-size: 12.5px;
+            font-size: 11.5px;
             font-weight: 800;
-            padding: 2px 8px;
+            padding: 1px 7px;
             border-radius: 4px;
             color: #ffffff;
             background-color: {tier_info["color"]};
@@ -1470,12 +1470,13 @@ def render_fundamental_tab_stock(
             border-collapse: collapse;
             text-align: center;
             table-layout: fixed;
-            font-size: 13.5px;
+            font-size: 12.5px;
             font-weight: 700;
           }}
           .rpe-tbl td {{
             border: 1px solid #cbd5e1;
-            padding: 5px 4px;
+            padding: 3px 3px;
+            line-height: 1.2;
             white-space: nowrap;
           }}
           .rpe-top-lbl {{
@@ -1499,8 +1500,22 @@ def render_fundamental_tab_stock(
           .rpe-white {{
             background-color: #ffffff;
             color: #0f172a;
-            font-size: 14.5px;
+            font-size: 13.5px;
             font-weight: 800;
+          }}
+          .fubon-src-link {{
+            font-size: 12px;
+            color: #94a3b8;
+            margin: 2px 0 4px 0;
+            line-height: 1.3;
+          }}
+          .fubon-src-link a {{
+            color: #38bdf8;
+            text-decoration: underline;
+            word-break: break-all;
+          }}
+          .fubon-src-link a:hover {{
+            color: #7dd3fc;
           }}
         </style>
         <div class="rpe-wrap">
@@ -1563,6 +1578,12 @@ def render_fundamental_tab_stock(
         """
         st.markdown(rolling_pe_html, unsafe_allow_html=True)
 
+        fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
+        st.markdown(
+            f'<div class="fubon-src-link">資料來源：富邦證券單季損益表 (<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>)</div>',
+            unsafe_allow_html=True,
+        )
+
         q_vals_show = zcq_data.get("eps") if zcq_data.get("eps") else fb_q_vals
         q_lbls_show = zcq_data.get("periods") if zcq_data.get("periods") else fb_q_labels
         if q_vals_show:
@@ -1577,8 +1598,8 @@ def render_fundamental_tab_stock(
                 dict(zip(show_l, [f"{v:.2f}" if v is not None else "--" for v in show_v]))
             ])
             q_df["近4季合計"] = eps4q_disp
-            st.caption(f"資料來源：富邦證券單季損益表 (https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm)")
-            st.dataframe(q_df, use_container_width=True, hide_index=True)
+            with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
+                st.dataframe(q_df, use_container_width=True, hide_index=True)
 
         with st.expander("🎓 基本面教學試算（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
             default_ni_str = (
