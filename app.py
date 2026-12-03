@@ -1909,135 +1909,48 @@ def render_fundamental_tab_stock(
                 yr_growth_cells.append("--")
 
         right_roe_html = f"""
-        <div class="rt-wrap">
-          <table class="rt-tbl">
-            <tr>
-              <td class="rt-sec-title" colspan="1">母公司股東權益合計</td>
-              <td class="rt-sec-link" colspan="4"><a href="{zcp_url}" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">項目 / 季度</td>
-              <td class="rt-q-hdr">{newest_periods[0]}</td>
-              <td class="rt-q-hdr">{newest_periods[1]}</td>
-              <td class="rt-q-hdr">{newest_periods[2]}</td>
-              <td class="rt-q-hdr">{newest_periods[3]}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">股東權益 (A)</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[0])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[1])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[2])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[3])}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">項目 / 季度</td>
-              <td class="rt-q-hdr">{newest_periods[4]}</td>
-              <td class="rt-q-hdr">{newest_periods[5]}</td>
-              <td class="rt-q-hdr">{newest_periods[6]}</td>
-              <td class="rt-q-hdr">{newest_periods[7]}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">股東權益 (A)</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[4])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[5])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[6])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_eq[7])}</td>
-            </tr>
-            <tr>
-              <td class="rt-sec-title" colspan="1">歸屬母公司淨利（損）</td>
-              <td class="rt-sec-link" colspan="4"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">項目 / 季度</td>
-              <td class="rt-q-hdr">{newest_periods[0]}</td>
-              <td class="rt-q-hdr">{newest_periods[1]}</td>
-              <td class="rt-q-hdr">{newest_periods[2]}</td>
-              <td class="rt-q-hdr">{newest_periods[3]}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">單季淨利 (B)</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[0])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[1])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[2])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[3])}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">項目 / 季度</td>
-              <td class="rt-q-hdr">{newest_periods[4]}</td>
-              <td class="rt-q-hdr">{newest_periods[5]}</td>
-              <td class="rt-q-hdr">{newest_periods[6]}</td>
-              <td class="rt-q-hdr">{newest_periods[7]}</td>
-            </tr>
-            <tr>
-              <td class="rt-sub-lbl">單季淨利 (B)</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[4])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[5])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[6])}</td>
-              <td class="rt-val-blue">{_fmt_int_comma(newest_ni[7])}</td>
-            </tr>
-          </table>
-
-          <div class="rt-area-cap">【ROE試算區】</div>
-          <div class="rt-split-grid">
-            <div class="rt-left-box">
-              <table class="rt-tbl">
-                <thead>
-                  <tr>
-                    <th class="rt-roe-th">季度</th>
-                    <th class="rt-roe-th">近四季單季<br>淨利合計(分子)</th>
-                    <th class="rt-roe-th">近四季平均<br>股東權益(分母)</th>
-                    <th class="rt-roe-th-blue">近四季ROE</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roe_trial_rows_html}
-                </tbody>
-              </table>
-            </div>
-            <div class="rt-right-box">
-              <table class="rt-tbl">
-                <thead>
-                  <tr>
-                    <th class="rt-div-th">年度</th>
-                    {div_headers_html}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td class="rt-div-lbl"><a href="{zcc_url}" target="_blank" rel="noopener noreferrer">股息</a></td>
-                    {div_vals_html}
-                  </tr>
-                  <tr>
-                    <td class="rt-div-lbl"><a href="{zch_url}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
-                    {eps_vals_html}
-                  </tr>
-                  <tr>
-                    <td class="rt-div-lbl">盈餘<br>分配率</td>
-                    {payout_vals_html}
-                  </tr>
-                  <tr>
-                    <td class="rt-div-lbl">盈餘<br>成長率</td>
-                    <td class="rt-div-val">{yr_growth_cells[0]}</td>
-                    <td class="rt-div-lbl"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
-                    <td class="rt-div-val">{eps4q_disp}</td>
-                    <td class="rt-div-lbl">盈餘分配率<br>5年平均</td>
-                    <td class="rt-div-val">{_fmt_float_2(avg_payout_5y, "%")}</td>
-                  </tr>
-                  <tr>
-                    <td class="rt-est-lbl">預估未來<br>EPS</td>
-                    <td class="rt-est-val">{_fmt_float_2(est_future_eps)}</td>
-                    <td class="rt-mid-yellow">EPS<br>成長率</td>
-                    <td class="rt-div-val">{eps_growth_disp}</td>
-                    <td class="rt-eval-lbl">評價</td>
-                    <td class="rt-div-val" style="color:{eval_color};font-weight:900;">{eval_text}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        """
-        st.markdown(right_roe_html, unsafe_allow_html=True)
+<div class="rt-right-box">
+  <table class="rt-tbl">
+    <thead>
+      <tr>
+        <th class="rt-div-th">年度</th>
+        {div_headers_html}
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="rt-div-lbl"><a href="{zcc_url}" target="_blank" rel="noopener noreferrer">股息</a></td>
+        {div_vals_html}
+      </tr>
+      <tr>
+        <td class="rt-div-lbl"><a href="{zch_url}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
+        {eps_vals_html}
+      </tr>
+      <tr>
+        <td class="rt-div-lbl">盈餘<br>分配率</td>
+        {payout_vals_html}
+      </tr>
+      <tr>
+        <td class="rt-div-lbl">盈餘<br>成長率</td>
+        <td class="rt-div-val">{yr_growth_cells[0]}</td>
+        <td class="rt-div-lbl"><a href="{fubon_url}" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
+        <td class="rt-div-val">{eps4q_disp}</td>
+        <td class="rt-div-lbl">盈餘分配率<br>5年平均</td>
+        <td class="rt-div-val">{_fmt_float_2(avg_payout_5y, "%")}</td>
+      </tr>
+      <tr>
+        <td class="rt-est-lbl">預估未來<br>EPS</td>
+        <td class="rt-est-val">{_fmt_float_2(est_future_eps)}</td>
+        <td class="rt-mid-yellow">EPS<br>成長率</td>
+        <td class="rt-div-val">{eps_growth_disp}</td>
+        <td class="rt-eval-lbl">評價</td>
+        <td class="rt-div-val" style="color:{eval_color};font-weight:900;">{eval_text}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+"""
+        st.markdown(textwrap.dedent(right_roe_html).strip(), unsafe_allow_html=True)
 
         # 搭配右側 ROE 試算與股東權益/淨利走勢圖表
         _rt_valid_periods = [rt["period"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
