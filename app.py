@@ -1950,7 +1950,7 @@ def render_fundamental_tab_stock(
   </table>
 </div>
 """
-        st.markdown(textwrap.dedent(right_roe_html).strip(), unsafe_allow_html=True)
+        st.markdown(right_roe_html.strip(), unsafe_allow_html=True)
 
         # 搭配右側 ROE 試算與股東權益/淨利走勢圖表
         _rt_valid_periods = [rt["period"] for rt in roe_trial_rows if rt["period"] != "--" and rt["roe"] is not None]
