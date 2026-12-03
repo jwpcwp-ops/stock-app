@@ -1789,6 +1789,80 @@ def _safe_call(func_name: str, *args: Any, default: Any = None, **kwargs: Any) -
             return default
     return default
 
+def _parse_zcb_equity_from_rows(rows_cells):
+    quarter_cols = []
+    eq_vals = []
+    for r_cells in rows_cells:
+        cleaned = [str(c).replace("\u3000", "").strip() for c in r_cells if str(c).strip() != ""]
+        if len(cleaned) < 2:
+            continue
+        label = cleaned[0]
+        vals = cleaned[1:]
+        if ("期別" in label or "季別" in label) and not quarter_cols:
+            quarter_cols = vals
+        elif any(k in label for k in ["母公司股東權益合計", "權益總計", "股東權益總計", "權益合計"]) and not eq_vals:
+            eq_vals = [_parse_zcq_number(v) for v in vals]
+    return quarter_cols, eq_vals
+
+
+@st.cache_data(ttl=900)
+def fetch_fubon_zcb_equity(stock_id: str) -> Dict[str, Any]:
+    clean_id = str(stock_id).strip().replace(".0", "")
+    empty_eq = {"periods": [], "equity_m": []}
+    if not clean_id or clean_id == "99991":
+        return empty_eq
+
+    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcb/zcb_{clean_id}.djhtm"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
+        },
+    )
+    rows_cells = []
+    try:
+        with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
+            html_txt = resp.read().decode("big5", errors="ignore")
+
+        try:
+            tables = pd.read_html(StringIO(html_txt))
+            for tbl in tables:
+                if tbl is None or tbl.empty or tbl.shape[1] < 2:
+                    continue
+                cand_rows = tbl.astype(str).values.tolist()
+                flat_txt = " ".join(" ".join(r) for r in cand_rows[:20])
+                if ("期別" in flat_txt or "季別" in flat_txt) and ("權益" in flat_txt or "負債" in flat_txt):
+                    rows_cells = cand_rows
+                    break
+        except Exception:
+            rows_cells = []
+
+        if not rows_cells:
+            soup = BeautifulSoup(html_txt, "html.parser")
+            for div_r in soup.select("div.table-row"):
+                cells = [sp.get_text(" ", strip=True) for sp in div_r.select("span.table-cell")]
+                if cells:
+                    rows_cells.append(cells)
+    except Exception:
+        return empty_eq
+
+    if not rows_cells:
+        return empty_eq
+
+    q_cols, e_vals = _parse_zcb_equity_from_rows(rows_cells)
+    n_len = max(len(q_cols), len(e_vals))
+    if n_len == 0:
+        return empty_eq
+
+    p_align = list(q_cols[:n_len]) + [""] * max(0, n_len - len(q_cols))
+    e_align = list(e_vals[:n_len]) + [None] * max(0, n_len - len(e_vals))
+    return {
+        "periods": list(reversed(p_align)),
+        "equity_m": list(reversed(e_align)),
+    }
+
+
 def render_fundamental_tab_stock(
     stock_id: str,
     stock_name: str,
@@ -1801,6 +1875,9 @@ def render_fundamental_tab_stock(
     zcq_data = _safe_call("fetch_fubon_zcq_statement", stock_id, default={}) or {}
     if not isinstance(zcq_data, dict):
         zcq_data = {}
+    zcb_data = _safe_call("fetch_fubon_zcb_equity", stock_id, default={}) or {}
+    if not isinstance(zcb_data, dict):
+        zcb_data = {}
 
     eps_4q_num = (
         _parse_pos_float(zcq_data.get("eps_4q_sum"))
@@ -2079,7 +2156,15 @@ def render_fundamental_tab_stock(
             default_ni_str = (
                 ", ".join([str(int(round(float(x)))) for x in raw_ni_for_roe])
                 if len(raw_ni_for_roe) == 4
-                else "1200, 1350, 1480, 1620"
+                else "0, 0, 0, 0"
+            )
+            raw_eq_for_roe = [
+                x for x in (zcb_data.get("equity_m") or [])[-4:] if x is not None
+            ]
+            default_eq_str = (
+                ", ".join([str(int(round(float(x)))) for x in raw_eq_for_roe])
+                if len(raw_eq_for_roe) == 4
+                else "0, 0, 0, 0"
             )
             r_c1, r_c2 = st.columns(2)
             with r_c1:
@@ -2091,7 +2176,7 @@ def render_fundamental_tab_stock(
             with r_c2:
                 eq_txt = st.text_input(
                     "近4季股東權益（逗號分隔，單位：百萬）",
-                    value="24000, 24800, 25600, 26500",
+                    value=default_eq_str,
                     key=f"roe_eq_{stock_id}",
                 )
             try:
@@ -2111,7 +2196,7 @@ def render_fundamental_tab_stock(
                 "原始成長率教學輸入（%）",
                 min_value=-100.0,
                 max_value=500.0,
-                value=45.0,
+                value=30.0,
                 step=1.0,
                 key=f"teach_g30_{stock_id}",
             )
@@ -2131,26 +2216,26 @@ def render_fundamental_tab_stock(
             quarters = [_fmt_q_label(x, f"Q{i+1}") for i, x in enumerate(raw_p[-show_cnt:])]
             gm_vals = _series_with_fallback(
                 (zcq_data.get("gm_pct") or [])[-show_cnt:],
-                [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
+                [0.0] * show_cnt,
             )
             om_vals = _series_with_fallback(
                 (zcq_data.get("om_pct") or [])[-show_cnt:],
-                [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
+                [0.0] * show_cnt,
             )
             rev_vals = _series_with_fallback(
                 (zcq_data.get("rev_m") or [])[-show_cnt:],
-                [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
+                [0.0] * show_cnt,
             )
             eps_vals = _series_with_fallback(
                 (zcq_data.get("eps") or [])[-show_cnt:],
-                [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
+                [0.0] * show_cnt,
             )
         else:
-            quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
-            gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
-            om_vals = [8.1, 9.0, 10.5, 9.8, 11.2]
-            rev_vals = [12500, 13200, 14100, 13800, 15000]
-            eps_vals = [0.85, 0.92, 1.15, 1.02, 1.30]
+            quarters = ["Q1", "Q2", "Q3", "Q4", "Q5"]
+            gm_vals = [0.0] * 5
+            om_vals = [0.0] * 5
+            rev_vals = [0.0] * 5
+            eps_vals = [0.0] * 5
 
         rev_qoq = []
         for idx_r, rv in enumerate(rev_vals):
@@ -2233,67 +2318,45 @@ def render_fundamental_tab_stock(
     raw_p_all = zcq_data.get("periods") or []
     raw_ni_all = zcq_data.get("ni_m") or []
     raw_eps_all = zcq_data.get("eps") or []
+    raw_eq_all = zcb_data.get("equity_m") or []
 
-    q_top_default = ["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"]
-    q_bot_default = ["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"]
-    eq_top_default = [366630, 396312, 386258, 376614]
-    eq_bot_default = [366735, 395404, 384951, 374105]
-    ni_top_default = [10641, 10110, 9306, 9440]
-    ni_bot_default = [10167, 9799, 9004, 9005]
+    p_asc = list(raw_p_all)
+    ni_asc = [float(v) if v is not None else 0.0 for v in raw_ni_all]
+    eps_asc = [float(v) if v is not None else 0.0 for v in raw_eps_all]
+    eq_asc = [float(v) if v is not None else np.nan for v in raw_eq_all]
 
-    if len(raw_p_all) >= 4:
-        p_desc = list(reversed(raw_p_all))
-        q_top_default = [_fmt_q_label(p_desc[i], q_top_default[i]) for i in range(4)]
-        if len(p_desc) >= 8:
-            q_bot_default = [
-                _fmt_q_label(p_desc[4 + i], q_bot_default[i]) for i in range(4)
-            ]
+    max_q = max(len(p_asc), len(ni_asc), len(eq_asc), 8)
+    while len(p_asc) < max_q:
+        p_asc.insert(0, f"Q-{max_q - len(p_asc)}")
+    while len(ni_asc) < max_q:
+        ni_asc.insert(0, 0.0)
+    while len(eq_asc) < max_q:
+        eq_asc.insert(0, np.nan)
 
-    ni_desc = (
-        [float(v) for v in reversed(raw_ni_all) if v is not None]
-        if len(raw_ni_all) >= 4
-        else []
-    )
-    if len(ni_desc) >= 4:
-        ni_top_default = [int(round(ni_desc[i])) for i in range(4)]
-    if len(ni_desc) >= 8:
-        ni_bot_default = [int(round(ni_desc[4 + i])) for i in range(4)]
+    eq_s = pd.Series(eq_asc, dtype=float).ffill().bfill()
+    if eq_s.isna().all():
+        eq_s = pd.Series([0.0] * max_q, dtype=float)
+    eq_clean_asc = eq_s.tolist()
 
-    eps_desc = (
-        [float(v) for v in reversed(raw_eps_all) if v is not None]
-        if raw_eps_all
-        else [float(v) for v in (fb_q_vals or []) if v is not None]
-    )
-    eps_4q_curr = (
-        round(sum(eps_desc[:4]), 2)
-        if len(eps_desc) >= 4
-        else (float(eps_4q_num) if eps_4q_num else 5.10)
-    )
+    # 8 季由新到舊（index 0 為最新季）
+    p_desc_8 = [_fmt_q_label(x, f"Q{i+1}") for i, x in enumerate(reversed(p_asc[-8:]))]
+    ni_desc_8 = [int(round(x)) for x in reversed(ni_asc[-8:])]
+    eq_desc_8 = [int(round(x)) for x in reversed(eq_clean_asc[-8:])]
 
-    roe_rows_default = [
-        ("2026.2Q", 39497, 381454, 10.35),
-        ("2026.1Q", 39023, 381480, 10.23),
-        ("2025.4Q", 38712, 381253, 10.15),
-        ("2025.3Q", 38410, 380926, 10.08),
-        ("2025.2Q", 37975, 380299, 9.99),
-    ]
-    if len(ni_desc) >= 7:
-        calc_roe_rows = []
-        for idx_r in range(min(5, len(ni_desc) - 3)):
-            q_lbl = _fmt_q_label(
-                list(reversed(raw_p_all))[idx_r]
-                if len(raw_p_all) > idx_r
-                else roe_rows_default[idx_r][0],
-                roe_rows_default[idx_r][0],
-            )
-            s_ni4 = int(round(sum(ni_desc[idx_r : idx_r + 4])))
-            avg_eq_ref = roe_rows_default[min(idx_r, len(roe_rows_default) - 1)][2]
-            roe_pct = (
-                round((s_ni4 / avg_eq_ref) * 100.0, 2) if avg_eq_ref else 0.0
-            )
-            calc_roe_rows.append((q_lbl, s_ni4, avg_eq_ref, roe_pct))
-        if calc_roe_rows:
-            roe_rows_default = calc_roe_rows
+    q_top_default = p_desc_8[:4]
+    q_bot_default = p_desc_8[4:8]
+    eq_top_default = eq_desc_8[:4]
+    eq_bot_default = eq_desc_8[4:8]
+    ni_top_default = ni_desc_8[:4]
+    ni_bot_default = ni_desc_8[4:8]
+
+    calc_roe_rows = []
+    for idx_r in range(min(5, len(ni_desc_8) - 3)):
+        q_lbl = p_desc_8[idx_r]
+        s_ni4 = int(sum(ni_desc_8[idx_r : idx_r + 4]))
+        avg_eq4 = int(round(sum(eq_desc_8[idx_r : idx_r + 4]) / 4.0))
+        roe_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
+        calc_roe_rows.append((q_lbl, s_ni4, avg_eq4, roe_pct))
 
     roe_trs_html = "".join(
         f"<tr>"
@@ -2302,15 +2365,30 @@ def render_fundamental_tab_stock(
         f"<td class='f2-num-cell'>{a_eq:,}</td>"
         f"<td class='f2-roe-red'>{r_pct:.2f}</td>"
         f"</tr>"
-        for rq, s_ni, a_eq, r_pct in roe_rows_default
+        for rq, s_ni, a_eq, r_pct in calc_roe_rows
     )
 
-    eps_growth_pct = -0.17
-    est_future_eps = round(eps_4q_curr * (1.0 + eps_growth_pct / 100.0), 2)
-    avg_payout_5y = round(
-        (104.21 + 104.17 + 99.96 + 100.04 + 99.96) / 5.0, 2
+    eps_desc = [float(v) for v in reversed(eps_asc) if v is not None]
+    eps_4q_curr = (
+        round(sum(eps_desc[:4]), 2)
+        if len(eps_desc) >= 4
+        else (float(eps_4q_num) if eps_4q_num else 0.0)
     )
-    eval_pass = (roe_rows_default[0][3] >= 15.0) and (eps_growth_pct > 0)
+    eps_4q_prev = round(sum(eps_desc[4:8]), 2) if len(eps_desc) >= 8 else 0.0
+    raw_growth_pct = (
+        ((eps_4q_curr - eps_4q_prev) / abs(eps_4q_prev) * 100.0)
+        if eps_4q_prev != 0
+        else 0.0
+    )
+    eps_growth_pct = round(cap_growth_rate_30(raw_growth_pct, cap=30.0), 2)
+    est_future_eps = round(eps_4q_curr * (1.0 + eps_growth_pct / 100.0), 2)
+
+    latest_div = _parse_pos_float(tab4_fund.get("latest_cash_div")) or 0.0
+    avg_payout_5y = (
+        round((latest_div / eps_4q_curr) * 100.0, 2) if eps_4q_curr > 0 else 0.0
+    )
+    latest_roe_val = calc_roe_rows[0][3] if calc_roe_rows else 0.0
+    eval_pass = (latest_roe_val >= 15.0) and (eps_growth_pct > 0)
     eval_text = "符合標準" if eval_pass else "未達標準"
     eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
 
@@ -2458,7 +2536,7 @@ def render_fundamental_tab_stock(
       </tr>
     </table>
 
-    <div class="f2-roe-bar">【ROE試算區】</div>
+    <div class="f2-roe-bar">【ROE試算區】（動態季表：近四季單季淨利合計 ÷ 近四季平均股東權益）</div>
 
     <div class="f2-bottom-grid">
       <table class="f2-tbl">
@@ -2473,51 +2551,26 @@ def render_fundamental_tab_stock(
 
       <table class="f2-tbl">
         <tr>
-          <td class="f2-q-cell" style="width:17%;">年度</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">2026合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">2025合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">2024合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">2023合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">2022合計<br>股利</td>
+          <td class="f2-q-cell" style="width:17%;">指標</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">近4季EPS</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">最新股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">殖利率</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">EPS成長率<br>(上限30%)</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">預估未來<br>EPS</td>
         </tr>
         <tr>
-          <td class="f2-link-blue">股息</td>
-          <td class="f2-dark-val">5.20</td>
-          <td class="f2-dark-val">5.00</td>
-          <td class="f2-dark-val">4.76</td>
-          <td class="f2-dark-val">4.70</td>
-          <td class="f2-dark-val">4.61</td>
-        </tr>
-        <tr>
-          <td class="f2-link-blue">查年度<br>EPS</td>
-          <td class="f2-dark-val">4.99</td>
-          <td class="f2-dark-val">4.8</td>
-          <td class="f2-dark-val">4.76</td>
-          <td class="f2-dark-val">4.7</td>
-          <td class="f2-dark-val">4.61</td>
-        </tr>
-        <tr>
-          <td class="f2-muted-lbl">盈餘<br>分配率</td>
-          <td class="f2-dark-val">104.21%</td>
-          <td class="f2-dark-val">104.17%</td>
-          <td class="f2-dark-val">99.96%</td>
-          <td class="f2-dark-val">100.04%</td>
-          <td class="f2-dark-val">99.96%</td>
-        </tr>
-        <tr>
-          <td class="f2-muted-lbl">盈餘<br>成長率</td>
-          <td class="f2-dark-val">{eps_growth_pct:.2f}%</td>
-          <td class="f2-link-blue">近4季<br>EPS</td>
+          <td class="f2-link-blue">動態數值</td>
           <td class="f2-dark-val">{eps_4q_curr:.2f}</td>
-          <td class="f2-muted-lbl">盈餘分配率<br>5年平均</td>
-          <td class="f2-dark-val">{avg_payout_5y:.2f}%</td>
+          <td class="f2-dark-val">{latest_div:.2f}</td>
+          <td class="f2-dark-val">{yield_disp}</td>
+          <td class="f2-dark-val">{eps_growth_pct:.2f}%</td>
+          <td class="f2-est-blue">{est_future_eps:.2f}</td>
         </tr>
         <tr>
-          <td class="f2-cyan-box">預估未來<br>EPS</td>
-          <td class="f2-est-blue">{est_future_eps:.2f}</td>
-          <td class="f2-beige-box">EPS<br>成長率</td>
-          <td class="f2-dark-val">{eps_growth_pct:.2f}%</td>
-          <td class="f2-cyan-box">評價</td>
+          <td class="f2-muted-lbl">股價位階</td>
+          <td class="f2-dark-val" colspan="2">{tier_info["tier"]}（距便宜 {gap_str}）</td>
+          <td class="f2-cyan-box">ROE標準</td>
+          <td class="f2-beige-box">≥15%且成長&gt;0</td>
           <td class="{eval_cls}">{eval_text}</td>
         </tr>
       </table>
