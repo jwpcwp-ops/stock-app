@@ -1,6 +1,7 @@
 import base64
 from datetime import datetime
-from io import BytesIO
+from bs4 import BeautifulSoup
+from io import BytesIO, StringIO
 import json
 import os
 import ssl
@@ -1088,6 +1089,39 @@ def _fetch_twse_pe_yield(stock_id):
             continue
     return None, None
 
+def _parse_eps_from_rows(rows_cells):
+    """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
+    quarter_headers = []
+    for r_i in range(min(6, len(rows_cells))):
+        row_vals = [str(v).strip() for v in rows_cells[r_i]]
+        if any(("期別" in v) or ("Q" in v) or ("季" in v) for v in row_vals):
+            quarter_headers = [v for v in row_vals[1:] if v and v != "期別"][:4]
+            break
+
+    for r_i in range(len(rows_cells)):
+        row_vals = [str(v).strip() for v in rows_cells[r_i]]
+        if not row_vals:
+            continue
+        row_name = row_vals[0].replace("\u3000", "").strip()
+        if any(k in row_name for k in ["基本每股盈餘", "每股盈餘", "EPS"]):
+            vals = []
+            headers_matched = []
+            for c_i in range(1, min(5, len(row_vals))):
+                v_num = _parse_pos_float(row_vals[c_i])
+                if v_num is not None:
+                    vals.append(float(v_num))
+                    if c_i - 1 < len(quarter_headers):
+                        headers_matched.append(quarter_headers[c_i - 1])
+            if vals:
+                q_lbls = (
+                    headers_matched
+                    if len(headers_matched) == len(vals)
+                    else quarter_headers[: len(vals)]
+                )
+                return round(sum(vals[:4]), 2), round(vals[0], 2), q_lbls[:4], vals[:4]
+    return None, None, [], []
+
+
 def _fetch_fubon_4q_eps(stock_id):
     """
     從富邦證券 (嘉實資訊) 單季損益表抓取最新 4 季 EPS 並加總：
@@ -1111,32 +1145,33 @@ def _fetch_fubon_4q_eps(stock_id):
             raw_bytes = resp.read()
         html_txt = raw_bytes.decode("big5", errors="ignore")
 
-        tables = pd.read_html(html_txt)
-        for tbl in tables:
-            if tbl.empty or tbl.shape[1] < 2:
-                continue
-            tbl_str = tbl.astype(str)
-            quarter_headers = []
-            for r_i in range(min(5, len(tbl_str))):
-                row_vals = [v.strip() for v in tbl_str.iloc[r_i].tolist()]
-                if any("期別" in v or "Q" in v or "季" in v for v in row_vals):
-                    quarter_headers = row_vals[1:5]
-                    break
+        # 1. 以 StringIO 傳入 pd.read_html，避免將長 HTML 字串誤判為檔名
+        try:
+            tables = pd.read_html(StringIO(html_txt))
+            for tbl in tables:
+                if tbl is None or tbl.empty or tbl.shape[1] < 2:
+                    continue
+                rows_cells = tbl.astype(str).values.tolist()
+                eps_4q_sum, latest_q_eps, q_lbls, q_vals = _parse_eps_from_rows(rows_cells)
+                if eps_4q_sum is not None:
+                    return eps_4q_sum, latest_q_eps, q_lbls, q_vals
+        except Exception:
+            pass
 
-            for r_i in range(len(tbl_str)):
-                row_name = str(tbl_str.iloc[r_i, 0]).strip()
-                if any(k in row_name for k in ["基本每股盈餘", "每股盈餘", "EPS"]):
-                    vals = []
-                    for c_i in range(1, min(5, tbl.shape[1])):
-                        v_num = _parse_pos_float(tbl_str.iloc[r_i, c_i])
-                        if v_num is not None:
-                            vals.append(float(v_num))
-                    if len(vals) >= 4:
-                        eps_4q_sum = round(sum(vals[:4]), 2)
-                        latest_q_eps = round(vals[0], 2)
-                        return eps_4q_sum, latest_q_eps, quarter_headers[:4], vals[:4]
-                    elif len(vals) > 0:
-                        return round(sum(vals), 2), round(vals[0], 2), quarter_headers[:len(vals)], vals
+        # 2. 備援：解析 <div class="table-row"> / <span class="table-cell"> 結構
+        soup = BeautifulSoup(html_txt, "html.parser")
+        div_rows = soup.select("div.table-row")
+        if div_rows:
+            rows_cells = []
+            for dr in div_rows:
+                cells = [sp.get_text(" ", strip=True) for sp in dr.select("span.table-cell")]
+                if cells:
+                    rows_cells.append(cells)
+            if rows_cells:
+                eps_4q_sum, latest_q_eps, q_lbls, q_vals = _parse_eps_from_rows(rows_cells)
+                if eps_4q_sum is not None:
+                    return eps_4q_sum, latest_q_eps, q_lbls, q_vals
+
     except Exception as e:
         print(f"富邦近4季EPS抓取失敗 ({clean_id}): {e}")
     return None, None, [], []
