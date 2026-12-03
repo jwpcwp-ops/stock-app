@@ -1,3 +1,9 @@
+import json
+import os
+import ssl
+import urllib.request
+import certifi
+import requests
 import base64
 from datetime import datetime
 from bs4 import BeautifulSoup
