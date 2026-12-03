@@ -1610,10 +1610,10 @@ def render_fundamental_tab_stock(
             q_df["近4季合計"] = eps4q_disp
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
-       
+
     with main_right:
         st.markdown(
-            f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
+            f'<p class="sub-header-14" style="margin-top:0px !important; margin-bottom:4px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
             unsafe_allow_html=True,
         )
         raw_p = zcq_data.get("periods") or []
@@ -1663,14 +1663,16 @@ def render_fundamental_tab_stock(
         ]
         plt.style.use("dark_background")
         for ds in data_sets:
-            fig, ax = plt.subplots(figsize=(4.2, 1.55))
+            fig, ax = plt.subplots(figsize=(5.6, 1.45))
+            fig.patch.set_facecolor("#000000")
+            ax.set_facecolor("#000000")
             ax.plot(
                 quarters,
                 ds["val1"],
                 marker="o",
-                markersize=3,
+                markersize=3.2,
                 color="#00FF66",
-                linewidth=1.3,
+                linewidth=1.35,
                 label=ds["lbl1"],
             )
             if ds["val2"]:
@@ -1678,9 +1680,9 @@ def render_fundamental_tab_stock(
                     quarters,
                     ds["val2"],
                     marker="s",
-                    markersize=3,
+                    markersize=3.2,
                     color="#00FFFF",
-                    linewidth=1.3,
+                    linewidth=1.35,
                     label=ds["lbl2"],
                 )
             ax.set_title(
@@ -1688,12 +1690,16 @@ def render_fundamental_tab_stock(
                 color="white",
                 fontsize=8.5,
                 fontweight="bold",
+                loc="left",
+                pad=3,
             )
-            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-            ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
-            fig.tight_layout(pad=0.25)
-            with st.expander(f"📊 {ds['title']}", expanded=False):
-                st.pyplot(fig, use_container_width=True)
+            ax.tick_params(axis="both", labelsize=7.2, colors="#FFFFFF")
+            ax.grid(True, linestyle=":", color="#444444", alpha=0.6)
+            ax.legend(loc="upper left", fontsize=7.0, frameon=False)
+            fig.tight_layout(pad=0.22)
+            st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
+
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
@@ -6198,4 +6204,3 @@ elif app_mode == "📊 基本面與圖表":
             fb_q_labels=_fb_q_labels,
             fb_q_vals=_fb_q_vals,
             hist_60=_hist_60,
-        )
