@@ -1320,6 +1320,407 @@ def classify_valuation_tier(current_price, tiers):
     }
 
 
+
+@st.cache_data(ttl=900)
+def fetch_fubon_q2_sheet_data(stock_id):
+    """
+    從富邦證券抓取季報相關數值（綜合損益季表 zcq + 資產負債季表 zcr）：
+    回傳母公司股東權益（A）、歸屬母公司單季淨利（B），以及【ROE試算區】近四季合計/平均/ROE。
+    抓不到或缺漏時回傳 None，由呼叫端顯示 `--`。
+    """
+    clean_id = str(stock_id).strip().replace(".0", "")
+    empty_out = {
+        "q_labels": [],
+        "equity_vals": [],
+        "ni_vals": [],
+        "roe_rows": [],
+    }
+    if not clean_id or clean_id == "99991":
+        return empty_out
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
+    }
+
+    def _fetch_table_map(url_path):
+        url = f"https://fubon-ebrokerdj.fbs.com.tw{url_path}"
+        rows_cells = []
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
+                html_txt = resp.read().decode("big5", errors="ignore")
+            try:
+                tables = pd.read_html(StringIO(html_txt))
+                for tbl in tables:
+                    if tbl is None or tbl.empty or tbl.shape[1] < 2:
+                        continue
+                    cand = tbl.astype(str).values.tolist()
+                    flat = " ".join(" ".join(r) for r in cand[:15])
+                    if "期別" in flat:
+                        rows_cells = cand
+                        break
+            except Exception:
+                rows_cells = []
+            if not rows_cells:
+                soup = BeautifulSoup(html_txt, "html.parser")
+                for div_r in soup.select("div.table-row"):
+                    cells = [sp.get_text(" ", strip=True) for sp in div_r.select("span.table-cell")]
+                    if cells:
+                        rows_cells.append(cells)
+        except Exception as e:
+            print(f"富邦季報抓取失敗 ({url}): {e}")
+            return {}
+        return _rows_to_quarter_map(rows_cells) if rows_cells else {}
+
+    def _pick_row_nums(rmap, keys):
+        for k in keys:
+            if k in rmap:
+                return [_parse_zcq_number(v) for v in rmap[k]]
+        for lbl, vlist in rmap.items():
+            if lbl == "__PERIODS__":
+                continue
+            if any(k in lbl for k in keys):
+                return [_parse_zcq_number(v) for v in vlist]
+        return []
+
+    zcq_map = _fetch_table_map(f"/z/zc/zcq/zcq_{clean_id}.djhtm")
+    zcr_map = _fetch_table_map(f"/z/zc/zcr/zcr_{clean_id}.djhtm")
+
+    q_src = zcr_map.get("__PERIODS__") or zcq_map.get("__PERIODS__") or []
+    ni_src = _pick_row_nums(zcq_map, ["歸屬母公司淨利（損）", "歸屬母公司淨利", "本期淨利", "合併總損益"])
+    eq_src = _pick_row_nums(zcr_map, ["股東權益總額", "母公司股東權益合計", "股東權益合計", "股東權益"])
+
+    n_cols = max(len(q_src), len(ni_src), len(eq_src))
+    if n_cols == 0:
+        return empty_out
+
+    def _align_asc(arr):
+        sliced = list(arr[:n_cols])
+        while len(sliced) < n_cols:
+            sliced.append(None)
+        return list(reversed(sliced))
+
+    q_asc = (
+        list(reversed(list(q_src[:n_cols])))
+        if q_src
+        else [f"第{i + 1}季" for i in range(n_cols)]
+    )
+    ni_asc = _align_asc(ni_src)
+    eq_asc = _align_asc(eq_src)
+
+    roe_rows = []
+    start_i = len(q_asc) - 1
+    end_i = max(-1, start_i - 5)
+    for idx_q in range(start_i, end_i, -1):
+        q_lbl = str(q_asc[idx_q])
+        if idx_q >= 3:
+            ni_win = ni_asc[idx_q - 3 : idx_q + 1]
+            eq_win = eq_asc[idx_q - 3 : idx_q + 1]
+            if all(v is not None and np.isfinite(v) for v in ni_win) and all(
+                v is not None and np.isfinite(v) for v in eq_win
+            ):
+                ni_sum = sum(float(v) for v in ni_win)
+                eq_avg = sum(float(v) for v in eq_win) / 4.0
+                roe_val = (ni_sum / eq_avg * 100.0) if eq_avg != 0 else None
+                roe_rows.append({
+                    "quarter": q_lbl,
+                    "ni_4q": f"{ni_sum:,.0f}",
+                    "eq_4q_avg": f"{eq_avg:,.0f}",
+                    "roe": f"{roe_val:.2f}" if roe_val is not None else "--",
+                    "is_neg": (roe_val is not None and roe_val < 0),
+                })
+                continue
+        roe_rows.append({
+            "quarter": q_lbl,
+            "ni_4q": "--",
+            "eq_4q_avg": "--",
+            "roe": "--",
+            "is_neg": False,
+        })
+
+    return {
+        "q_labels": q_asc,
+        "equity_vals": eq_asc,
+        "ni_vals": ni_asc,
+        "roe_rows": roe_rows,
+    }
+
+
+def _render_fig2_sheet_html(stock_id, stock_name, q2_data, zcq_data):
+    def _fmt_num(val, dec=0):
+        if val is None or not np.isfinite(val):
+            return "--"
+        if dec == 0:
+            return f"{int(round(float(val))):,}"
+        return f"{float(val):,.{dec}f}"
+
+    def _build_pair_block(section_title, link_title, link_href, metric_label, metric_key):
+        q_all = q2_data.get("q_labels") or []
+        m_all = q2_data.get(metric_key) or []
+        n_tot = max(len(q_all), len(m_all))
+        if n_tot == 0:
+            top_q, top_v, bot_q, bot_v = ["--"] * 4, ["--"] * 4, ["--"] * 4, ["--"] * 4
+        else:
+            q_pad = [str(q_all[i]) if i < len(q_all) else "--" for i in range(n_tot)]
+            m_pad = [m_all[i] if i < len(m_all) else None for i in range(n_tot)]
+            top_slice = list(reversed(q_pad[-4:]))
+            top_v_slice = list(reversed(m_pad[-4:]))
+            bot_slice = list(reversed(q_pad[-8:-4])) if n_tot > 4 else []
+            bot_v_slice = list(reversed(m_pad[-8:-4])) if n_tot > 4 else []
+
+            top_q = (top_slice + ["--"] * 4)[:4]
+            top_v = [_fmt_num(x, 0) for x in (top_v_slice + [None] * 4)[:4]]
+            bot_q = (bot_slice + ["--"] * 4)[:4]
+            bot_v = [_fmt_num(x, 0) for x in (bot_v_slice + [None] * 4)[:4]]
+
+        return f"""
+        <tr>
+          <td class="f2-sec-title">{section_title}</td>
+          <td class="f2-sec-link" colspan="4"><a href="{link_href}" target="_blank" rel="noopener noreferrer">{link_title}</a></td>
+        </tr>
+        <tr>
+          <td class="f2-sub-hdr">項目 / 季度</td>
+          <td class="f2-sub-hdr">{top_q[0]}</td>
+          <td class="f2-sub-hdr">{top_q[1]}</td>
+          <td class="f2-sub-hdr">{top_q[2]}</td>
+          <td class="f2-sub-hdr">{top_q[3]}</td>
+        </tr>
+        <tr>
+          <td class="f2-lbl">{metric_label}</td>
+          <td class="f2-val-blue">{top_v[0]}</td>
+          <td class="f2-val-blue">{top_v[1]}</td>
+          <td class="f2-val-blue">{top_v[2]}</td>
+          <td class="f2-val-blue">{top_v[3]}</td>
+        </tr>
+        <tr>
+          <td class="f2-sub-hdr">項目 / 季度</td>
+          <td class="f2-sub-hdr">{bot_q[0]}</td>
+          <td class="f2-sub-hdr">{bot_q[1]}</td>
+          <td class="f2-sub-hdr">{bot_q[2]}</td>
+          <td class="f2-sub-hdr">{bot_q[3]}</td>
+        </tr>
+        <tr>
+          <td class="f2-lbl">{metric_label}</td>
+          <td class="f2-val-blue">{bot_v[0]}</td>
+          <td class="f2-val-blue">{bot_v[1]}</td>
+          <td class="f2-val-blue">{bot_v[2]}</td>
+          <td class="f2-val-blue">{bot_v[3]}</td>
+        </tr>
+        """
+
+    zcr_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcr/zcr_{stock_id}.djhtm"
+    zcq_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
+
+    eq_block_html = _build_pair_block(
+        "母公司股東權益合計", "資產負債簡表", zcr_url, "股東權益 (A)", "equity_vals"
+    )
+    ni_block_html = _build_pair_block(
+        "歸屬母公司淨利（損）", "綜合損益表季表", zcq_url, "單季淨利 (B)", "ni_vals"
+    )
+
+    roe_rows = q2_data.get("roe_rows") or []
+    roe_tr_list = []
+    for rr in roe_rows:
+        roe_txt = rr.get("roe", "--")
+        roe_cls = "f2-roe-neg" if rr.get("is_neg") else "f2-roe-pos"
+        roe_disp = f"{roe_txt}%" if roe_txt != "--" else "--"
+        roe_tr_list.append(
+            f"""
+            <tr>
+              <td class="f2-cell">{rr.get("quarter", "--")}</td>
+              <td class="f2-cell">{rr.get("ni_4q", "--")}</td>
+              <td class="f2-cell">{rr.get("eq_4q_avg", "--")}</td>
+              <td class="f2-cell {roe_cls}">{roe_disp}</td>
+            </tr>
+            """
+        )
+    if not roe_tr_list:
+        roe_tr_list.append(
+            '<tr><td class="f2-cell">--</td><td class="f2-cell">--</td><td class="f2-cell">--</td><td class="f2-cell">--</td></tr>'
+        )
+
+    years_cols = ["2026合計", "2025合計", "2024合計", "2023合計", "2022合計"]
+    eps_4q_num = zcq_data.get("eps_4q_sum")
+    eps_4q_disp = f"{eps_4q_num:.2f}" if eps_4q_num is not None else "--"
+
+    return f"""
+    <style>
+      .f2-wrap {{
+        background-color: #ffffff;
+        border: 1px solid #94a3b8;
+        border-radius: 4px;
+        padding: 4px;
+        font-family: 'Microsoft JhengHei', Arial, sans-serif;
+        color: #0f172a;
+        overflow-x: auto;
+      }}
+      .f2-top-tbl, .f2-bot-tbl {{
+        width: 100%;
+        border-collapse: collapse;
+        text-align: center;
+        font-size: 11.5px;
+      }}
+      .f2-top-tbl th, .f2-top-tbl td,
+      .f2-bot-tbl th, .f2-bot-tbl td {{
+        border: 1px solid #cbd5e1;
+        padding: 3px 4px;
+        white-space: nowrap;
+      }}
+      .f2-sec-title {{
+        background-color: #cfe8fc;
+        color: #0f172a;
+        font-weight: 700;
+      }}
+      .f2-sec-link {{
+        background-color: #e6f3ff;
+        font-weight: 700;
+      }}
+      .f2-sec-link a {{
+        color: #0369a1;
+        text-decoration: underline;
+      }}
+      .f2-sub-hdr {{
+        background-color: #f1f5f9;
+        color: #334155;
+        font-weight: 700;
+      }}
+      .f2-lbl {{
+        background-color: #ffffff;
+        color: #1e293b;
+        font-weight: 600;
+      }}
+      .f2-val-blue {{
+        background-color: #ffffff;
+        color: #0284c7;
+        font-weight: 700;
+      }}
+      .f2-bot-sec-hdr {{
+        background-color: #e2e8f0;
+        color: #0f172a;
+        font-weight: 700;
+        text-align: left !important;
+      }}
+      .f2-th {{
+        background-color: #f8fafc;
+        color: #1e293b;
+        font-weight: 700;
+      }}
+      .f2-cell {{
+        background-color: #ffffff;
+        color: #1e293b;
+        font-weight: 600;
+      }}
+      .f2-roe-pos {{
+        color: #dc2626;
+        font-weight: 800;
+      }}
+      .f2-roe-neg {{
+        color: #16a34a;
+        font-weight: 800;
+      }}
+      .f2-link-txt {{
+        color: #0284c7;
+        text-decoration: underline;
+        font-weight: 700;
+      }}
+      .f2-hi-yellow {{
+        background-color: #fef08a;
+        color: #0f172a;
+        font-weight: 700;
+      }}
+      .f2-hi-cyan {{
+        background-color: #a5f3fc;
+        color: #0f172a;
+        font-weight: 700;
+      }}
+      .f2-eval-fail {{
+        color: #dc2626;
+        font-weight: 800;
+      }}
+    </style>
+    <div class="f2-wrap">
+      <table class="f2-top-tbl">
+        {eq_block_html}
+        {ni_block_html}
+      </table>
+
+      <table class="f2-bot-tbl" style="margin-top:4px;">
+        <tr>
+          <td class="f2-bot-sec-hdr" colspan="4">【ROE試算區】</td>
+          <td class="f2-th">年度</td>
+          <td class="f2-th">{years_cols[0]}<br/>股利</td>
+          <td class="f2-th">{years_cols[1]}<br/>股利</td>
+          <td class="f2-th">{years_cols[2]}<br/>股利</td>
+          <td class="f2-th">{years_cols[3]}<br/>股利</td>
+          <td class="f2-th">{years_cols[4]}<br/>股利</td>
+        </tr>
+        <tr>
+          <th class="f2-th">季度</th>
+          <th class="f2-th">近四季單季<br/>淨利合計 (分子)</th>
+          <th class="f2-th">近四季平均<br/>股東權益 (分母)</th>
+          <th class="f2-th">近四季ROE</th>
+          <td class="f2-cell"><span class="f2-link-txt">股息</span></td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+        </tr>
+        <tr>
+          <td class="f2-cell">{roe_rows[0]["quarter"] if roe_rows else "--"}</td>
+          <td class="f2-cell">{roe_rows[0]["ni_4q"] if roe_rows else "--"}</td>
+          <td class="f2-cell">{roe_rows[0]["eq_4q_avg"] if roe_rows else "--"}</td>
+          <td class="f2-cell {( 'f2-roe-neg' if (roe_rows and roe_rows[0].get('is_neg')) else 'f2-roe-pos' )}">{(roe_rows[0]["roe"] + "%") if (roe_rows and roe_rows[0].get("roe") != "--") else "--"}</td>
+          <td class="f2-cell"><span class="f2-link-txt">查年度<br/>EPS</span></td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+        </tr>
+        <tr>
+          <td class="f2-cell">{roe_rows[1]["quarter"] if len(roe_rows) > 1 else "--"}</td>
+          <td class="f2-cell">{roe_rows[1]["ni_4q"] if len(roe_rows) > 1 else "--"}</td>
+          <td class="f2-cell">{roe_rows[1]["eq_4q_avg"] if len(roe_rows) > 1 else "--"}</td>
+          <td class="f2-cell {( 'f2-roe-neg' if (len(roe_rows) > 1 and roe_rows[1].get('is_neg')) else 'f2-roe-pos' )}">{(roe_rows[1]["roe"] + "%") if (len(roe_rows) > 1 and roe_rows[1].get("roe") != "--") else "--"}</td>
+          <td class="f2-cell">盈餘<br/>分配率</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">--</td>
+        </tr>
+        <tr>
+          <td class="f2-cell">{roe_rows[2]["quarter"] if len(roe_rows) > 2 else "--"}</td>
+          <td class="f2-cell">{roe_rows[2]["ni_4q"] if len(roe_rows) > 2 else "--"}</td>
+          <td class="f2-cell">{roe_rows[2]["eq_4q_avg"] if len(roe_rows) > 2 else "--"}</td>
+          <td class="f2-cell {( 'f2-roe-neg' if (len(roe_rows) > 2 and roe_rows[2].get('is_neg')) else 'f2-roe-pos' )}">{(roe_rows[2]["roe"] + "%") if (len(roe_rows) > 2 and roe_rows[2].get("roe") != "--") else "--"}</td>
+          <td class="f2-cell">盈餘<br/>成長率</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell"><span class="f2-link-txt">近4季<br/>EPS</span></td>
+          <td class="f2-cell">--</td>
+          <td class="f2-cell">盈餘分配率<br/>5年平均</td>
+          <td class="f2-cell">--</td>
+        </tr>
+        <tr>
+          <td class="f2-cell">{roe_rows[3]["quarter"] if len(roe_rows) > 3 else "--"}</td>
+          <td class="f2-cell">{roe_rows[3]["ni_4q"] if len(roe_rows) > 3 else "--"}</td>
+          <td class="f2-cell">{roe_rows[3]["eq_4q_avg"] if len(roe_rows) > 3 else "--"}</td>
+          <td class="f2-cell {( 'f2-roe-neg' if (len(roe_rows) > 3 and roe_rows[3].get('is_neg')) else 'f2-roe-pos' )}">{(roe_rows[3]["roe"] + "%") if (len(roe_rows) > 3 and roe_rows[3].get("roe") != "--") else "--"}</td>
+          <td class="f2-hi-cyan">預估未來<br/>EPS</td>
+          <td class="f2-val-blue">{eps_4q_disp}</td>
+          <td class="f2-hi-yellow">EPS<br/>成長率</td>
+          <td class="f2-cell">--</td>
+          <td class="f2-hi-cyan">評價</td>
+          <td class="f2-cell"><span class="f2-eval-fail">未達標準</span></td>
+        </tr>
+        {''.join(f'<tr>{tr_x}</tr>' for tr_x in roe_tr_list[4:])}
+      </table>
+    </div>
+    """
+
+
 def _series_with_fallback(vals, fallback_vals):
     if vals and any(v is not None and np.isfinite(v) for v in vals):
         return [float(v) if (v is not None and np.isfinite(v)) else 0.0 for v in vals]
@@ -1612,48 +2013,10 @@ def render_fundamental_tab_stock(
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
         with st.expander("🎓股東權益試算表（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
-            default_ni_str = (
-                ", ".join([str(int(round(x))) for x in zcq_data["ni_m"][-4:] if x is not None])
-                if len([x for x in zcq_data.get("ni_m", [])[-4:] if x is not None]) == 4
-                else "1200, 1350, 1480, 1620"
-            )
-            r_c1, r_c2 = st.columns(2)
-            with r_c1:
-                ni_txt = st.text_input(
-                    "近4季單季淨利（逗號分隔，單位：百萬）",
-                    value=default_ni_str,
-                    key=f"roe_ni_{stock_id}",
-                )
-            with r_c2:
-                eq_txt = st.text_input(
-                    "近4季股東權益（逗號分隔，單位：百萬）",
-                    value="24000, 24800, 25600, 26500",
-                    key=f"roe_eq_{stock_id}",
-                )
-            try:
-                ni_list = [float(x.strip()) for x in ni_txt.split(",") if x.strip()]
-                eq_list = [float(x.strip()) for x in eq_txt.split(",") if x.strip()]
-                roe_val = calc_rolling_roe_pct(ni_list, eq_list)
-                if roe_val is not None:
-                    st.markdown(
-                        f"**近四季合計淨利**：`{sum(ni_list[-4:]):,.2f}` ｜ "
-                        f"**近四季平均股東權益**：`{sum(eq_list[-4:])/4.0:,.2f}` ｜ "
-                        f"**ROE**：`{roe_val:.2f}%`"
-                    )
-            except Exception:
-                st.caption("請輸入以逗號分隔的數值。")
-
-            g_raw = st.number_input(
-                "原始成長率教學輸入（%）",
-                min_value=-100.0,
-                max_value=500.0,
-                value=45.0,
-                step=1.0,
-                key=f"teach_g30_{stock_id}",
-            )
-            g_capped = cap_growth_rate_30(g_raw, cap=30.0)
-            st.caption(
-                f"教學規則（超過 30% 以 30% 計算）：原始 `{g_raw:.1f}%` → 套用後採用 **`{g_capped:.1f}%`**"
+            q2_sheet_data = fetch_fubon_q2_sheet_data(stock_id)
+            st.markdown(
+                _render_fig2_sheet_html(stock_id, stock_name, q2_sheet_data, zcq_data),
+                unsafe_allow_html=True,
             )
 
     with main_right:
