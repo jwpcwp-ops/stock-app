@@ -1,7 +1,6 @@
 import base64
 from datetime import datetime
-from bs4 import BeautifulSoup
-from io import BytesIO, StringIO
+from io import BytesIO
 import json
 import os
 import ssl
@@ -1089,659 +1088,6 @@ def _fetch_twse_pe_yield(stock_id):
             continue
     return None, None
 
-def _parse_zcq_number(val):
-    if val is None:
-        return None
-    s = str(val).replace(",", "").replace("%", "").strip()
-    if not s or s in ("-", "--", "N/A", "nan", "None", ""):
-        return None
-    try:
-        fv = float(s)
-        return fv if np.isfinite(fv) else None
-    except Exception:
-        return None
-
-
-def _rows_to_quarter_map(rows_cells):
-    quarter_cols = []
-    data_rows = {}
-    for r_cells in rows_cells:
-        cleaned = [str(c).replace("\u3000", "").strip() for c in r_cells if str(c).strip() != ""]
-        if len(cleaned) < 2:
-            continue
-        label = cleaned[0]
-        vals = cleaned[1:]
-        if label == "期別" and not quarter_cols:
-            quarter_cols = vals
-        elif label and label not in data_rows:
-            data_rows[label] = vals
-    if quarter_cols:
-        data_rows["__PERIODS__"] = quarter_cols
-    return data_rows
-
-
-@st.cache_data(ttl=900)
-def fetch_fubon_zcq_statement(stock_id):
-    clean_id = str(stock_id).strip().replace(".0", "")
-    empty_res = {
-        "periods": [],
-        "rev_m": [],
-        "gp_m": [],
-        "op_m": [],
-        "ni_m": [],
-        "eps": [],
-        "gm_pct": [],
-        "om_pct": [],
-        "eps_4q_sum": None,
-        "latest_q_eps": None,
-        "latest_period": "",
-    }
-    if not clean_id or clean_id == "99991":
-        return empty_res
-
-    url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{clean_id}.djhtm"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
-        },
-    )
-
-    rows_cells = []
-    try:
-        with urllib.request.urlopen(req, timeout=8, context=_build_ssl_context()) as resp:
-            html_txt = resp.read().decode("big5", errors="ignore")
-
-        try:
-            tables = pd.read_html(StringIO(html_txt))
-            for tbl in tables:
-                if tbl is None or tbl.empty or tbl.shape[1] < 2:
-                    continue
-                cand_rows = tbl.astype(str).values.tolist()
-                flat_txt = " ".join(" ".join(r) for r in cand_rows[:15])
-                if "期別" in flat_txt and ("營業收入" in flat_txt or "每股盈餘" in flat_txt):
-                    rows_cells = cand_rows
-                    break
-        except Exception:
-            rows_cells = []
-
-        if not rows_cells:
-            soup = BeautifulSoup(html_txt, "html.parser")
-            for div_r in soup.select("div.table-row"):
-                cells = [sp.get_text(" ", strip=True) for sp in div_r.select("span.table-cell")]
-                if cells:
-                    rows_cells.append(cells)
-    except Exception as e:
-        print(f"富邦 zcq_{clean_id}.djhtm 抓取失敗: {e}")
-        return empty_res
-
-    if not rows_cells:
-        return empty_res
-
-    rmap = _rows_to_quarter_map(rows_cells)
-    raw_periods = rmap.get("__PERIODS__", [])
-
-    def pick_series(keys):
-        for k in keys:
-            if k in rmap:
-                return [_parse_zcq_number(v) for v in rmap[k]]
-        for label_k, v_list in rmap.items():
-            if label_k == "__PERIODS__":
-                continue
-            if any(k in label_k for k in keys):
-                return [_parse_zcq_number(v) for v in v_list]
-        return []
-
-    rev_raw = pick_series(["營業收入淨額", "營業收入毛額", "營業收入"])
-    gp_raw = pick_series(["營業毛利", "已實現銷貨毛利"])
-    op_raw = pick_series(["營業利益"])
-    ni_raw = pick_series(["歸屬母公司淨利（損）", "歸屬母公司淨利", "本期淨利", "合併總損益"])
-    eps_raw = pick_series(["每股盈餘", "基本每股盈餘"])
-
-    n_cols = max(
-        len(raw_periods),
-        len(rev_raw),
-        len(gp_raw),
-        len(op_raw),
-        len(ni_raw),
-        len(eps_raw),
-    )
-    if n_cols == 0:
-        return empty_res
-
-    def align_list(arr, default_val=None):
-        out = list(arr[:n_cols])
-        while len(out) < n_cols:
-            out.append(default_val)
-        return out
-
-    periods_all = (
-        list(raw_periods[:n_cols])
-        if raw_periods
-        else [f"近第{i+1}季" for i in range(n_cols)]
-    )
-    rev_all = align_list(rev_raw)
-    gp_all = align_list(gp_raw)
-    op_all = align_list(op_raw)
-    ni_all = align_list(ni_raw)
-    eps_all = align_list(eps_raw)
-
-    p_asc = list(reversed(periods_all))
-    rev_asc = list(reversed(rev_all))
-    gp_asc = list(reversed(gp_all))
-    op_asc = list(reversed(op_all))
-    ni_asc = list(reversed(ni_all))
-    eps_asc = list(reversed(eps_all))
-
-    gm_asc = [
-        round((g / r) * 100.0, 2) if (g is not None and r is not None and r != 0) else None
-        for g, r in zip(gp_asc, rev_asc)
-    ]
-    om_asc = [
-        round((o / r) * 100.0, 2) if (o is not None and r is not None and r != 0) else None
-        for o, r in zip(op_asc, rev_asc)
-    ]
-
-    valid_eps_newest = [v for v in reversed(eps_asc) if v is not None]
-    eps_4q_sum = (
-        round(sum(valid_eps_newest[:4]), 2)
-        if len(valid_eps_newest) >= 4
-        else (round(sum(valid_eps_newest), 2) if valid_eps_newest else None)
-    )
-    latest_q_eps = round(valid_eps_newest[0], 2) if valid_eps_newest else None
-
-    return {
-        "periods": p_asc,
-        "rev_m": rev_asc,
-        "gp_m": gp_asc,
-        "op_m": op_asc,
-        "ni_m": ni_asc,
-        "eps": eps_asc,
-        "gm_pct": gm_asc,
-        "om_pct": om_asc,
-        "eps_4q_sum": eps_4q_sum,
-        "latest_q_eps": latest_q_eps,
-        "latest_period": p_asc[-1] if p_asc else "",
-    }
-
-
-def cap_growth_rate_30(growth_pct, cap=30.0):
-    if growth_pct is None or not np.isfinite(growth_pct):
-        return 0.0
-    return float(min(float(growth_pct), float(cap)))
-
-
-def calc_rolling_roe_pct(quarterly_net_income, quarterly_equity):
-    if not quarterly_net_income or not quarterly_equity:
-        return None
-    q_ni = [float(x) for x in quarterly_net_income[-4:] if x is not None and np.isfinite(x)]
-    q_eq = [float(x) for x in quarterly_equity[-4:] if x is not None and np.isfinite(x)]
-    if len(q_ni) < 4 or len(q_eq) < 4:
-        return None
-    avg_eq = sum(q_eq) / 4.0
-    if avg_eq == 0:
-        return None
-    return round((sum(q_ni) / avg_eq) * 100.0, 2)
-
-
-def classify_valuation_tier(current_price, tiers):
-    if current_price is None or current_price <= 0:
-        return {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
-
-    sp = tiers.get("special")
-    ch = tiers.get("cheap")
-    fa = tiers.get("fair")
-    ex = tiers.get("expensive")
-    cr = tiers.get("crazy")
-
-    if sp is not None and current_price <= sp:
-        tier, color = "特價區", "#16A34A"
-    elif ch is not None and current_price <= ch:
-        tier, color = "便宜區", "#22C55E"
-    elif fa is not None and current_price <= fa:
-        tier, color = "合理區", "#CA8A04"
-    elif ex is not None and current_price <= ex:
-        tier, color = "昂貴區", "#EA580C"
-    elif cr is not None and current_price <= cr:
-        tier, color = "瘋狂區", "#DC2626"
-    else:
-        tier, color = "瘋狂之上", "#B91C1C"
-
-    gap_cheap = (
-        round(((current_price - ch) / ch) * 100.0, 2)
-        if (ch is not None and ch > 0)
-        else None
-    )
-    return {
-        "tier": tier,
-        "color": color,
-        "gap_to_cheap_pct": gap_cheap,
-    }
-
-
-def _series_with_fallback(vals, fallback_vals):
-    if vals and any(v is not None and np.isfinite(v) for v in vals):
-        return [float(v) if (v is not None and np.isfinite(v)) else 0.0 for v in vals]
-    return [float(v) for v in fallback_vals]
-
-
-def render_fundamental_tab_stock(
-    stock_id,
-    stock_name,
-    tab4_fund,
-    fb_eps4q,
-    fb_q_labels,
-    fb_q_vals,
-    hist_60,
-):
-    zcq_data = fetch_fubon_zcq_statement(stock_id)
-    eps_4q_num = (
-        zcq_data.get("eps_4q_sum")
-        if zcq_data.get("eps_4q_sum") is not None
-        else (
-            fb_eps4q
-            if fb_eps4q is not None
-            else _parse_pos_float(str(tab4_fund.get("eps_4q_str", "")).replace("元", ""))
-        )
-    )
-
-    latest_close_val = None
-    if hist_60:
-        for item_h in reversed(hist_60):
-            c_tmp = _parse_pos_float(item_h.get("close"))
-            if c_tmp is not None and c_tmp > 0:
-                latest_close_val = float(c_tmp)
-                break
-    if latest_close_val is None:
-        hist_5 = fetch_raw_history(stock_id, "日線", 5)
-        if hist_5:
-            for item_h5 in reversed(hist_5):
-                c_tmp5 = _parse_pos_float(item_h5.get("close"))
-                if c_tmp5 is not None and c_tmp5 > 0:
-                    latest_close_val = float(c_tmp5)
-                    break
-
-    close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
-
-    avg_pe_60d = None
-    base_date_str = datetime.today().strftime("%Y/%m/%d")
-    if hist_60:
-        base_date_str = str(hist_60[-1].get("date", base_date_str)).split(" ")[0]
-        if eps_4q_num and eps_4q_num > 0:
-            closes_60 = [float(x["close"]) for x in hist_60 if x.get("close")]
-            if closes_60:
-                avg_pe_60d = (sum(closes_60) / len(closes_60)) / eps_4q_num
-
-    latest_q_label = (
-        zcq_data.get("latest_period")
-        or (fb_q_labels[0] if fb_q_labels else "近4季")
-    )
-    if avg_pe_60d is None:
-        avg_pe_60d = _parse_pos_float(str(tab4_fund.get("pe_str", "")).replace("倍", ""))
-
-    tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
-    if eps_4q_num and eps_4q_num > 0 and avg_pe_60d and avg_pe_60d > 0:
-        pe_0618 = avg_pe_60d * 0.618
-        pe_0800 = avg_pe_60d * 0.800
-        pe_1000 = avg_pe_60d * 1.000
-        pe_1200 = avg_pe_60d * 1.200
-        pe_1382 = avg_pe_60d * 1.382
-
-        p_special = int(round(eps_4q_num * pe_0618))
-        p_cheap = int(round(eps_4q_num * pe_0800))
-        p_fair = int(round(eps_4q_num * pe_1000))
-        p_exp = int(round(eps_4q_num * pe_1200))
-        p_crazy = int(round(eps_4q_num * pe_1382))
-
-        eps4q_disp = f"{eps_4q_num:.2f}"
-        pe_cells = [
-            f"{pe_0618:.2f}",
-            f"{pe_0800:.2f}",
-            f"{pe_1000:.2f}",
-            f"{pe_1200:.2f}",
-            f"{pe_1382:.2f}",
-        ]
-        pr_cells = [
-            f"{p_special}",
-            f"{p_cheap}",
-            f"{p_fair}",
-            f"{p_exp}",
-            f"{p_crazy}",
-        ]
-        tier_info = classify_valuation_tier(
-            latest_close_val,
-            {
-                "special": float(p_special),
-                "cheap": float(p_cheap),
-                "fair": float(p_fair),
-                "expensive": float(p_exp),
-                "crazy": float(p_crazy),
-            },
-        )
-    else:
-        eps4q_disp = f"{eps_4q_num:.2f}" if eps_4q_num is not None else "--"
-        pe_cells = ["--", "--", "--", "--", "--"]
-        pr_cells = ["--", "--", "--", "--", "--"]
-
-    gap_str = (
-        f"{tier_info['gap_to_cheap_pct']:+.2f}%"
-        if tier_info["gap_to_cheap_pct"] is not None
-        else "--"
-    )
-
-    main_left, main_right = st.columns([1.15, 1.0])
-
-    with main_left:
-        rolling_pe_html = f"""
-        <style>
-          .rpe-wrap {{
-            background-color: #f8fafc;
-            border: 1px solid #94a3b8;
-            border-radius: 6px;
-            padding: 8px 10px;
-            font-family: 'Microsoft JhengHei', Arial, sans-serif;
-            color: #0f172a;
-            margin-bottom: 6px;
-          }}
-          .rpe-title {{
-            font-size: 18px;
-            font-weight: 900;
-            color: #0e7490;
-            margin-bottom: 6px;
-            letter-spacing: 0.5px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          }}
-          .rpe-title span {{
-            color: #ec4899;
-          }}
-          .rpe-badge {{
-            font-size: 12.5px;
-            font-weight: 800;
-            padding: 2px 8px;
-            border-radius: 4px;
-            color: #ffffff;
-            background-color: {tier_info["color"]};
-          }}
-          .rpe-tbl {{
-            width: 100%;
-            border-collapse: collapse;
-            text-align: center;
-            table-layout: fixed;
-            font-size: 13.5px;
-            font-weight: 700;
-          }}
-          .rpe-tbl td {{
-            border: 1px solid #cbd5e1;
-            padding: 5px 4px;
-            white-space: nowrap;
-          }}
-          .rpe-top-lbl {{
-            background-color: #ffffff;
-            color: #1e293b;
-          }}
-          .rpe-top-val {{
-            background-color: #ffffff;
-            color: #0369a1;
-            font-weight: 800;
-          }}
-          .rpe-hi-yellow {{
-            background-color: #ffff00 !important;
-            color: #000000 !important;
-            font-weight: 900 !important;
-          }}
-          .rpe-peach {{
-            background-color: #fde8d7;
-            color: #7c2d12;
-          }}
-          .rpe-white {{
-            background-color: #ffffff;
-            color: #0f172a;
-            font-size: 14.5px;
-            font-weight: 800;
-          }}
-        </style>
-        <div class="rpe-wrap">
-          <div class="rpe-title">
-            <div>近4季EPS*<span>滾動式</span>本益比</div>
-            <div class="rpe-badge">{tier_info["tier"]}｜距便宜 {gap_str}</div>
-          </div>
-          <table class="rpe-tbl">
-            <tr>
-              <td class="rpe-top-lbl">股票</td>
-              <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
-              <td class="rpe-top-lbl">收盤價</td>
-              <td class="rpe-top-val">{close_disp}</td>
-              <td class="rpe-top-lbl">基準日 {base_date_str}</td>
-            </tr>
-            <tr>
-              <td class="rpe-hi-yellow">{latest_q_label}</td>
-              <td class="rpe-top-lbl">近4季EPS</td>
-              <td class="rpe-hi-yellow">{eps4q_disp}</td>
-              <td class="rpe-top-lbl">殖利率</td>
-              <td class="rpe-top-val">{tab4_fund.get("yield_str", "--")}</td>
-            </tr>
-            <tr>
-              <td class="rpe-peach">0.618*</td>
-              <td class="rpe-peach">0.8*</td>
-              <td class="rpe-peach">近60日</td>
-              <td class="rpe-peach">1.2*</td>
-              <td class="rpe-peach">1.382*</td>
-            </tr>
-            <tr>
-              <td class="rpe-peach">平均本益比</td>
-              <td class="rpe-peach">平均本益比</td>
-              <td class="rpe-peach">平均本益比</td>
-              <td class="rpe-peach">平均本益比</td>
-              <td class="rpe-peach">平均本益比</td>
-            </tr>
-            <tr>
-              <td class="rpe-white">{pe_cells[0]}</td>
-              <td class="rpe-white">{pe_cells[1]}</td>
-              <td class="rpe-hi-yellow">{pe_cells[2]}</td>
-              <td class="rpe-white">{pe_cells[3]}</td>
-              <td class="rpe-white">{pe_cells[4]}</td>
-            </tr>
-            <tr>
-              <td class="rpe-peach">特價</td>
-              <td class="rpe-peach">便宜</td>
-              <td class="rpe-peach">合理</td>
-              <td class="rpe-peach">昂貴</td>
-              <td class="rpe-peach">瘋狂</td>
-            </tr>
-            <tr>
-              <td class="rpe-white">{pr_cells[0]}</td>
-              <td class="rpe-white">{pr_cells[1]}</td>
-              <td class="rpe-white">{pr_cells[2]}</td>
-              <td class="rpe-white">{pr_cells[3]}</td>
-              <td class="rpe-white">{pr_cells[4]}</td>
-            </tr>
-          </table>
-        </div>
-        """
-        st.markdown(rolling_pe_html, unsafe_allow_html=True)
-
-        q_vals_show = zcq_data.get("eps") if zcq_data.get("eps") else fb_q_vals
-        q_lbls_show = zcq_data.get("periods") if zcq_data.get("periods") else fb_q_labels
-        if q_vals_show:
-            tail_n = min(6, len(q_vals_show))
-            show_v = list(reversed(q_vals_show[-tail_n:]))
-            show_l = (
-                list(reversed(q_lbls_show[-tail_n:]))
-                if q_lbls_show and len(q_lbls_show) >= tail_n
-                else [f"近第{i+1}季" for i in range(tail_n)]
-            )
-            q_df = pd.DataFrame([
-                dict(zip(show_l, [f"{v:.2f}" if v is not None else "--" for v in show_v]))
-            ])
-            q_df["近4季合計"] = eps4q_disp
-            st.caption(f"資料來源：富邦證券單季損益表 (https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm)")
-            st.dataframe(q_df, use_container_width=True, hide_index=True)
-
-        with st.expander("🎓 基本面教學試算（ROE 近四季公式 & 30% 成長率上限）", expanded=False):
-            default_ni_str = (
-                ", ".join([str(int(round(x))) for x in zcq_data["ni_m"][-4:] if x is not None])
-                if len([x for x in zcq_data.get("ni_m", [])[-4:] if x is not None]) == 4
-                else "1200, 1350, 1480, 1620"
-            )
-            r_c1, r_c2 = st.columns(2)
-            with r_c1:
-                ni_txt = st.text_input(
-                    "近4季單季淨利（逗號分隔，單位：百萬）",
-                    value=default_ni_str,
-                    key=f"roe_ni_{stock_id}",
-                )
-            with r_c2:
-                eq_txt = st.text_input(
-                    "近4季股東權益（逗號分隔，單位：百萬）",
-                    value="24000, 24800, 25600, 26500",
-                    key=f"roe_eq_{stock_id}",
-                )
-            try:
-                ni_list = [float(x.strip()) for x in ni_txt.split(",") if x.strip()]
-                eq_list = [float(x.strip()) for x in eq_txt.split(",") if x.strip()]
-                roe_val = calc_rolling_roe_pct(ni_list, eq_list)
-                if roe_val is not None:
-                    st.markdown(
-                        f"**近四季合計淨利**：`{sum(ni_list[-4:]):,.2f}` ｜ "
-                        f"**近四季平均股東權益**：`{sum(eq_list[-4:])/4.0:,.2f}` ｜ "
-                        f"**ROE**：`{roe_val:.2f}%`"
-                    )
-            except Exception:
-                st.caption("請輸入以逗號分隔的數值。")
-
-            g_raw = st.number_input(
-                "原始成長率教學輸入（%）",
-                min_value=-100.0,
-                max_value=500.0,
-                value=45.0,
-                step=1.0,
-                key=f"teach_g30_{stock_id}",
-            )
-            g_capped = cap_growth_rate_30(g_raw, cap=30.0)
-            st.caption(
-                f"教學規則（超過 30% 以 30% 計算）：原始 `{g_raw:.1f}%` → 套用後採用 **`{g_capped:.1f}%`**"
-            )
-
-    with main_right:
-        st.markdown(
-            f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
-            unsafe_allow_html=True,
-        )
-        raw_p = zcq_data.get("periods") or []
-        if raw_p:
-            show_cnt = min(6, len(raw_p))
-            quarters = raw_p[-show_cnt:]
-            gm_vals = _series_with_fallback((zcq_data.get("gm_pct") or [])[-show_cnt:], [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:])
-            om_vals = _series_with_fallback((zcq_data.get("om_pct") or [])[-show_cnt:], [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:])
-            rev_vals = _series_with_fallback((zcq_data.get("rev_m") or [])[-show_cnt:], [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:])
-            eps_vals = _series_with_fallback((zcq_data.get("eps") or [])[-show_cnt:], [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:])
-        else:
-            quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
-            gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
-            om_vals = [8.1, 9.0, 10.5, 9.8, 11.2]
-            rev_vals = [12500, 13200, 14100, 13800, 15000]
-            eps_vals = [0.85, 0.92, 1.15, 1.02, 1.30]
-
-        rev_qoq = []
-        for idx_r, rv in enumerate(rev_vals):
-            if idx_r == 0 or rev_vals[idx_r - 1] == 0:
-                rev_qoq.append(0.0)
-            else:
-                rev_qoq.append(round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2))
-
-        data_sets = [
-            {
-                "title": "毛利率與營業利益率 (%)",
-                "val1": gm_vals,
-                "lbl1": "毛利率%",
-                "val2": om_vals,
-                "lbl2": "營益率%",
-            },
-            {
-                "title": "單季營業收入（百萬）與季增率 (%)",
-                "val1": rev_vals,
-                "lbl1": "單季營收(百萬)",
-                "val2": rev_qoq,
-                "lbl2": "季增率%",
-            },
-            {
-                "title": "單季每股盈餘 (EPS)",
-                "val1": eps_vals,
-                "lbl1": "單季EPS",
-                "val2": [],
-                "lbl2": "",
-            },
-        ]
-        plt.style.use("dark_background")
-        for ds in data_sets:
-            fig, ax = plt.subplots(figsize=(4.2, 1.55))
-            ax.plot(
-                quarters,
-                ds["val1"],
-                marker="o",
-                markersize=3,
-                color="#00FF66",
-                linewidth=1.3,
-                label=ds["lbl1"],
-            )
-            if ds["val2"]:
-                ax.plot(
-                    quarters,
-                    ds["val2"],
-                    marker="s",
-                    markersize=3,
-                    color="#00FFFF",
-                    linewidth=1.3,
-                    label=ds["lbl2"],
-                )
-            ax.set_title(
-                f"[{stock_id}] {ds['title']}",
-                color="white",
-                fontsize=8.5,
-                fontweight="bold",
-            )
-            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-            ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
-            fig.tight_layout(pad=0.25)
-            with st.expander(f"📊 {ds['title']}", expanded=False):
-                st.pyplot(fig, use_container_width=True)
-
-def _parse_eps_from_rows(rows_cells):
-    """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
-    quarter_headers = []
-    for r_i in range(min(6, len(rows_cells))):
-        row_vals = [str(v).strip() for v in rows_cells[r_i]]
-        if any(("期別" in v) or ("Q" in v) or ("季" in v) for v in row_vals):
-            quarter_headers = [v for v in row_vals[1:] if v and v != "期別"][:4]
-            break
-
-    for r_i in range(len(rows_cells)):
-        row_vals = [str(v).strip() for v in rows_cells[r_i]]
-        if not row_vals:
-            continue
-        row_name = row_vals[0].replace("\u3000", "").strip()
-        if any(k in row_name for k in ["基本每股盈餘", "每股盈餘", "EPS"]):
-            vals = []
-            headers_matched = []
-            for c_i in range(1, min(5, len(row_vals))):
-                v_num = _parse_pos_float(row_vals[c_i])
-                if v_num is not None:
-                    vals.append(float(v_num))
-                    if c_i - 1 < len(quarter_headers):
-                        headers_matched.append(quarter_headers[c_i - 1])
-            if vals:
-                q_lbls = (
-                    headers_matched
-                    if len(headers_matched) == len(vals)
-                    else quarter_headers[: len(vals)]
-                )
-                return round(sum(vals[:4]), 2), round(vals[0], 2), q_lbls[:4], vals[:4]
-    return None, None, [], []
-
-
 def _fetch_fubon_4q_eps(stock_id):
     """
     從富邦證券 (嘉實資訊) 單季損益表抓取最新 4 季 EPS 並加總：
@@ -1765,33 +1111,32 @@ def _fetch_fubon_4q_eps(stock_id):
             raw_bytes = resp.read()
         html_txt = raw_bytes.decode("big5", errors="ignore")
 
-        # 1. 以 StringIO 傳入 pd.read_html，避免將長 HTML 字串誤判為檔名
-        try:
-            tables = pd.read_html(StringIO(html_txt))
-            for tbl in tables:
-                if tbl is None or tbl.empty or tbl.shape[1] < 2:
-                    continue
-                rows_cells = tbl.astype(str).values.tolist()
-                eps_4q_sum, latest_q_eps, q_lbls, q_vals = _parse_eps_from_rows(rows_cells)
-                if eps_4q_sum is not None:
-                    return eps_4q_sum, latest_q_eps, q_lbls, q_vals
-        except Exception:
-            pass
+        tables = pd.read_html(html_txt)
+        for tbl in tables:
+            if tbl.empty or tbl.shape[1] < 2:
+                continue
+            tbl_str = tbl.astype(str)
+            quarter_headers = []
+            for r_i in range(min(5, len(tbl_str))):
+                row_vals = [v.strip() for v in tbl_str.iloc[r_i].tolist()]
+                if any("期別" in v or "Q" in v or "季" in v for v in row_vals):
+                    quarter_headers = row_vals[1:5]
+                    break
 
-        # 2. 備援：解析 <div class="table-row"> / <span class="table-cell"> 結構
-        soup = BeautifulSoup(html_txt, "html.parser")
-        div_rows = soup.select("div.table-row")
-        if div_rows:
-            rows_cells = []
-            for dr in div_rows:
-                cells = [sp.get_text(" ", strip=True) for sp in dr.select("span.table-cell")]
-                if cells:
-                    rows_cells.append(cells)
-            if rows_cells:
-                eps_4q_sum, latest_q_eps, q_lbls, q_vals = _parse_eps_from_rows(rows_cells)
-                if eps_4q_sum is not None:
-                    return eps_4q_sum, latest_q_eps, q_lbls, q_vals
-
+            for r_i in range(len(tbl_str)):
+                row_name = str(tbl_str.iloc[r_i, 0]).strip()
+                if any(k in row_name for k in ["基本每股盈餘", "每股盈餘", "EPS"]):
+                    vals = []
+                    for c_i in range(1, min(5, tbl.shape[1])):
+                        v_num = _parse_pos_float(tbl_str.iloc[r_i, c_i])
+                        if v_num is not None:
+                            vals.append(float(v_num))
+                    if len(vals) >= 4:
+                        eps_4q_sum = round(sum(vals[:4]), 2)
+                        latest_q_eps = round(vals[0], 2)
+                        return eps_4q_sum, latest_q_eps, quarter_headers[:4], vals[:4]
+                    elif len(vals) > 0:
+                        return round(sum(vals), 2), round(vals[0], 2), quarter_headers[:len(vals)], vals
     except Exception as e:
         print(f"富邦近4季EPS抓取失敗 ({clean_id}): {e}")
     return None, None, [], []
@@ -6201,15 +5546,227 @@ elif app_mode == "📊 基本面與圖表":
                 """
             )
     else:
+        # -----------------------------------------------------
+        # 個股模式：近4季EPS * 滾動式本益比（近60日平均本益比）
+        # -----------------------------------------------------
         _tab4_fund = fetch_stock_fundamentals(stock_id)
         _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
+
         _hist_60 = fetch_raw_history(stock_id, "日線", 60)
-        render_fundamental_tab_stock(
-            stock_id=stock_id,
-            stock_name=stock_name,
-            tab4_fund=_tab4_fund,
-            fb_eps4q=_fb_eps4q,
-            fb_q_labels=_fb_q_labels,
-            fb_q_vals=_fb_q_vals,
-            hist_60=_hist_60,
+        _eps_4q_num = _fb_eps4q if _fb_eps4q is not None else _parse_pos_float(
+            str(_tab4_fund.get("eps_4q_str", "")).replace("元", "")
         )
+
+        _latest_close_val = None
+        if _hist_60:
+            for _item_h in reversed(_hist_60):
+                _c_tmp = _parse_pos_float(_item_h.get("close"))
+                if _c_tmp is not None and _c_tmp > 0:
+                    _latest_close_val = float(_c_tmp)
+                    break
+        if _latest_close_val is None:
+            _hist_5 = fetch_raw_history(stock_id, "日線", 5)
+            if _hist_5:
+                for _item_h5 in reversed(_hist_5):
+                    _c_tmp5 = _parse_pos_float(_item_h5.get("close"))
+                    if _c_tmp5 is not None and _c_tmp5 > 0:
+                        _latest_close_val = float(_c_tmp5)
+                        break
+        _close_disp = f"{_latest_close_val:.2f}" if _latest_close_val is not None else "--"
+
+        _avg_pe_60d = None
+        _base_date_str = datetime.today().strftime("%Y/%m/%d")
+        if _hist_60:
+            _base_date_str = str(_hist_60[-1].get("date", _base_date_str)).split(" ")[0]
+            if _eps_4q_num and _eps_4q_num > 0:
+                _closes_60 = [float(x["close"]) for x in _hist_60 if x.get("close")]
+                if _closes_60:
+                    _avg_pe_60d = (sum(_closes_60) / len(_closes_60)) / _eps_4q_num
+
+        _latest_q_label = _fb_q_labels[0] if _fb_q_labels else "近4季"
+
+        if _avg_pe_60d is None:
+            _avg_pe_60d = _parse_pos_float(str(_tab4_fund.get("pe_str", "")).replace("倍", ""))
+
+        if _eps_4q_num and _eps_4q_num > 0 and _avg_pe_60d and _avg_pe_60d > 0:
+            _pe_0618 = _avg_pe_60d * 0.618
+            _pe_0800 = _avg_pe_60d * 0.800
+            _pe_1000 = _avg_pe_60d * 1.000
+            _pe_1200 = _avg_pe_60d * 1.200
+            _pe_1382 = _avg_pe_60d * 1.382
+
+            _p_special = int(round(_eps_4q_num * _pe_0618))
+            _p_cheap   = int(round(_eps_4q_num * _pe_0800))
+            _p_fair    = int(round(_eps_4q_num * _pe_1000))
+            _p_exp     = int(round(_eps_4q_num * _pe_1200))
+            _p_crazy   = int(round(_eps_4q_num * _pe_1382))
+
+            _eps4q_disp = f"{_eps_4q_num:.2f}"
+            _pe_cells = [f"{_pe_0618:.2f}", f"{_pe_0800:.2f}", f"{_pe_1000:.2f}", f"{_pe_1200:.2f}", f"{_pe_1382:.2f}"]
+            _pr_cells = [f"{_p_special}", f"{_p_cheap}", f"{_p_fair}", f"{_p_exp}", f"{_p_crazy}"]
+        else:
+            _eps4q_disp = f"{_eps_4q_num:.2f}" if _eps_4q_num is not None else "--"
+            _pe_cells = ["--", "--", "--", "--", "--"]
+            _pr_cells = ["--", "--", "--", "--", "--"]
+
+        _main_left, _main_right = st.columns([1.15, 1.0])
+
+        with _main_left:
+            _rolling_pe_html = f"""
+            <style>
+              .rpe-wrap {{
+                background-color: #f8fafc;
+                border: 1px solid #94a3b8;
+                border-radius: 6px;
+                padding: 8px 10px;
+                font-family: 'Microsoft JhengHei', Arial, sans-serif;
+                color: #0f172a;
+                margin-bottom: 6px;
+              }}
+              .rpe-title {{
+                font-size: 18px;
+                font-weight: 900;
+                color: #0e7490;
+                margin-bottom: 6px;
+                letter-spacing: 0.5px;
+              }}
+              .rpe-title span {{
+                color: #ec4899;
+              }}
+              .rpe-tbl {{
+                width: 100%;
+                border-collapse: collapse;
+                text-align: center;
+                table-layout: fixed;
+                font-size: 13.5px;
+                font-weight: 700;
+              }}
+              .rpe-tbl td {{
+                border: 1px solid #cbd5e1;
+                padding: 5px 4px;
+                white-space: nowrap;
+              }}
+              .rpe-top-lbl {{
+                background-color: #ffffff;
+                color: #1e293b;
+              }}
+              .rpe-top-val {{
+                background-color: #ffffff;
+                color: #0369a1;
+                font-weight: 800;
+              }}
+              .rpe-hi-yellow {{
+                background-color: #ffff00 !important;
+                color: #000000 !important;
+                font-weight: 900 !important;
+              }}
+              .rpe-peach {{
+                background-color: #fde8d7;
+                color: #7c2d12;
+              }}
+              .rpe-white {{
+                background-color: #ffffff;
+                color: #0f172a;
+                font-size: 14.5px;
+                font-weight: 800;
+              }}
+            </style>
+            <div class="rpe-wrap">
+              <div class="rpe-title">近4季EPS*<span>滾動式</span>本益比</div>
+              <table class="rpe-tbl">
+                <tr>
+                  <td class="rpe-top-lbl">股票</td>
+                  <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
+                  <td class="rpe-top-lbl">收盤價</td>
+                  <td class="rpe-top-val">{_close_disp}</td>
+                  <td class="rpe-top-lbl">基準日 {_base_date_str}</td>
+                </tr>
+                <tr>
+                  <td class="rpe-hi-yellow">{_latest_q_label}</td>
+                  <td class="rpe-top-lbl">近4季EPS</td>
+                  <td class="rpe-hi-yellow">{_eps4q_disp}</td>
+                  <td class="rpe-top-lbl">殖利率</td>
+                  <td class="rpe-top-val">{_tab4_fund.get("yield_str", "--")}</td>
+                </tr>
+                <tr>
+                  <td class="rpe-peach">0.618*</td>
+                  <td class="rpe-peach">0.8*</td>
+                  <td class="rpe-peach">近60日</td>
+                  <td class="rpe-peach">1.2*</td>
+                  <td class="rpe-peach">1.382*</td>
+                </tr>
+                <tr>
+                  <td class="rpe-peach">平均本益比</td>
+                  <td class="rpe-peach">平均本益比</td>
+                  <td class="rpe-peach">平均本益比</td>
+                  <td class="rpe-peach">平均本益比</td>
+                  <td class="rpe-peach">平均本益比</td>
+                </tr>
+                <tr>
+                  <td class="rpe-white">{_pe_cells[0]}</td>
+                  <td class="rpe-white">{_pe_cells[1]}</td>
+                  <td class="rpe-hi-yellow">{_pe_cells[2]}</td>
+                  <td class="rpe-white">{_pe_cells[3]}</td>
+                  <td class="rpe-white">{_pe_cells[4]}</td>
+                </tr>
+                <tr>
+                  <td class="rpe-peach">特價</td>
+                  <td class="rpe-peach">便宜</td>
+                  <td class="rpe-peach">合理</td>
+                  <td class="rpe-peach">昂貴</td>
+                  <td class="rpe-peach">瘋狂</td>
+                </tr>
+                <tr>
+                  <td class="rpe-white">{_pr_cells[0]}</td>
+                  <td class="rpe-white">{_pr_cells[1]}</td>
+                  <td class="rpe-white">{_pr_cells[2]}</td>
+                  <td class="rpe-white">{_pr_cells[3]}</td>
+                  <td class="rpe-white">{_pr_cells[4]}</td>
+                </tr>
+              </table>
+            </div>
+            """
+            st.markdown(_rolling_pe_html, unsafe_allow_html=True)
+
+            if _fb_q_vals:
+                _q_cols = _fb_q_labels if len(_fb_q_labels) == len(_fb_q_vals) else [f"近第{i+1}季" for i in range(len(_fb_q_vals))]
+                _q_df = pd.DataFrame([dict(zip(_q_cols, [f"{v:.2f}" for v in _fb_q_vals]))])
+                _q_df["近4季合計"] = _eps4q_disp
+                st.caption(f"資料來源：富邦證券單季損益表 (zcq_{stock_id}.djhtm)")
+                st.dataframe(_q_df, use_container_width=True, hide_index=True)
+
+        with _main_right:
+            st.markdown(
+                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區 ｜ [{stock_id}] {stock_name}</p>',
+                unsafe_allow_html=True,
+            )
+            quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
+            data_sets = [
+                {
+                    "title": "毛利率與營業利益率",
+                    "val1": [15.2, 16.5, 18.0, 17.2, 19.1],
+                    "val2": [8.1, 9.0, 10.5, 9.8, 11.2],
+                },
+                {
+                    "title": "單季營業收入與年增率",
+                    "val1": [12.5, 13.2, 14.1, 13.8, 15.0],
+                    "val2": [5.2, 6.1, 8.3, 7.0, 9.2],
+                },
+                {
+                    "title": "每股盈餘 (EPS)",
+                    "val1": [0.85, 0.92, 1.15, 1.02, 1.30],
+                    "val2": [],
+                },
+            ]
+            plt.style.use("dark_background")
+            for ds in data_sets:
+                fig, ax = plt.subplots(figsize=(4.2, 1.55))
+                ax.plot(quarters, ds["val1"], marker="o", markersize=3, color="#00FF66", linewidth=1.3)
+                if ds["val2"]:
+                    ax.plot(quarters, ds["val2"], marker="s", markersize=3, color="#00FFFF", linewidth=1.3)
+                ax.set_title(f"[{stock_id}] {ds['title']}", color="white", fontsize=8.5, fontweight="bold")
+                ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+                ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
+                fig.tight_layout(pad=0.25)
+                with st.expander(f"📊 {ds['title']}", expanded=False):
+                    st.pyplot(fig, use_container_width=True)
