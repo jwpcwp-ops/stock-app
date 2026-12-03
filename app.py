@@ -2069,7 +2069,57 @@ def render_fundamental_tab_stock(
                 f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False
             ):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
-        
+
+        with st.expander(
+            "🎓股東權益試算表（ROE 近四季公式 & 30% 成長率上限）", expanded=False
+        ):
+            raw_ni_for_roe = [
+                x for x in (zcq_data.get("ni_m") or [])[-4:] if x is not None
+            ]
+            default_ni_str = (
+                ", ".join([str(int(round(float(x)))) for x in raw_ni_for_roe])
+                if len(raw_ni_for_roe) == 4
+                else "1200, 1350, 1480, 1620"
+            )
+            r_c1, r_c2 = st.columns(2)
+            with r_c1:
+                ni_txt = st.text_input(
+                    "近4季單季淨利（逗號分隔，單位：百萬）",
+                    value=default_ni_str,
+                    key=f"roe_ni_{stock_id}",
+                )
+            with r_c2:
+                eq_txt = st.text_input(
+                    "近4季股東權益（逗號分隔，單位：百萬）",
+                    value="24000, 24800, 25600, 26500",
+                    key=f"roe_eq_{stock_id}",
+                )
+            try:
+                ni_list = [float(x.strip()) for x in ni_txt.split(",") if x.strip()]
+                eq_list = [float(x.strip()) for x in eq_txt.split(",") if x.strip()]
+                roe_val = calc_rolling_roe_pct(ni_list, eq_list)
+                if roe_val is not None:
+                    st.markdown(
+                        f"**近四季合計淨利**：`{sum(ni_list[-4:]):,.2f}` ｜ "
+                        f"**近四季平均股東權益**：`{sum(eq_list[-4:])/4.0:,.2f}` ｜ "
+                        f"**ROE**：`{roe_val:.2f}%`"
+                    )
+            except Exception:
+                st.caption("請輸入以逗號分隔的數值。")
+
+            g_raw = st.number_input(
+                "原始成長率教學輸入（%）",
+                min_value=-100.0,
+                max_value=500.0,
+                value=45.0,
+                step=1.0,
+                key=f"teach_g30_{stock_id}",
+            )
+            g_capped = cap_growth_rate_30(g_raw, cap=30.0)
+            st.caption(
+                f"教學規則（超過 30% 以 30% 計算）：原始 `{g_raw:.1f}%` → 套用後採用 **`{g_capped:.1f}%`**"
+            )
+
     with main_right:
         st.markdown(
             f'<p style="font-size:14px;font-weight:800;color:#38bdf8;margin:0 0 6px 0;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
