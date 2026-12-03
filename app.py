@@ -1,3 +1,5 @@
+import json
+import os
 import re
 from datetime import datetime
 from io import StringIO
@@ -21,7 +23,6 @@ def _build_ssl_context():
 
 
 def _fetch_json_url(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 8):
-    import json
     import urllib.request
     req = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(req, timeout=timeout, context=_build_ssl_context()) as resp:
@@ -393,10 +394,6 @@ def fetch_fubon_zcq_statement(stock_id):
 
 @st.cache_data(ttl=900)
 def fetch_fubon_zcp_equity_and_div(stock_id: str) -> Dict[str, Any]:
-    """
-    抓取富邦資產負債簡表 (zcp) 股東權益與歷年股利發放紀錄；
-    若富邦特定欄位缺漏，則以 yfinance 季報與股利做備援。
-    """
     import urllib.request
     clean_id = str(stock_id).strip().replace(".0", "")
     res: Dict[str, Any] = {
@@ -713,32 +710,6 @@ def fetch_stock_fundamentals(stock_id):
     return result
 
 
-# ---------------------------------------------------------
-# 5B. 基本面、ROE 試算與圖示整合模組
-# ---------------------------------------------------------
-def _series_with_fallback(vals: List[Any], fallback: List[float]) -> List[float]:
-    safe_fb = [float(x) for x in fallback] if fallback else [0.0]
-    if not vals:
-        return list(safe_fb)
-    out: List[float] = []
-    for i, x in enumerate(vals):
-        fb = safe_fb[i % len(safe_fb)]
-        try:
-            if x is None or str(x).strip() in {"", "--", "None", "nan", "N/A"}:
-                out.append(fb)
-            else:
-                fv = float(str(x).replace(",", "").replace("%", "").strip())
-                out.append(float(fv) if np.isfinite(fv) else fb)
-        except Exception:
-            out.append(fb)
-    return out
-
-
-def _fmt_q_label(raw_lbl: Any, default_lbl: str) -> str:
-    s = str(raw_lbl or "").strip()
-    return s if s else default_lbl
-
-
 def calc_rolling_roe_pct(ni_list: List[float], eq_list: List[float]) -> Optional[float]:
     if len(ni_list) < 4 or len(eq_list) < 4:
         return None
@@ -923,7 +894,7 @@ def render_fundamental_tab_stock(
     if zcq_periods:
         for idx_p, zp in enumerate(zcq_periods):
             nk = _normalize_q_code(zp)
-            disp_q = nk if nk else _fmt_q_label(zp, f"Q{idx_p+1}")
+            disp_q = nk if nk else (str(zp).strip() or f"Q{idx_p+1}")
             ni_v = float(raw_ni_all[idx_p]) if idx_p < len(raw_ni_all) and raw_ni_all[idx_p] is not None else None
             eps_v = float(raw_eps_all[idx_p]) if idx_p < len(raw_eps_all) and raw_eps_all[idx_p] is not None else None
             eq_v = eq_map.get(nk)
@@ -933,7 +904,7 @@ def render_fundamental_tab_stock(
     elif raw_p_all:
         for idx_p, ep in enumerate(raw_p_all):
             nk = _normalize_q_code(ep)
-            disp_q = nk if nk else _fmt_q_label(ep, f"Q{idx_p+1}")
+            disp_q = nk if nk else (str(ep).strip() or f"Q{idx_p+1}")
             eq_v = float(raw_eq_all[idx_p]) if idx_p < len(raw_eq_all) and raw_eq_all[idx_p] is not None else None
             q_records.append({"q_key": nk or disp_q, "q_disp": disp_q, "eq": eq_v, "ni": None, "eps": None})
 
@@ -1044,52 +1015,13 @@ def render_fundamental_tab_stock(
 <meta charset="utf-8" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    background-color: #f8fafc;
-    font-family: 'Microsoft JhengHei', Arial, sans-serif;
-    color: #0f172a;
-    padding: 4px;
-  }}
-  .rpe-wrap {{
-    background-color: #f8fafc;
-    border: 1px solid #94a3b8;
-    border-radius: 6px;
-    padding: 6px 8px;
-    color: #0f172a;
-  }}
-  .rpe-title {{
-    font-size: 16px;
-    font-weight: 900;
-    color: #0e7490;
-    margin-bottom: 5px;
-    letter-spacing: 0.4px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }}
+  body {{ background-color: #f8fafc; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #0f172a; padding: 4px; }}
+  .rpe-wrap {{ background-color: #f8fafc; border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 8px; color: #0f172a; }}
+  .rpe-title {{ font-size: 16px; font-weight: 900; color: #0e7490; margin-bottom: 5px; letter-spacing: 0.4px; display: flex; justify-content: space-between; align-items: center; }}
   .rpe-title span {{ color: #ec4899; }}
-  .rpe-badge {{
-    font-size: 11.5px;
-    font-weight: 800;
-    padding: 2px 7px;
-    border-radius: 4px;
-    color: #ffffff;
-    background-color: {tier_info["color"]};
-  }}
-  .rpe-tbl {{
-    width: 100%;
-    border-collapse: collapse;
-    text-align: center;
-    table-layout: fixed;
-    font-size: 12.5px;
-    font-weight: 700;
-  }}
-  .rpe-tbl td {{
-    border: 1px solid #cbd5e1;
-    padding: 4px 3px;
-    line-height: 1.25;
-    white-space: nowrap;
-  }}
+  .rpe-badge {{ font-size: 11.5px; font-weight: 800; padding: 2px 7px; border-radius: 4px; color: #ffffff; background-color: {tier_info["color"]}; }}
+  .rpe-tbl {{ width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; font-size: 12.5px; font-weight: 700; }}
+  .rpe-tbl td {{ border: 1px solid #cbd5e1; padding: 4px 3px; line-height: 1.25; white-space: nowrap; }}
   .rpe-top-lbl {{ background-color: #ffffff; color: #1e293b; }}
   .rpe-top-val {{ background-color: #ffffff; color: #0369a1; font-weight: 800; }}
   .rpe-hi-yellow {{ background-color: #ffff00; color: #000000; font-weight: 900; }}
@@ -1175,57 +1107,16 @@ def render_fundamental_tab_stock(
 <meta charset="utf-8" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    background-color: #ffffff;
-    font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
-    color: #111827;
-    padding: 4px;
-  }}
-  .f2-master-wrap {{
-    width: 100%;
-    border: 2px solid #60a5fa;
-    background-color: #ffffff;
-  }}
-  .f2-tbl {{
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    text-align: center;
-  }}
-  .f2-tbl td, .f2-tbl th {{
-    border: 1px solid #93c5fd;
-    padding: 5px 4px;
-    vertical-align: middle;
-    line-height: 1.25;
-  }}
-  .f2-banner-left {{
-    background-color: #e0f2fe;
-    color: #0f172a;
-    font-size: 15px;
-    font-weight: 900;
-    letter-spacing: 0.5px;
-  }}
-  .f2-banner-right {{
-    background-color: #f0f9ff;
-    color: #1d4ed8;
-    font-size: 16px;
-    font-weight: 900;
-    text-decoration: underline;
-    letter-spacing: 2px;
-  }}
+  body {{ background-color: #ffffff; font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif; color: #111827; padding: 4px; }}
+  .f2-master-wrap {{ width: 100%; border: 2px solid #60a5fa; background-color: #ffffff; }}
+  .f2-tbl {{ width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; }}
+  .f2-tbl td, .f2-tbl th {{ border: 1px solid #93c5fd; padding: 5px 4px; vertical-align: middle; line-height: 1.25; }}
+  .f2-banner-left {{ background-color: #e0f2fe; color: #0f172a; font-size: 15px; font-weight: 900; letter-spacing: 0.5px; }}
+  .f2-banner-right {{ background-color: #f0f9ff; color: #1d4ed8; font-size: 16px; font-weight: 900; text-decoration: underline; letter-spacing: 2px; }}
   .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
   .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
   .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
-  .f2-roe-bar {{
-    background-color: #ffffff;
-    color: #0f172a;
-    font-size: 13.5px;
-    font-weight: 900;
-    text-align: left;
-    padding: 4px 10px;
-    border-top: 2px solid #60a5fa;
-    border-bottom: 1px solid #93c5fd;
-  }}
+  .f2-roe-bar {{ background-color: #ffffff; color: #0f172a; font-size: 13.5px; font-weight: 900; text-align: left; padding: 4px 10px; border-top: 2px solid #60a5fa; border-bottom: 1px solid #93c5fd; }}
   .f2-bottom-grid {{ display: grid; grid-template-columns: 44% 56%; width: 100%; }}
   @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
   .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 11px; font-weight: 800; }}
@@ -1394,7 +1285,6 @@ def render_fundamental_tab_stock(
             c_quarters = [r["q_disp"] for r in chart_recs]
             c_eq = [float(r["eq"]) if r["eq"] is not None else np.nan for r in chart_recs]
             c_ni = [float(r["ni"]) if r["ni"] is not None else np.nan for r in chart_recs]
-            c_eps = [float(r["eps"]) if r["eps"] is not None else np.nan for r in chart_recs]
             c_roe = []
             for idx_c in range(len(chart_recs)):
                 w_slice = chart_recs[max(0, idx_c - 3) : idx_c + 1]
@@ -1408,7 +1298,6 @@ def render_fundamental_tab_stock(
             c_quarters = ["2025.4Q", "2026.1Q", "2026.2Q", "2026.3Q"]
             c_eq = [376614.0, 386258.0, 396312.0, 366630.0]
             c_ni = [4925.0, 14255.0, 26753.0, 38833.0]
-            c_eps = [0.85, 1.45, 2.20, 3.10]
             c_roe = [1.19, 4.81, 12.89, 22.22]
 
         fig_r1, (ax_r1_eq, ax_r1_ni) = plt.subplots(2, 1, figsize=(5.4, 3.3), sharex=True)
@@ -1489,9 +1378,6 @@ def render_fundamental_tab_stock(
 
 
 def _render_original_market_index_valuation(stock_id: str, stock_name: str) -> None:
-    """
-    原版 app_3.py (APP.PY) 99991 加權指數：台股大盤企業價值估值線（五級估值 + 即時換算）
-    """
     if "mkt_base_cap_t" not in st.session_state:
         st.session_state.mkt_base_cap_t = 157.0
     if "mkt_base_idx_pts" not in st.session_state:
@@ -1592,63 +1478,16 @@ def _render_original_market_index_valuation(stock_id: str, stock_name: str) -> N
 
         _mkt_pe_html = f"""
         <style>
-          .mkt-wrap {{
-            background-color: #f8fafc;
-            border: 1px solid #94a3b8;
-            border-radius: 6px;
-            padding: 8px 10px;
-            font-family: 'Microsoft JhengHei', Arial, sans-serif;
-            color: #0f172a;
-            margin-top: 4px;
-            margin-bottom: 6px;
-          }}
-          .mkt-title {{
-            font-size: 17px;
-            font-weight: 900;
-            color: #0e7490;
-            margin-bottom: 6px;
-            letter-spacing: 0.4px;
-          }}
-          .mkt-title span {{
-            color: #ec4899;
-          }}
-          .mkt-tbl {{
-            width: 100%;
-            border-collapse: collapse;
-            text-align: center;
-            table-layout: fixed;
-            font-size: 13px;
-            font-weight: 700;
-          }}
-          .mkt-tbl td {{
-            border: 1px solid #cbd5e1;
-            padding: 5px 4px;
-            white-space: nowrap;
-          }}
-          .mkt-top-lbl {{
-            background-color: #ffffff;
-            color: #1e293b;
-          }}
-          .mkt-top-val {{
-            background-color: #ffffff;
-            color: #0369a1;
-            font-weight: 800;
-          }}
-          .mkt-hi-yellow {{
-            background-color: #ffff00 !important;
-            color: #000000 !important;
-            font-weight: 900 !important;
-          }}
-          .mkt-peach {{
-            background-color: #fde8d7;
-            color: #7c2d12;
-          }}
-          .mkt-white {{
-            background-color: #ffffff;
-            color: #0f172a;
-            font-size: 13.5px;
-            font-weight: 800;
-          }}
+          .mkt-wrap {{ background-color: #f8fafc; border: 1px solid #94a3b8; border-radius: 6px; padding: 8px 10px; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #0f172a; margin-top: 4px; margin-bottom: 6px; }}
+          .mkt-title {{ font-size: 17px; font-weight: 900; color: #0e7490; margin-bottom: 6px; letter-spacing: 0.4px; }}
+          .mkt-title span {{ color: #ec4899; }}
+          .mkt-tbl {{ width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; font-size: 13px; font-weight: 700; }}
+          .mkt-tbl td {{ border: 1px solid #cbd5e1; padding: 5px 4px; white-space: nowrap; }}
+          .mkt-top-lbl {{ background-color: #ffffff; color: #1e293b; }}
+          .mkt-top-val {{ background-color: #ffffff; color: #0369a1; font-weight: 800; }}
+          .mkt-hi-yellow {{ background-color: #ffff00 !important; color: #000000 !important; font-weight: 900 !important; }}
+          .mkt-peach {{ background-color: #fde8d7; color: #7c2d12; }}
+          .mkt-white {{ background-color: #ffffff; color: #0f172a; font-size: 13.5px; font-weight: 800; }}
         </style>
         <div class="mkt-wrap">
           <div class="mkt-title">台股大盤企業價值估值線｜<span>預估本益比推算</span></div>
@@ -1764,68 +1603,100 @@ def render_fundamental_tab_router(
 
 
 # ---------------------------------------------------------
-# 6. 頂部導航與模式切換
+# 股票清單載入：優先讀取本機清單（StockIDs.xlsx / 快取 / CSV / JSON）或 OpenAPI，不寫死 4 檔
 # ---------------------------------------------------------
-stock_options = ["99991 加權指數", "2330 台積電", "2317 鴻海", "2454 聯發科"]
+def _load_stock_options() -> List[str]:
+    base_opts = ["99991 加權指數"]
+    seen_ids = {"99991"}
+    opts = list(base_opts)
 
-if "selected_index" not in st.session_state:
-    st.session_state.selected_index = 0
-if "stock_select_version" not in st.session_state:
-    st.session_state.stock_select_version = 0
-if "app_mode_state" not in st.session_state:
-    st.session_state.app_mode_state = "📊 基本面與圖表"
+    def _add_entry(code_raw: Any, name_raw: Any = ""):
+        c = _clean_code(code_raw)
+        if not c or c in seen_ids:
+            return
+        n = str(name_raw or "").strip()
+        seen_ids.add(c)
+        opts.append(f"{c} {n}".strip())
 
-top_cols = st.columns([2.0, 1.2, 1.2, 1.2, 1.4])
-with top_cols[0]:
-    if st.session_state.selected_index >= len(stock_options):
-        st.session_state.selected_index = 0
-    selected_stock = st.selectbox(
-        "股票選單",
-        stock_options,
-        index=st.session_state.selected_index,
-        label_visibility="collapsed",
-        key=f"stock_select_box_top_{st.session_state.stock_select_version}",
-    )
-    stock_parts = selected_stock.split()
-    stock_id = stock_parts[0]
-    stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+    candidate_paths = [
+        r"D:\2026Q1\下載網站\代碼設置\StockIDs.xlsx",
+        "StockIDs.xlsx",
+        "stocks.json",
+        "stock_list.csv",
+    ]
+    for p in candidate_paths:
+        if not os.path.exists(p):
+            continue
+        try:
+            if p.endswith(".xlsx"):
+                xl = pd.ExcelFile(p)
+                for sh in xl.sheet_names:
+                    df_s = xl.parse(sh)
+                    if df_s is None or df_s.empty:
+                        continue
+                    for _, r in df_s.iterrows():
+                        vals = [str(x).strip() for x in r.tolist() if str(x).strip() and str(x).strip() != "nan"]
+                        if len(vals) >= 2:
+                            _add_entry(vals[0], vals[1])
+                        elif len(vals) == 1:
+                            m = re.match(r"^([A-Za-z0-9]+)\s+(.*)$", vals[0])
+                            if m:
+                                _add_entry(m.group(1), m.group(2))
+            elif p.endswith(".json"):
+                with open(p, "r", encoding="utf-8") as jf:
+                    data_j = json.load(jf)
+                if isinstance(data_j, list):
+                    for item in data_j:
+                        if isinstance(item, dict):
+                            _add_entry(item.get("code") or item.get("stock_id") or item.get("Code"),
+                                       item.get("name") or item.get("stock_name") or item.get("Name"))
+            elif p.endswith(".csv"):
+                df_c = pd.read_csv(p, dtype=str)
+                if not df_c.empty and len(df_c.columns) >= 2:
+                    for _, r in df_c.iterrows():
+                        _add_entry(r.iloc[0], r.iloc[1])
+            if len(opts) > 50:
+                return opts
+        except Exception:
+            continue
 
-nav_items = [
-    ("📈 個股籌碼圖表", "top_go_chart", 1),
-    ("⚡ 9大策略選股", "top_go_strat", 2),
-    ("📋 大戶總表", "top_go_table", 3),
-    ("📊 基本面與圖表", "top_go_fund", 4),
-]
-for nav_label, nav_key, col_idx in nav_items:
-    with top_cols[col_idx]:
-        if st.button(nav_label, use_container_width=True, key=nav_key):
-            st.session_state.app_mode_state = nav_label
-            st.rerun()
+    # 備援：從 TWSE / TPEX 公開 OpenAPI 抓取全市場上市櫃股票清單（約 1,900+ 檔）
+    api_sources = [
+        ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "公司代號", "公司簡稱"),
+        ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O", "SecuritiesCompanyCode", "CompanyName"),
+    ]
+    for api_url, k_code, k_name in api_sources:
+        try:
+            rows_api = _fetch_json_url(api_url, {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=8)
+            if isinstance(rows_api, list):
+                for row_a in rows_api:
+                    if isinstance(row_a, dict):
+                        _add_entry(
+                            row_a.get(k_code) or row_a.get("Code") or row_a.get("股票代號"),
+                            row_a.get(k_name) or row_a.get("Name") or row_a.get("公司名稱"),
+                        )
+        except Exception:
+            continue
 
-app_mode = st.session_state.app_mode_state
-if app_mode != "📈 個股籌碼圖表":
-    st.markdown(
-        """
-        <style>
-            html, body, [data-testid="stAppViewContainer"], .main, .block-container,
-            [data-testid="stMainBlockContainer"], section.main {
-                height: auto !important;
-                min-height: 100vh !important;
-                max-height: none !important;
-                overflow-y: auto !important;
-                overflow-x: hidden !important;
-            }
-            .block-container { padding-bottom: 2.5rem !important; }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    return opts
 
-if app_mode == "📊 基本面與圖表":
-    st.markdown(
-        f'<p class="sub-header-14">📊 基本面與圖表｜[{stock_id}] {stock_name}</p>',
-        unsafe_allow_html=True,
-    )
-    render_fundamental_tab_router(stock_id=stock_id, stock_name=stock_name)
-else:
-    st.info(f"目前切換至「{app_mode}」，請點選「📊 基本面與圖表」查看圖 1 財報／ROE 試算表與右側圖表。")
+
+if __name__ == "__main__":
+    st.set_page_config(page_title="基本面與 ROE 估值整合", layout="wide")
+    stock_options = _load_stock_options()
+    col_sel, col_txt = st.columns([2.2, 1.2])
+    with col_sel:
+        selected_stock = st.selectbox("股票選單（全市場 / 清單）", stock_options, index=0)
+    with col_txt:
+        custom_code = st.text_input("或直接輸入代號", value="", placeholder="例如 2330 或 99991")
+
+    if custom_code.strip():
+        sid_active = _clean_code(custom_code)
+        matched = next((o for o in stock_options if o.split(" ")[0] == sid_active), None)
+        sname_active = matched.split(" ", 1)[1] if (matched and " " in matched) else sid_active
+    else:
+        parts = selected_stock.split(" ", 1)
+        sid_active = parts[0]
+        sname_active = parts[1] if len(parts) > 1 else sid_active
+
+    render_fundamental_tab_router(stock_id=sid_active, stock_name=sname_active)
