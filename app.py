@@ -1833,7 +1833,7 @@ def render_fundamental_tab_stock(
               <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
               <td class="rpe-top-lbl">收盤價</td>
               <td class="rpe-top-val">{close_disp}</td>
-              <td class="rpe-top-lbl">基準日 {base_date_str}</td>
+              <td class="rpe-top-lbl">日期 {base_date_str}</td>
             </tr>
             <tr>
               <td class="rpe-hi-yellow">{latest_q_label}</td>
@@ -1892,7 +1892,7 @@ def render_fundamental_tab_stock(
               <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
               <td class="rpe-top-lbl">收盤價</td>
               <td class="rpe-top-val">{close_disp}</td>
-              <td class="rpe-top-lbl">基準日 {base_date_str}</td>
+              <td class="rpe-top-lbl">日期 {base_date_str}</td>
             </tr>
             <tr>
               <td class="rpe-hi-yellow">{latest_q_label}</td>
@@ -6786,7 +6786,7 @@ elif app_mode == "📊 基本面與圖表":
                 <tr>
                   <td class="mkt-top-lbl">指數</td>
                   <td class="mkt-top-val">[{stock_id}] {stock_name}</td>
-                  <td class="mkt-top-lbl">基準日</td>
+                  <td class="mkt-top-lbl">日期</td>
                   <td class="mkt-hi-yellow" colspan="2">{_cur_idx_date}</td>
                 </tr>
                 <tr>
