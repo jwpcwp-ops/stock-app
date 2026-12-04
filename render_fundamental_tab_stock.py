@@ -1,3 +1,4 @@
+render_fundamental_tab_stock
 from datetime import datetime, timedelta
 from io import StringIO
 import urllib.request
@@ -30,18 +31,18 @@ def _parse_pos_float(val):
 
 
 def _clean_num_fubon(text):
-    if not text:
-        return 0.0
-    s = str(text).strip()
-    if s in ["--", "", "N/A", "nan", "None"]:
-        return 0.0
-    t = s.replace(",", "").replace("−", "-").replace("－", "-").strip()
-    try:
-        if "(" in t and ")" in t:
-            return -float(t.replace("(", "").replace(")", ""))
-        return float(t)
-    except Exception:
-        return 0.0
+    if text:
+        s = str(text).strip()
+        if s in ["--", "", "N/A", "nan", "None"]:
+            return 0.0
+        t = s.replace(",", "").replace("−", "-").replace("－", "-").strip()
+        try:
+            if "(" in t and ")" in t:
+                return -float(t.replace("(", "").replace(")", ""))
+            return float(t)
+        except Exception:
+            return 0.0
+    return 0.0
 
 
 def _parse_zcq_number(val):
@@ -590,9 +591,8 @@ def _fetch_fubon_fig1_bundle_cached(code):
 
 def _build_dividend_5y_table_dynamic(div_map, eps_y_map, eps_y_list, detected_years):
     """
-    完全依實際抓到的年度動態產生最新 5 個有效年度欄位：
-    - 僅使用 div_map / eps_y_map / eps_y_list / detected_years 實際出現的年度
-    - 若某年度股利尚未公布（或無數值），顯示「未公布」或「--」，不捏造假資料
+    動態產生最新 5 個已配息年度欄位：
+    - 若最新年度股利為 0 或未公布（例如當年度尚未除權息），自動略過該年，順延取前 5 個完整年度
     """
     all_yr_set = set(detected_years or [])
     all_yr_set.update(k for k, v in (div_map or {}).items() if v is not None)
@@ -603,7 +603,14 @@ def _build_dividend_5y_table_dynamic(div_map, eps_y_map, eps_y_list, detected_ye
         reverse=True,
     )
 
-    # 優先保留有實際股利或 EPS 數值的年度；若不足 5 欄，再補已偵測到的其他年度，不足則以「--」填滿欄位
+    skipped_latest = False
+    if ordered_years:
+        latest_yr = ordered_years[0]
+        latest_div = _parse_zcq_number((div_map or {}).get(latest_yr))
+        if latest_div is None or latest_div == 0:
+            ordered_years = ordered_years[1:]
+            skipped_latest = True
+
     priority_years = [
         y for y in ordered_years
         if (_parse_zcq_number((div_map or {}).get(y)) is not None)
@@ -631,8 +638,10 @@ def _build_dividend_5y_table_dynamic(div_map, eps_y_map, eps_y_list, detected_ye
 
         d_val = _parse_zcq_number((div_map or {}).get(yr))
         e_val = _parse_zcq_number((eps_y_map or {}).get(yr))
-        if e_val is None and idx_y < len(eps_y_list or []):
-            e_val = _parse_zcq_number(eps_y_list[idx_y])
+        if e_val is None and eps_y_list:
+            orig_idx = idx_y + (1 if skipped_latest else 0)
+            if orig_idx < len(eps_y_list):
+                e_val = _parse_zcq_number(eps_y_list[orig_idx])
 
         if d_val is not None:
             div_vals_5y.append(f"{d_val:.2f}")
@@ -663,6 +672,8 @@ def _build_dividend_5y_table_dynamic(div_map, eps_y_map, eps_y_list, detected_ye
         raw_eps_nums = [
             _parse_zcq_number(x) for x in eps_y_list if _parse_zcq_number(x) is not None
         ]
+        if skipped_latest and len(raw_eps_nums) > 2:
+            raw_eps_nums = raw_eps_nums[1:]
         for i_e, ev in enumerate(raw_eps_nums[:2]):
             if i_e >= len(valid_eps_pair):
                 valid_eps_pair.append((f"第{i_e+1}期", ev))
@@ -1062,7 +1073,6 @@ def render_fundamental_tab_stock(
         unsafe_allow_html=True,
     )
 
-    # 完全動態產生季度標籤，無數值時顯示「--」
     q_top = [_p8[i] if i < len(_p8) and _p8[i] else "--" for i in range(4)]
     q_bot = [_p8[4 + i] if (4 + i) < len(_p8) and _p8[4 + i] else "--" for i in range(4)]
 
@@ -1154,4 +1164,57 @@ def render_fundamental_tab_stock(
     components.html(fig1_roe_html, height=520, scrolling=True)
 
 
-_FIG1_ROE_HTML_TEMPLATE = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8" />\n<style>\n  * { box-sizing: border-box; margin: 0; padding: 0; }\n  body { background: #ffffff; font-family: \'Microsoft JhengHei\', Arial, sans-serif; color: #111827; padding: 4px; }\n  .wrap { border: 2px solid #60a5fa; background: #ffffff; }\n  table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }\n  td { border: 1px solid #93c5fd; padding: 4px; }\n  .b-left { background: #e0f2fe; font-weight: 900; }\n  .b-right { background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }\n  .hdr { background: #f8fafc; font-weight: 900; }\n  .qhdr { background: #f1f5f9; color: #334155; font-weight: 800; }\n  .bval { background: #ffffff; color: #0284c7; font-weight: 800; }\n  .roe-title { font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }\n  .grid2 { display: grid; grid-template-columns: 42% 58%; }\n</style>\n</head>\n<body>\n  <div class="wrap">\n    <table>\n      <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>\n      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QTOP_0__</td><td class="qhdr">__QTOP_1__</td><td class="qhdr">__QTOP_2__</td><td class="qhdr">__QTOP_3__</td></tr>\n      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQTOP_0__</td><td class="bval">__EQTOP_1__</td><td class="bval">__EQTOP_2__</td><td class="bval">__EQTOP_3__</td></tr>\n      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QBOT_0__</td><td class="qhdr">__QBOT_1__</td><td class="qhdr">__QBOT_2__</td><td class="qhdr">__QBOT_3__</td></tr>\n      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQBOT_0__</td><td class="bval">__EQBOT_1__</td><td class="bval">__EQBOT_2__</td><td class="bval">__EQBOT_3__</td></tr>\n      <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>\n      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QTOP_0__</td><td class="qhdr">__QTOP_1__</td><td class="qhdr">__QTOP_2__</td><td class="qhdr">__QTOP_3__</td></tr>\n      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NITOP_0__</td><td class="bval">__NITOP_1__</td><td class="bval">__NITOP_2__</td><td class="bval">__NITOP_3__</td></tr>\n      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QBOT_0__</td><td class="qhdr">__QBOT_1__</td><td class="qhdr">__QBOT_2__</td><td class="qhdr">__QBOT_3__</td></tr>\n      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIBOT_0__</td><td class="bval">__NIBOT_1__</td><td class="bval">__NIBOT_2__</td><td class="bval">__NIBOT_3__</td></tr>\n    </table>\n    <div class="roe-title">【ROE試算區】（成長率上限 30%｜年度與股利依抓取結果動態產生）</div>\n    <div class="grid2">\n      <table>\n        <tr><td class="hdr">季度</td><td class="qhdr">近四季淨利</td><td class="qhdr">近四季均權益</td><td class="b-right">近四季ROE</td></tr>\n        __ROE_TRS__\n      </table>\n      <table>\n        <tr>\n          <td class="hdr">年度</td>\n          <td class="qhdr">__YR0__股利</td><td class="qhdr">__YR1__股利</td><td class="qhdr">__YR2__股利</td><td class="qhdr">__YR3__股利</td><td class="qhdr">__YR4__股利</td>\n        </tr>\n        <tr><td class="b-right">股息</td><td>__DIV0__</td><td>__DIV1__</td><td>__DIV2__</td><td>__DIV3__</td><td>__DIV4__</td></tr>\n        <tr><td class="b-right">EPS</td><td>__EPS0__</td><td>__EPS1__</td><td>__EPS2__</td><td>__EPS3__</td><td>__EPS4__</td></tr>\n        <tr><td class="hdr">分配率</td><td>__PAY0__</td><td>__PAY1__</td><td>__PAY2__</td><td>__PAY3__</td><td>__PAY4__</td></tr>\n        <tr><td class="hdr">成長率</td><td>__GROWTH__</td><td class="b-right">近4季EPS</td><td>__EPS4Q__</td><td class="hdr">5年均配</td><td>__AVG_PAY__</td></tr>\n        <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">__EST_EPS__</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>__GROWTH__</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:__EVAL_BG__;color:__EVAL_FG__;font-weight:900;">__EVAL_TXT__</td></tr>\n      </table>\n    </div>\n  </div>\n</body>\n</html>'
+_FIG1_ROE_HTML_TEMPLATE = '''<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }
+  .wrap { border: 2px solid #60a5fa; background: #ffffff; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }
+  td { border: 1px solid #93c5fd; padding: 4px; }
+  .b-left { background: #e0f2fe; font-weight: 900; }
+  .b-right { background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }
+  .hdr { background: #f8fafc; font-weight: 900; }
+  .qhdr { background: #f1f5f9; color: #334155; font-weight: 800; }
+  .bval { background: #ffffff; color: #0284c7; font-weight: 800; }
+  .roe-title { font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }
+  .grid2 { display: grid; grid-template-columns: 42% 58%; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <table>
+      <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QTOP_0__</td><td class="qhdr">__QTOP_1__</td><td class="qhdr">__QTOP_2__</td><td class="qhdr">__QTOP_3__</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQTOP_0__</td><td class="bval">__EQTOP_1__</td><td class="bval">__EQTOP_2__</td><td class="bval">__EQTOP_3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QBOT_0__</td><td class="qhdr">__QBOT_1__</td><td class="qhdr">__QBOT_2__</td><td class="qhdr">__QBOT_3__</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQBOT_0__</td><td class="bval">__EQBOT_1__</td><td class="bval">__EQBOT_2__</td><td class="bval">__EQBOT_3__</td></tr>
+      <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QTOP_0__</td><td class="qhdr">__QTOP_1__</td><td class="qhdr">__QTOP_2__</td><td class="qhdr">__QTOP_3__</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NITOP_0__</td><td class="bval">__NITOP_1__</td><td class="bval">__NITOP_2__</td><td class="bval">__NITOP_3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QBOT_0__</td><td class="qhdr">__QBOT_1__</td><td class="qhdr">__QBOT_2__</td><td class="qhdr">__QBOT_3__</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIBOT_0__</td><td class="bval">__NIBOT_1__</td><td class="bval">__NIBOT_2__</td><td class="bval">__NIBOT_3__</td></tr>
+    </table>
+    <div class="roe-title">【ROE試算區】（成長率上限 30%｜年度與股利依抓取結果動態產生）</div>
+    <div class="grid2">
+      <table>
+        <tr><td class="hdr">季度</td><td class="qhdr">近四季淨利</td><td class="qhdr">近四季均權益</td><td class="b-right">近四季ROE</td></tr>
+        __ROE_TRS__
+      </table>
+      <table>
+        <tr>
+          <td class="hdr">年度</td>
+          <td class="qhdr">__YR0__合計<br>股利</td><td class="qhdr">__YR1__合計<br>股利</td><td class="qhdr">__YR2__合計<br>股利</td><td class="qhdr">__YR3__合計<br>股利</td><td class="qhdr">__YR4__合計<br>股利</td>
+        </tr>
+        <tr><td class="b-right">股息</td><td>__DIV0__</td><td>__DIV1__</td><td>__DIV2__</td><td>__DIV3__</td><td>__DIV4__</td></tr>
+        <tr><td class="b-right">查年度<br>EPS</td><td>__EPS0__</td><td>__EPS1__</td><td>__EPS2__</td><td>__EPS3__</td><td>__EPS4__</td></tr>
+        <tr><td class="hdr">盈餘<br>分配率</td><td>__PAY0__</td><td>__PAY1__</td><td>__PAY2__</td><td>__PAY3__</td><td>__PAY4__</td></tr>
+        <tr><td class="hdr">盈餘<br>成長率</td><td>__GROWTH__</td><td class="b-right">近4季<br>EPS</td><td>__EPS4Q__</td><td class="hdr">盈餘分配率<br>5年平均</td><td>__AVG_PAY__</td></tr>
+        <tr><td style="background:#a5f3fc;font-weight:900;">預估未來<br>EPS</td><td class="bval">__EST_EPS__</td><td style="background:#fef3c7;font-weight:800;">EPS<br>成長率</td><td>__GROWTH__</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:__EVAL_BG__;color:__EVAL_FG__;font-weight:900;">__EVAL_TXT__</td></tr>
+      </table>
+    </div>
+  </div>
+</body>
+</html>'''
