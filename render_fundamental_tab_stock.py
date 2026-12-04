@@ -179,9 +179,7 @@ def render_fundamental_tab_stock(
     if avg_pe_60d is None:
         avg_pe_60d = _parse_pos_float(str(tab4_fund.get("pe_str", "")).replace("倍", ""))
 
-    # ---------------------------------------------------------
     # 預先計算【ROE試算區】與「預估未來EPS」，供上方右側卡片自動帶入
-    # ---------------------------------------------------------
     _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
     _p8 = _fb_fig1.get("periods_8") or []
     _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
@@ -385,6 +383,7 @@ def render_fundamental_tab_stock(
         unsafe_allow_html=True,
     )
 
+    # 雙卡並排：左側近4季EPS，右側股東權益ROE滾動式預估EPS
     top_left_card, top_right_card = st.columns([1.0, 1.0])
 
     with top_left_card:
