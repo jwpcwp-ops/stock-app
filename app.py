@@ -1096,6 +1096,125 @@ def _fetch_twse_pe_yield(stock_id):
             continue
     return None, None
 
+@st.cache_data(ttl=900)
+def fetch_twse_60d_rolling_pe(stock_id, window=60):
+    """
+    抓取證交所 (TWSE) 每日收盤後公布的本益比資料（BWIBBU 歷日 / BWIBBU_ALL / BWIBBU_d），
+    篩選有效正數本益比（> 0），取最新 window（預設 60）個有效交易日算平均。
+    若有效筆數 < window，不寫死固定數值，回傳資料不足 60 日與財務/虧損缺值提示。
+    加權指數（99991）維持獨立，不納入此邏輯。
+    """
+    clean_id = str(stock_id).strip().replace(".0", "")
+    res = {
+        "rolling_pe": None,
+        "valid_count": 0,
+        "window": int(window),
+        "is_sufficient": False,
+        "as_of_date": "",
+        "status_text": f"資料不足 {window} 日",
+        "detail_note": "",
+        "series": [],
+    }
+    if not clean_id or clean_id == "99991":
+        res["detail_note"] = "加權指數維持獨立，不適用個股本益比滾動平均。"
+        return res
+
+    code_4 = clean_id.zfill(4) if clean_id.isdigit() else clean_id
+    candidates_code = {clean_id, code_4}
+    records_by_date = {}
+
+    latest_pe, _ = _fetch_twse_pe_yield(clean_id)
+    today_str = datetime.today().strftime("%Y/%m/%d")
+    if latest_pe is not None and latest_pe > 0:
+        records_by_date[today_str] = float(latest_pe)
+
+    base_dt = datetime.today().replace(day=1)
+    for m_off in range(0, 7):
+        if len(records_by_date) >= window + 30:
+            break
+        yr = base_dt.year
+        mo = base_dt.month - m_off
+        while mo <= 0:
+            mo += 12
+            yr -= 1
+        ymd_first = f"{yr:04d}{mo:02d}01"
+        url_m = (
+            f"https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU"
+            f"?date={ymd_first}&stockNo={code_4}&response=json"
+        )
+        try:
+            payload = _fetch_json_url(
+                url_m,
+                {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                    "Accept": "application/json, text/plain, */*",
+                    "Referer": "https://www.twse.com.tw/",
+                },
+                timeout=6,
+            )
+            if isinstance(payload, dict) and payload.get("data"):
+                fields = [str(f).strip() for f in payload.get("fields", [])]
+                dt_idx = fields.index("日期") if "日期" in fields else 0
+                pe_idx = fields.index("本益比") if "本益比" in fields else 1
+                for r_row in payload.get("data", []):
+                    if not isinstance(r_row, list) or len(r_row) <= max(dt_idx, pe_idx):
+                        continue
+                    d_norm = _norm_y_m_d(r_row[dt_idx])
+                    pe_v = _parse_pos_float(r_row[pe_idx])
+                    if d_norm and pe_v is not None and pe_v > 0:
+                        records_by_date[d_norm] = float(pe_v)
+        except Exception:
+            continue
+
+    if not records_by_date:
+        try:
+            d_payload = _fetch_json_url(
+                "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?response=json",
+                {"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+                timeout=6,
+            )
+            if isinstance(d_payload, dict) and d_payload.get("data"):
+                d_raw = _norm_y_m_d(d_payload.get("date") or today_str)
+                fields = [str(f).strip() for f in d_payload.get("fields", [])]
+                c_i = fields.index("證券代號") if "證券代號" in fields else 0
+                p_i = fields.index("本益比") if "本益比" in fields else -1
+                if p_i >= 0:
+                    for r_item in d_payload.get("data", []):
+                        if len(r_item) > max(c_i, p_i) and str(r_item[c_i]).strip() in candidates_code:
+                            pv = _parse_pos_float(r_item[p_i])
+                            if pv is not None and pv > 0:
+                                records_by_date[d_raw] = float(pv)
+                            break
+        except Exception:
+            pass
+
+    sorted_dates = sorted(records_by_date.keys())
+    valid_series = [(d_k, records_by_date[d_k]) for d_k in sorted_dates if records_by_date[d_k] > 0]
+    valid_cnt = len(valid_series)
+    res["valid_count"] = valid_cnt
+    res["series"] = valid_series[-window:] if valid_cnt > 0 else []
+    res["as_of_date"] = valid_series[-1][0] if valid_series else ""
+
+    if valid_cnt < window:
+        res["is_sufficient"] = False
+        res["rolling_pe"] = None
+        res["status_text"] = f"資料不足 {window} 日（有效 {valid_cnt}/{window} 筆）"
+        res["detail_note"] = (
+            f"證交所有效本益比僅 {valid_cnt}/{window} 筆；"
+            "通常與該股財務不佳（如近四季 EPS 為負或零，致證交所無本益比）或新上市／資料累積不足有關。"
+        )
+        return res
+
+    top_n = valid_series[-window:]
+    avg_pe = float(np.mean([v for _, v in top_n]))
+    res["is_sufficient"] = True
+    res["rolling_pe"] = avg_pe
+    res["as_of_date"] = top_n[-1][0]
+    res["status_text"] = f"正常（近{window}日有效平均）"
+    res["detail_note"] = f"依證交所每日收盤本益比近 {window} 筆有效資料滾動平均（截至 {res['as_of_date']}）。"
+    return res
+
+
 def _parse_zcq_number(val):
     if val is None:
         return None
@@ -1502,8 +1621,12 @@ def render_fundamental_tab_stock(
         zcq_data.get("latest_period")
         or (fb_q_labels[0] if fb_q_labels else "近4季")
     )
-    if avg_pe_60d is None:
-        avg_pe_60d = _parse_pos_float(str(tab4_fund.get("pe_str", "")).replace("倍", ""))
+    if str(stock_id).strip().replace(".0", "") == "99991":
+        return
+    twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
+    avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
+    if twse_60d.get("as_of_date"):
+        base_date_str = twse_60d["as_of_date"]
 
     tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
     if eps_4q_num and eps_4q_num > 0 and avg_pe_60d and avg_pe_60d > 0:
