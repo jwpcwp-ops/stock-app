@@ -5,6 +5,7 @@ import os
 import re
 import ssl
 import urllib.request
+from io import BytesIO
 from datetime import datetime
 from io import StringIO
 
