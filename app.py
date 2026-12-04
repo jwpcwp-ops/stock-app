@@ -1470,13 +1470,130 @@ def _clean_num_fubon(text):
     except Exception:
         return 0.0
 
+def _norm_fubon_year(yr_raw):
+    if yr_raw is None:
+        return ""
+    s = str(yr_raw).strip()
+    m = re.search(r"(\d{2,4})", s)
+    if not m:
+        return ""
+    y = int(m.group(1))
+    if y < 1911:
+        y += 1911
+    return f"{y:04d}"
+
+def _parse_fubon_annual_eps_from_html(html_txt):
+    """
+    從富邦年度財報頁（zcqa 或 zcq0?b=Y）動態解析「年度表頭」與「每股盈餘」數值，
+    回傳 (year_labels_desc, eps_by_year_dict, eps_raw_list)。
+    """
+    year_cols = []
+    eps_by_year = {}
+    eps_raw_list = []
+
+    if not html_txt:
+        return year_cols, eps_by_year, eps_raw_list
+
+    soup = BeautifulSoup(html_txt, "lxml")
+
+    # 方法 A：div.table-row / span.table-cell 結構（常見於 zcqa）
+    div_rows = soup.select("div.table-row")
+    if div_rows:
+        parsed_rows = []
+        for dr in div_rows:
+            cells = [sp.get_text(" ", strip=True) for sp in dr.select("span.table-cell")]
+            cells = [c for c in cells if c != ""]
+            if len(cells) >= 2:
+                parsed_rows.append(cells)
+
+        period_row = None
+        for r_c in parsed_rows:
+            first_t = r_c[0].replace("\u3000", "").strip()
+            if any(k in first_t for k in ["期別", "年度", "年別"]):
+                period_row = r_c[1:]
+                break
+
+        target_eps_row = None
+        priority_keys = [
+            "每股盈餘－完全稀釋",
+            "每股盈餘—完全稀釋",
+            "稀釋每股盈餘",
+            "基本每股盈餘",
+            "每股盈餘",
+        ]
+        for pkey in priority_keys:
+            for r_c in parsed_rows:
+                first_t = r_c[0].replace("\u3000", "").strip()
+                if pkey in first_t:
+                    target_eps_row = r_c[1:]
+                    break
+            if target_eps_row is not None:
+                break
+
+        if target_eps_row is not None:
+            eps_raw_list = list(target_eps_row)
+            if period_row:
+                for p_lbl, e_val in zip(period_row, target_eps_row):
+                    ny = _norm_fubon_year(p_lbl)
+                    if ny:
+                        if ny not in year_cols:
+                            year_cols.append(ny)
+                        fv = _parse_zcq_number(e_val)
+                        if fv is not None:
+                            eps_by_year[ny] = float(fv)
+
+    # 方法 B：傳統 HTML <table> 結構（常見於 zcq0?b=Y 或部分 zcqa）
+    if not eps_by_year:
+        try:
+            tables = pd.read_html(StringIO(html_txt))
+            for tbl in tables:
+                if tbl is None or tbl.empty or tbl.shape[1] < 2:
+                    continue
+                rows_list = tbl.astype(str).values.tolist()
+                hdr_years = []
+                for r_item in rows_list[:6]:
+                    c0 = str(r_item[0]).replace("\u3000", "").strip()
+                    if any(k in c0 for k in ["期別", "年度", "年別"]) or sum(
+                        1 for cell_v in r_item[1:] if _norm_fubon_year(cell_v)
+                    ) >= 2:
+                        cand_yrs = [_norm_fubon_year(cell_v) for cell_v in r_item[1:]]
+                        if any(cand_yrs):
+                            hdr_years = cand_yrs
+                            break
+
+                for r_item in rows_list:
+                    c0 = str(r_item[0]).replace("\u3000", "").strip()
+                    if any(k in c0 for k in ["每股盈餘", "EPS"]):
+                        vals_c = r_item[1:]
+                        if not eps_raw_list:
+                            eps_raw_list = [str(v).strip() for v in vals_c]
+                        for idx_c, v_str in enumerate(vals_c):
+                            ny = hdr_years[idx_c] if idx_c < len(hdr_years) else ""
+                            if ny:
+                                if ny not in year_cols:
+                                    year_cols.append(ny)
+                                fv = _parse_zcq_number(v_str)
+                                if fv is not None:
+                                    eps_by_year[ny] = float(fv)
+                        if eps_by_year:
+                            break
+                if eps_by_year:
+                    break
+        except Exception:
+            pass
+
+    year_cols_sorted = sorted(set(year_cols), reverse=True)
+    return year_cols_sorted, eps_by_year, eps_raw_list
+
 def _fetch_fubon_fig1_bundle(code):
     empty_bundle = {
         "periods_8": [],
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
         "div_map": {},
+        "div_years": [],
         "eps_y_list": [],
+        "eps_by_year": {},
         "eps_4q_sum": None,
     }
     cid = str(code or "").strip().replace(".0", "")
@@ -1493,7 +1610,9 @@ def _fetch_fubon_fig1_bundle(code):
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
     div_map = {}
+    div_years = []
     eps_y_list = []
+    eps_by_year = {}
 
     try:
         r1 = sess.get(
@@ -1529,6 +1648,7 @@ def _fetch_fubon_fig1_bundle(code):
     except Exception:
         pass
 
+    # 動態解析富邦股利表（zcc_{cid}.djhtm）：擷取「股利所屬年度」與對應「合計」欄位
     try:
         r_d = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
@@ -1536,38 +1656,110 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
-            yr_txt = td.get_text(strip=True)
-            if yr_txt:
-                vt = td.find_next_sibling("td", class_="t3n1")
-                if vt:
-                    div_map[yr_txt] = _clean_num_fubon(vt.get_text())
+        soup_d = BeautifulSoup(r_d.text, "lxml")
+
+        # 優先依表格表頭動態定位「股利所屬年度」與「合計」欄索引
+        matched_table = None
+        for tbl_el in soup_d.find_all("table"):
+            t_txt = tbl_el.get_text(" ", strip=True)
+            if "股利所屬年度" in t_txt and ("合計" in t_txt or "現金股利" in t_txt):
+                matched_table = tbl_el
+                break
+
+        if matched_table is not None:
+            tr_list = matched_table.find_all("tr")
+            yr_col_idx = 0
+            tot_col_idx = None
+            for tr_el in tr_list[:4]:
+                hdr_cells = [c.get_text(" ", strip=True) for c in tr_el.find_all(["th", "td"])]
+                for idx_h, h_txt in enumerate(hdr_cells):
+                    h_clean = h_txt.replace(" ", "")
+                    if "股利所屬年度" in h_clean:
+                        yr_col_idx = idx_h
+                    if h_clean == "合計" or ("合計" in h_clean and tot_col_idx is None):
+                        tot_col_idx = idx_h
+
+            for tr_el in tr_list:
+                cells_el = tr_el.find_all(["th", "td"])
+                if len(cells_el) <= yr_col_idx:
+                    continue
+                ny = _norm_fubon_year(cells_el[yr_col_idx].get_text(strip=True))
+                if not ny:
+                    continue
+                if tot_col_idx is not None and len(cells_el) > tot_col_idx:
+                    d_val = _clean_num_fubon(cells_el[tot_col_idx].get_text(strip=True))
+                else:
+                    # 備援：取最後一數值欄（排除最後一欄若為員工配股率%）
+                    num_cands = [
+                        _clean_num_fubon(c.get_text(strip=True))
+                        for c in cells_el[yr_col_idx + 1 :]
+                        if "%" not in c.get_text()
+                    ]
+                    d_val = num_cands[-1] if num_cands else 0.0
+                div_map[ny] = d_val
+                if ny not in div_years:
+                    div_years.append(ny)
+
+        # 備援：既有 td.t3n0 / td.t3n1 結構
+        if not div_map:
+            for td in soup_d.find_all("td", class_="t3n0"):
+                yr_txt = td.get_text(strip=True)
+                ny = _norm_fubon_year(yr_txt)
+                if ny:
+                    vt = td.find_next_sibling("td", class_="t3n1")
+                    if vt:
+                        div_map[ny] = _clean_num_fubon(vt.get_text())
+                        if ny not in div_years:
+                            div_years.append(ny)
     except Exception:
         pass
 
-    try:
-        r_yr = sess.get(
-            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
-            verify=False,
-            timeout=10,
-        )
-        r_yr.encoding = "big5"
-        y_lb = BeautifulSoup(r_yr.text, "lxml").find("span", string="每股盈餘－完全稀釋")
-        if y_lb and y_lb.find_parent():
-            eps_y_list = [
-                c.get_text(strip=True)
-                for c in y_lb.find_parent().find_all("span", class_="table-cell")
-                if "每股盈餘" not in c.get_text()
-            ]
-    except Exception:
-        pass
+    # 動態解析年度 EPS（先查 zcqa_{cid}.djhtm，若缺值再查 zcq0.djhtm?b=Y&a={cid}）
+    yr_cols_eps = []
+    for yr_url in [
+        f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
+        f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={cid}",
+    ]:
+        try:
+            r_yr = sess.get(yr_url, verify=False, timeout=10)
+            r_yr.encoding = "big5"
+            y_cols_tmp, eps_map_tmp, eps_raw_tmp = _parse_fubon_annual_eps_from_html(r_yr.text)
+            if eps_map_tmp:
+                eps_by_year = eps_map_tmp
+                yr_cols_eps = y_cols_tmp
+                if eps_raw_tmp:
+                    eps_y_list = eps_raw_tmp
+                break
+            elif eps_raw_tmp and not eps_y_list:
+                eps_y_list = eps_raw_tmp
+        except Exception:
+            continue
+
+    # 動態彙整表頭年度（隨網站最新年度自動變動，預設取最新 5 個年度由新到舊）
+    all_detected_years = sorted(
+        set(div_years) | set(div_map.keys()) | set(yr_cols_eps) | set(eps_by_year.keys()),
+        reverse=True,
+    )
+    if all_detected_years:
+        latest_y = int(all_detected_years[0])
+        # 以網站最新年度為起點向回推 5 年（若網站年度序列連續則直接取前 5 筆，否則以最新年度往回 5 年確保年度正常化對齊）
+        if len(all_detected_years) >= 5 and (int(all_detected_years[0]) - int(all_detected_years[4]) == 4):
+            yr_cols_5 = all_detected_years[:5]
+        else:
+            yr_cols_5 = [f"{latest_y - k:04d}" for k in range(5)]
+    else:
+        curr_y = datetime.today().year
+        yr_cols_5 = [f"{curr_y - k:04d}" for k in range(5)]
 
     return {
         "periods_8": periods_8,
         "equity_8": equity_8,
         "ni_8": ni_8,
         "div_map": div_map,
+        "div_years": div_years,
+        "yr_cols_5": yr_cols_5,
         "eps_y_list": eps_y_list,
+        "eps_by_year": eps_by_year,
     }
 
 def render_fundamental_tab_stock(
@@ -2018,19 +2210,54 @@ def render_fundamental_tab_stock(
             for rq, s_ni, a_eq, r_pct in roe_rows_calc
         )
 
-        yr_cols = ["2026", "2025", "2024", "2023", "2022"]
-        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
-        eps_vals_5y = [
-            f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
-            for i in range(5)
-        ]
+        _eps_by_yr = _fb_fig1.get("eps_by_year") or {}
+        _raw_yr_cols = _fb_fig1.get("yr_cols_5") or []
+        if len(_raw_yr_cols) == 5:
+            yr_cols = list(_raw_yr_cols)
+        else:
+            _cand_yrs = sorted(
+                set((_dmap or {}).keys()) | set((_eps_by_yr or {}).keys()),
+                reverse=True,
+            )
+            if _cand_yrs:
+                _top_y = int(_cand_yrs[0])
+                yr_cols = [f"{_top_y - k:04d}" for k in range(5)]
+            else:
+                _now_y = datetime.today().year
+                yr_cols = [f"{_now_y - k:04d}" for k in range(5)]
+
+        # 正常化各年度股利與年度 EPS（以標準 4 碼西元年鍵值對齊，避免因缺漏年份造成 2025 等年度錯位或無數據）
+        div_nums_5y = []
+        div_vals_5y = []
+        eps_nums_5y = []
+        eps_vals_5y = []
+        for y_idx, y_lbl in enumerate(yr_cols):
+            d_num = _clean_num_fubon(_dmap.get(y_lbl, 0.0))
+            div_nums_5y.append(d_num)
+            div_vals_5y.append(f"{d_num:.2f}")
+
+            if y_lbl in _eps_by_yr and _eps_by_yr[y_lbl] is not None:
+                e_num = float(_eps_by_yr[y_lbl])
+                eps_nums_5y.append(e_num)
+                eps_vals_5y.append(f"{e_num:.2f}")
+            elif y_idx < len(_epsy):
+                e_tmp = _parse_zcq_number(_epsy[y_idx])
+                if e_tmp is not None:
+                    eps_nums_5y.append(float(e_tmp))
+                    eps_vals_5y.append(f"{float(e_tmp):.2f}")
+                else:
+                    eps_nums_5y.append(None)
+                    eps_vals_5y.append("--")
+            else:
+                eps_nums_5y.append(None)
+                eps_vals_5y.append("--")
 
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
-            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
-            e_num = _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
-            if e_num > 0:
+            d_num = div_nums_5y[y_idx]
+            e_num = eps_nums_5y[y_idx]
+            if e_num is not None and e_num > 0:
                 p_val = round((d_num / e_num) * 100.0, 2)
                 payout_nums.append(p_val)
                 payout_cells.append(f"{p_val:.2f}%")
@@ -2043,8 +2270,9 @@ def render_fundamental_tab_stock(
             else "--"
         )
 
-        e0 = _clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0
-        e1 = _clean_num_fubon(_epsy[1]) if len(_epsy) >= 2 else 0.0
+        _valid_eps_seq = [v for v in eps_nums_5y if v is not None]
+        e0 = _valid_eps_seq[0] if len(_valid_eps_seq) >= 1 else 0.0
+        e1 = _valid_eps_seq[1] if len(_valid_eps_seq) >= 2 else 0.0
         if e1 != 0:
             eps_growth_num = round(((e0 - e1) / abs(e1)) * 100.0, 2)
             eps_growth_disp = f"{eps_growth_num:.2f}%"
@@ -2227,11 +2455,7 @@ def render_fundamental_tab_stock(
       <table class="f2-tbl">
         <tr>
           <td class="f2-q-cell" style="width:17%;">年度</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[0]}合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[1]}合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[2]}合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[3]}合計<br>股利</td>
-          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[4]}合計<br>股利</td>
+          {"".join(f'<td class="f2-yr-hdr" style="width:16.6%;">{y_h}合計<br>股利</td>' for y_h in yr_cols)}
         </tr>
         <tr>
           <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">股息</a></td>
