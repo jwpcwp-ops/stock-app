@@ -401,6 +401,7 @@ def _build_pe_card_html(
     stock_name,
     close_disp,
     base_date_str,
+    period_tag,
     eps_label,
     eps_disp,
     yield_disp,
@@ -454,10 +455,10 @@ def _build_pe_card_html(
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">[{stock_id}] {stock_name}</td>
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">收盤價</td>
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{close_disp}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{base_date_str}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">基準日 {base_date_str}</td>
         </tr>
         <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">近4季</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{period_tag}</td>
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{eps_label}</td>
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{eps_disp}</td>
           <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">殖利率</td>
@@ -595,6 +596,11 @@ def render_fundamental_tab_stock(
             str(tab4_fund.get("pe_str", "")).replace("倍", "")
         )
 
+    latest_q_label = (
+        zcq_data.get("latest_period")
+        or (fb_q_labels[0] if fb_q_labels else "近4季")
+    )
+
     _fb_fig1 = _fetch_fubon_fig1_bundle_cached(stock_id)
     _p8 = _fb_fig1.get("periods_8") or []
     _eq8 = [_clean_num_fubon(x) for x in (_fb_fig1.get("equity_8") or [])[:8]]
@@ -639,6 +645,7 @@ def render_fundamental_tab_stock(
                 stock_name=stock_name,
                 close_disp=close_disp,
                 base_date_str=base_date_str,
+                period_tag=latest_q_label,
                 eps_label="近4季EPS",
                 eps_disp=left_band["disp"],
                 yield_disp=yield_disp,
@@ -658,6 +665,7 @@ def render_fundamental_tab_stock(
                 stock_name=stock_name,
                 close_disp=close_disp,
                 base_date_str=base_date_str,
+                period_tag=latest_q_label,
                 eps_label="預估未來EPS",
                 eps_disp=right_band["disp"],
                 yield_disp=yield_disp,
@@ -781,9 +789,9 @@ def render_fundamental_tab_stock(
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="q_top[2]}</td><td class="q_top[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="q_bot[1]}</td><td class="q_bot[2]}</td><td class="q_bot[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%）</div>
