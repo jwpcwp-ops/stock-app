@@ -12,7 +12,7 @@ def _build_rolling_pe_card_html(
     latest_q_label,
     yield_str,
 ):
-    """產生單張精簡版滾動式本益比五級估價卡 HTML（供左側近4季EPS與右側ROE預估EPS並排對照）"""
+    """產生單張精簡版滾動式本益比五級估價卡 HTML（左右兩張格式一致）"""
     tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
     if eps_val_num and eps_val_num > 0 and avg_pe_val and avg_pe_val > 0:
         pe_0618 = avg_pe_val * 0.618
@@ -179,7 +179,7 @@ def render_fundamental_tab_stock(
     if avg_pe_60d is None:
         avg_pe_60d = _parse_pos_float(str(tab4_fund.get("pe_str", "")).replace("倍", ""))
 
-    # 預先計算【ROE試算區】與「預估未來EPS」，供上方右側卡片自動帶入
+    # 計算【ROE試算區】與「預估未來EPS」，供右側卡片帶入與校正數據
     _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
     _p8 = _fb_fig1.get("periods_8") or []
     _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
@@ -383,7 +383,6 @@ def render_fundamental_tab_stock(
         unsafe_allow_html=True,
     )
 
-    # 雙卡並排：左側近4季EPS，右側股東權益ROE滾動式預估EPS
     top_left_card, top_right_card = st.columns([1.0, 1.0])
 
     with top_left_card:
