@@ -1,4 +1,3 @@
-render_fundamental_tab_stock
 from datetime import datetime, timedelta
 from io import StringIO
 import urllib.request
