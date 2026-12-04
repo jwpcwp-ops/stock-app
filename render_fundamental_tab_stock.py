@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import StringIO
 import urllib.request
 
@@ -11,6 +11,10 @@ import streamlit.components.v1 as components
 import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+ROLLING_MULTS = [0.618, 0.800, 1.000, 1.200, 1.382]
+FIXED_BAND_RATIOS = [0.0, 0.25, 0.50, 0.75, 1.0]
+DIVIDEND_SEARCH_YEARS = ["2026", "2025", "2024", "2023", "2022", "2021", "2020"]
 
 
 def _parse_pos_float(val):
@@ -114,6 +118,171 @@ def classify_valuation_tier(current_price, tiers):
         "tier": tier,
         "color": color,
         "gap_to_cheap_pct": gap_cheap,
+    }
+
+
+def _normalize_roc_year(yr_text):
+    txt = str(yr_text or "").strip()
+    digits = "".join(ch for ch in txt if ch.isdigit())
+    if not digits:
+        return ""
+    val = int(digits)
+    if val < 1911:
+        val += 1911
+    return str(val)
+
+
+@st.cache_data(ttl=1800)
+def _fetch_exchange_60d_pe_pb_cached(stock_id, days_target=60):
+    cid = str(stock_id or "").strip().replace(".0", "")
+    empty_out = {
+        "avg_pe_60d": None,
+        "avg_pb_60d": None,
+        "pe_series_60d": [],
+        "pb_series_60d": [],
+        "source_label": "備援推算",
+        "count_days": 0,
+    }
+    if not cid or cid == "99991":
+        return empty_out
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+    }
+
+    pe_vals = []
+    pb_vals = []
+    matched_market = None
+
+    try:
+        r_openapi = requests.get(
+            "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL",
+            headers=headers,
+            verify=False,
+            timeout=8,
+        )
+        if r_openapi.status_code == 200:
+            rows = r_openapi.json()
+            if isinstance(rows, list):
+                for item in rows:
+                    if str(item.get("Code", "")).strip() == cid:
+                        matched_market = "TWSE"
+                        pe_v = _parse_pos_float(item.get("PEratio"))
+                        pb_v = _parse_pos_float(item.get("PBratio"))
+                        if pe_v is not None and pe_v > 0:
+                            pe_vals.append(pe_v)
+                        if pb_v is not None and pb_v > 0:
+                            pb_vals.append(pb_v)
+                        break
+    except Exception:
+        pass
+
+    today = datetime.today()
+    if matched_market == "TWSE" or matched_market is None:
+        temp_pe = []
+        temp_pb = []
+        for offset in range(0, 130):
+            if len(temp_pe) >= days_target and len(temp_pb) >= days_target:
+                break
+            dt = today - timedelta(days=offset)
+            if dt.weekday() >= 5:
+                continue
+            ymd = dt.strftime("%Y%m%d")
+            try:
+                resp = requests.get(
+                    f"https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date={ymd}&selectType=ALL&response=json",
+                    headers=headers,
+                    verify=False,
+                    timeout=6,
+                )
+                if resp.status_code != 200:
+                    continue
+                js = resp.json()
+                if js.get("stat") != "OK":
+                    continue
+                fields = js.get("fields", [])
+                data = js.get("data", [])
+                code_idx = fields.index("證券代號") if "證券代號" in fields else 0
+                pe_idx = fields.index("本益比") if "本益比" in fields else -1
+                pb_idx = fields.index("股價淨值比") if "股價淨值比" in fields else -1
+                for row in data:
+                    if str(row[code_idx]).strip() == cid:
+                        matched_market = "TWSE"
+                        if pe_idx >= 0 and len(temp_pe) < days_target:
+                            pv = _parse_pos_float(row[pe_idx])
+                            if pv is not None and pv > 0:
+                                temp_pe.append(pv)
+                        if pb_idx >= 0 and len(temp_pb) < days_target:
+                            bv = _parse_pos_float(row[pb_idx])
+                            if bv is not None and bv > 0:
+                                temp_pb.append(bv)
+                        break
+            except Exception:
+                continue
+
+        if temp_pe:
+            pe_vals = list(reversed(temp_pe[:days_target]))
+        if temp_pb:
+            pb_vals = list(reversed(temp_pb[:days_target]))
+
+    if not pe_vals and not pb_vals:
+        temp_pe_otc = []
+        temp_pb_otc = []
+        for offset in range(0, 130):
+            if len(temp_pe_otc) >= days_target and len(temp_pb_otc) >= days_target:
+                break
+            dt = today - timedelta(days=offset)
+            if dt.weekday() >= 5:
+                continue
+            roc_ymd = f"{dt.year - 1911}/{dt.month:02d}/{dt.day:02d}"
+            try:
+                resp = requests.get(
+                    f"https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php?l=zh-tw&d={roc_ymd}&s=0,asc,0",
+                    headers=headers,
+                    verify=False,
+                    timeout=6,
+                )
+                if resp.status_code != 200:
+                    continue
+                js = resp.json()
+                aa_data = js.get("aaData", [])
+                for row in aa_data:
+                    if str(row[0]).strip() == cid:
+                        matched_market = "TPEX"
+                        if len(row) > 2 and len(temp_pe_otc) < days_target:
+                            pv = _parse_pos_float(row[2])
+                            if pv is not None and pv > 0:
+                                temp_pe_otc.append(pv)
+                        if len(row) > 5 and len(temp_pb_otc) < days_target:
+                            bv = _parse_pos_float(row[5])
+                            if bv is not None and bv > 0:
+                                temp_pb_otc.append(bv)
+                        break
+            except Exception:
+                continue
+
+        if temp_pe_otc:
+            pe_vals = list(reversed(temp_pe_otc[:days_target]))
+        if temp_pb_otc:
+            pb_vals = list(reversed(temp_pb_otc[:days_target]))
+
+    avg_pe = round(float(np.mean(pe_vals)), 2) if pe_vals else None
+    avg_pb = round(float(np.mean(pb_vals)), 2) if pb_vals else None
+    n_cnt = max(len(pe_vals), len(pb_vals))
+    src_lbl = (
+        f"{matched_market} {n_cnt}日均"
+        if matched_market and n_cnt > 0
+        else "備援推算"
+    )
+
+    return {
+        "avg_pe_60d": avg_pe,
+        "avg_pb_60d": avg_pb,
+        "pe_series_60d": pe_vals,
+        "pb_series_60d": pb_vals,
+        "source_label": src_lbl,
+        "count_days": n_cnt,
     }
 
 
@@ -280,6 +449,7 @@ def _fetch_fubon_fig1_bundle_cached(code):
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
         "div_map": {},
+        "eps_y_map": {},
         "eps_y_list": [],
     }
     cid = str(code or "").strip().replace(".0", "")
@@ -296,6 +466,7 @@ def _fetch_fubon_fig1_bundle_cached(code):
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
     div_map = {}
+    eps_y_map = {}
     eps_y_list = []
 
     try:
@@ -350,11 +521,11 @@ def _fetch_fubon_fig1_bundle_cached(code):
         )
         r_d.encoding = "big5"
         for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
-            yr_txt = td.get_text(strip=True)
-            if yr_txt:
+            yr_key = _normalize_roc_year(td.get_text(strip=True))
+            if yr_key:
                 vt = td.find_next_sibling("td", class_="t3n1")
                 if vt:
-                    div_map[yr_txt] = _clean_num_fubon(vt.get_text())
+                    div_map[yr_key] = _clean_num_fubon(vt.get_text())
     except Exception:
         pass
 
@@ -365,15 +536,18 @@ def _fetch_fubon_fig1_bundle_cached(code):
             timeout=10,
         )
         r_yr.encoding = "big5"
-        y_lb = BeautifulSoup(r_yr.text, "lxml").find(
-            "span", string="每股盈餘－完全稀釋"
-        )
-        if y_lb and y_lb.find_parent():
-            eps_y_list = [
-                c.get_text(strip=True)
-                for c in y_lb.find_parent().find_all("span", class_="table-cell")
-                if "每股盈餘" not in c.get_text()
-            ]
+        soup_yr = BeautifulSoup(r_yr.text, "lxml")
+        for tr in soup_yr.find_all("tr"):
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+            if not cells:
+                continue
+            head = cells[0]
+            if "每股盈餘" in head and len(cells) > 1:
+                eps_y_list = [_clean_num_fubon(c) for c in cells[1:]]
+                for idx_c, c_val in enumerate(cells[1:]):
+                    yr_guess = str(2026 - idx_c)
+                    eps_y_map[yr_guess] = _clean_num_fubon(c_val)
+                break
     except Exception:
         pass
 
@@ -382,108 +556,142 @@ def _fetch_fubon_fig1_bundle_cached(code):
         "equity_8": equity_8,
         "ni_8": ni_8,
         "div_map": div_map,
+        "eps_y_map": eps_y_map,
         "eps_y_list": eps_y_list,
     }
 
 
-def _build_pe_card_html(
-    title_html,
-    stock_id,
-    stock_name,
-    close_disp,
-    base_date_str,
-    period_tag,
-    eps_label,
-    eps_disp,
-    yield_disp,
-    pe_cells,
-    pr_cells,
-    tier_info,
-    gap_str,
-    accent_color="#0e7490",
-):
-    tier_color = tier_info["color"]
-    tier_name = tier_info["tier"]
-    return (
-        '<div style="background-color:#f8fafc;border:1px solid #94a3b8;'
-        'border-radius:6px;padding:6px 8px;font-family:\'Microsoft JhengHei\',Arial,sans-serif;'
-        'color:#0f172a;margin-bottom:6px;">'
-        f'<div style="font-size:15px;font-weight:900;color:{accent_color};'
-        'margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-        f"<div>{title_html}</div>"
-        f'<div style="font-size:11px;font-weight:800;padding:1px 7px;border-radius:4px;'
-        f'color:#ffffff;background-color:{tier_color};white-space:nowrap;">'
-        f"{tier_name}｜距便宜 {gap_str}</div>"
-        "</div>"
-        '<table style="width:100%;border-collapse:collapse;text-align:center;'
-        'table-layout:fixed;font-size:12px;font-weight:700;">'
-        "<tr>"
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">股票</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">[{stock_id}] {stock_name}</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">收盤價</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">{close_disp}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">基準日 {base_date_str}</td>'
-        "</tr>"
-        "<tr>"
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{period_tag}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">{eps_label}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{eps_disp}</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">殖利率</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">{yield_disp}</td>'
-        "</tr>"
-        "<tr>"
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">0.618*</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">0.8*</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">近60日</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">1.2*</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">1.382*</td>'
-        "</tr>"
-        "<tr>"
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
-        "</tr>"
-        "<tr>"
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[0]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[1]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{pe_cells[2]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[3]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[4]}</td>'
-        "</tr>"
-        "<tr>"
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">特價</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">便宜</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">合理</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">昂貴</td>'
-        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">瘋狂</td>'
-        "</tr>"
-        "<tr>"
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[0]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[1]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[2]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[3]}</td>'
-        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[4]}</td>'
-        "</tr>"
-        "</table></div>"
+def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list):
+    announced_years = []
+    for yr in DIVIDEND_SEARCH_YEARS:
+        d_raw = div_map.get(yr)
+        has_div = d_raw is not None and _parse_pos_float(d_raw) is not None and float(d_raw) > 0
+        if yr == "2026" and not has_div:
+            continue
+        if d_raw is not None:
+            announced_years.append(yr)
+        if len(announced_years) == 5:
+            break
+
+    while len(announced_years) < 5:
+        fallback_yr = str(2025 - len(announced_years))
+        if fallback_yr not in announced_years:
+            announced_years.append(fallback_yr)
+        else:
+            break
+
+    cols_5y = announced_years[:5]
+    div_vals_5y = []
+    eps_vals_5y = []
+    payout_nums = []
+    payout_cells = []
+
+    for idx_y, yr in enumerate(cols_5y):
+        d_val = _parse_pos_float(div_map.get(yr))
+        e_val = _parse_pos_float(eps_y_map.get(yr))
+        if e_val is None and idx_y < len(eps_y_list):
+            e_val = _parse_pos_float(eps_y_list[idx_y])
+
+        if yr == "2026" and (d_val is None or d_val <= 0):
+            div_vals_5y.append("未公布")
+        else:
+            div_vals_5y.append(f"{d_val:.2f}" if d_val is not None else "--")
+
+        eps_vals_5y.append(f"{e_val:.2f}" if e_val is not None else "--")
+
+        if d_val is not None and e_val is not None and e_val > 0:
+            p_pct = round((d_val / e_val) * 100.0, 2)
+            payout_nums.append(p_pct)
+            payout_cells.append(f"{p_pct:.2f}%")
+        else:
+            payout_cells.append("--")
+
+    avg_payout_5y = (
+        f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
+        if payout_nums
+        else "--"
     )
 
+    return {
+        "cols_5y": cols_5y,
+        "div_vals_5y": div_vals_5y,
+        "eps_vals_5y": eps_vals_5y,
+        "payout_cells": payout_cells,
+        "avg_payout_5y": avg_payout_5y,
+        "has_2026_div": (
+            _parse_pos_float(div_map.get("2026")) is not None
+            and float(_parse_pos_float(div_map.get("2026"))) > 0
+        ),
+    }
 
-def _calc_band_from_eps(eps_num, avg_pe_60d, latest_close_val):
+
+def evaluate_stock_valuation_method(
+    mode="rolling",
+    metric_num=None,
+    avg_mult_60d=None,
+    latest_close_val=None,
+    fixed_low=None,
+    fixed_high=None,
+):
+    """
+    同檔股票估值引擎：
+      - mode="rolling": 基準指標 * (近60日平均倍數 * ROLLING_MULTS)
+      - mode="histock_fixed": 依固定高低區間 (fixed_low ~ fixed_high) 切出固定 5 檔估值
+    """
     empty_b = {
+        "mode": mode,
         "disp": "--",
-        "pe_cells": ["--"] * 5,
+        "mult_cells": ["--"] * 5,
         "pr_cells": ["--"] * 5,
         "tier_info": {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None},
         "gap_str": "--",
     }
-    if not (eps_num and eps_num > 0 and avg_pe_60d and avg_pe_60d > 0):
+
+    if mode == "histock_fixed":
+        lo = _parse_pos_float(fixed_low)
+        hi = _parse_pos_float(fixed_high)
+        if lo is None or hi is None or hi <= lo:
+            return empty_b
+        span = hi - lo
+        pr_list = [int(round(lo + span * r)) for r in FIXED_BAND_RATIOS]
+        mult_list = [
+            (pr / metric_num) if (metric_num and metric_num > 0) else 0.0
+            for pr in pr_list
+        ]
+        t_info = classify_valuation_tier(
+            latest_close_val,
+            {
+                "special": float(pr_list[0]),
+                "cheap": float(pr_list[1]),
+                "fair": float(pr_list[2]),
+                "expensive": float(pr_list[3]),
+                "crazy": float(pr_list[4]),
+            },
+        )
+        gap_s = (
+            f"{t_info['gap_to_cheap_pct']:+.2f}%"
+            if t_info["gap_to_cheap_pct"] is not None
+            else "--"
+        )
+        return {
+            "mode": mode,
+            "disp": f"{metric_num:.2f}" if (metric_num and metric_num > 0) else "固定5檔",
+            "mult_cells": [f"{m:.2f}" if m > 0 else "--" for m in mult_list],
+            "pr_cells": [f"{pr}" for pr in pr_list],
+            "tier_info": t_info,
+            "gap_str": gap_s,
+        }
+
+    if not (
+        metric_num
+        and metric_num > 0
+        and avg_mult_60d
+        and avg_mult_60d > 0
+    ):
         return empty_b
 
-    mults = [0.618, 0.800, 1.000, 1.200, 1.382]
-    pe_list = [avg_pe_60d * m for m in mults]
-    pr_list = [int(round(eps_num * p)) for p in pe_list]
+    mult_list = [avg_mult_60d * m for m in ROLLING_MULTS]
+    pr_list = [int(round(metric_num * p)) for p in mult_list]
     t_info = classify_valuation_tier(
         latest_close_val,
         {
@@ -500,12 +708,121 @@ def _calc_band_from_eps(eps_num, avg_pe_60d, latest_close_val):
         else "--"
     )
     return {
-        "disp": f"{eps_num:.2f}",
-        "pe_cells": [f"{p:.2f}" for p in pe_list],
+        "mode": mode,
+        "disp": f"{metric_num:.2f}",
+        "mult_cells": [f"{p:.2f}" for p in mult_list],
         "pr_cells": [f"{pr}" for pr in pr_list],
         "tier_info": t_info,
         "gap_str": gap_s,
     }
+
+
+def _build_pe_card_html(
+    title_html,
+    stock_id,
+    stock_name,
+    close_disp,
+    base_date_str,
+    eps_label,
+    eps_disp,
+    yield_disp,
+    pe_cells,
+    pr_cells,
+    tier_info,
+    gap_str,
+    accent_color="#0e7490",
+):
+    return f"""
+    <div style="
+      background-color: #f8fafc;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-family: 'Microsoft JhengHei', Arial, sans-serif;
+      color: #0f172a;
+      margin-bottom: 6px;
+    ">
+      <div style="
+        font-size: 14.5px;
+        font-weight: 900;
+        color: {accent_color};
+        margin-bottom: 5px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+      ">
+        <div>{title_html}</div>
+        <div style="
+          font-size: 11px;
+          font-weight: 800;
+          padding: 1px 7px;
+          border-radius: 4px;
+          color: #ffffff;
+          background-color: {tier_info['color']};
+          white-space: nowrap;
+        ">{tier_info['tier']}｜距便宜 {gap_str}</div>
+      </div>
+      <table style="
+        width: 100%;
+        border-collapse: collapse;
+        text-align: center;
+        table-layout: fixed;
+        font-size: 12px;
+        font-weight: 700;
+      ">
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">股票</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">[{stock_id}] {stock_name}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">收盤價</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{close_disp}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{base_date_str}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">近4季</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{eps_label}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{eps_disp}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">殖利率</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{yield_disp}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.618*</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.8*</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">近60日</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.2*</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.382*</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[0]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[1]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{pe_cells[2]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[3]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[4]}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">特價</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">便宜</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">合理</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">昂貴</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">瘋狂</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[0]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[1]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[2]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[3]}</td>
+          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[4]}</td>
+        </tr>
+      </table>
+    </div>
+    """
 
 
 def render_fundamental_tab_stock(
@@ -517,6 +834,7 @@ def render_fundamental_tab_stock(
     fb_q_vals,
     hist_60,
 ):
+    tab4_fund = tab4_fund or {}
     zcq_data = _fetch_zcq_statement_cached(stock_id)
     eps_4q_num = (
         zcq_data.get("eps_4q_sum")
@@ -542,27 +860,27 @@ def render_fundamental_tab_stock(
         f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
     )
     base_date_str = (
-        str(
-            hist_60[-1].get("date", datetime.today().strftime("%Y/%m/%d"))
-        ).split(" ")[0]
+        str(hist_60[-1].get("date", datetime.today().strftime("%Y/%m/%d"))).split(" ")[0]
         if hist_60
         else datetime.today().strftime("%Y/%m/%d")
     )
 
-    avg_pe_60d = None
-    if hist_60 and eps_4q_num and eps_4q_num > 0:
-        closes_60 = [float(x["close"]) for x in hist_60 if x.get("close")]
+    ex_60d = _fetch_exchange_60d_pe_pb_cached(stock_id, days_target=60)
+    avg_pe_60d = ex_60d.get("avg_pe_60d")
+    avg_pb_60d = ex_60d.get("avg_pb_60d")
+
+    if avg_pe_60d is None and hist_60 and eps_4q_num and eps_4q_num > 0:
+        closes_60 = [
+            float(x["close"])
+            for x in hist_60
+            if _parse_pos_float(x.get("close")) is not None and float(x["close"]) > 0
+        ]
         if closes_60:
-            avg_pe_60d = (sum(closes_60) / len(closes_60)) / eps_4q_num
+            avg_pe_60d = round((sum(closes_60) / len(closes_60)) / eps_4q_num, 2)
     if avg_pe_60d is None:
         avg_pe_60d = _parse_pos_float(
             str(tab4_fund.get("pe_str", "")).replace("倍", "")
         )
-
-    latest_q_label = (
-        zcq_data.get("latest_period")
-        or (fb_q_labels[0] if fb_q_labels else "近4季")
-    )
 
     _fb_fig1 = _fetch_fubon_fig1_bundle_cached(stock_id)
     _p8 = _fb_fig1.get("periods_8") or []
@@ -573,9 +891,12 @@ def render_fundamental_tab_stock(
     while len(_ni8) < 8:
         _ni8.append(0.0)
     _dmap = _fb_fig1.get("div_map") or {}
+    _eps_ymap = _fb_fig1.get("eps_y_map") or {}
     _epsy = _fb_fig1.get("eps_y_list") or []
 
-    yr_cols = ["2026", "2025", "2024", "2023", "2022"]
+    div_5y_pack = _build_dividend_5y_table(_dmap, _eps_ymap, _epsy)
+    yr_cols = div_5y_pack["cols_5y"]
+
     e0 = _clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0
     e1 = _clean_num_fubon(_epsy[1]) if len(_epsy) >= 2 else 0.0
     raw_growth = ((e0 - e1) / abs(e1)) * 100.0 if e1 != 0 else 0.0
@@ -593,9 +914,17 @@ def render_fundamental_tab_stock(
         else None
     )
 
-    left_band = _calc_band_from_eps(eps_4q_num, avg_pe_60d, latest_close_val)
-    right_band = _calc_band_from_eps(
-        est_future_eps_num, avg_pe_60d, latest_close_val
+    left_band = evaluate_stock_valuation_method(
+        mode="rolling",
+        metric_num=eps_4q_num,
+        avg_mult_60d=avg_pe_60d,
+        latest_close_val=latest_close_val,
+    )
+    right_band = evaluate_stock_valuation_method(
+        mode="rolling",
+        metric_num=est_future_eps_num,
+        avg_mult_60d=avg_pe_60d,
+        latest_close_val=latest_close_val,
     )
     yield_disp = tab4_fund.get("yield_str", "--")
 
@@ -608,11 +937,10 @@ def render_fundamental_tab_stock(
                 stock_name=stock_name,
                 close_disp=close_disp,
                 base_date_str=base_date_str,
-                period_tag=latest_q_label,
                 eps_label="近4季EPS",
                 eps_disp=left_band["disp"],
                 yield_disp=yield_disp,
-                pe_cells=left_band["pe_cells"],
+                pe_cells=left_band["mult_cells"],
                 pr_cells=left_band["pr_cells"],
                 tier_info=left_band["tier_info"],
                 gap_str=left_band["gap_str"],
@@ -628,11 +956,10 @@ def render_fundamental_tab_stock(
                 stock_name=stock_name,
                 close_disp=close_disp,
                 base_date_str=base_date_str,
-                period_tag=latest_q_label,
                 eps_label="預估未來EPS",
                 eps_disp=right_band["disp"],
                 yield_disp=yield_disp,
-                pe_cells=right_band["pe_cells"],
+                pe_cells=right_band["mult_cells"],
                 pr_cells=right_band["pr_cells"],
                 tier_info=right_band["tier_info"],
                 gap_str=right_band["gap_str"],
@@ -644,22 +971,32 @@ def render_fundamental_tab_stock(
     fubon_url = (
         f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
     )
+    pb_info_txt = (
+        f"｜60日均淨值比(PB): {avg_pb_60d:.2f}"
+        if avg_pb_60d is not None
+        else "｜60日均淨值比(PB): 待補充"
+    )
+    div_2026_note = (
+        "2026股利已公布"
+        if div_5y_pack["has_2026_div"]
+        else "2026股利尚未公布（已自動取2026~2020最近5個有效年度計算）"
+    )
     st.markdown(
-        '<div style="background:#0f172a;border:1px solid #334155;border-radius:6px;'
-        'padding:6px 10px;margin-bottom:8px;color:#e2e8f0;font-size:12.5px;">'
-        "🔗 資料來源：富邦證券單季損益表 "
-        f'<a href="{fubon_url}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">{fubon_url}</a>'
-        "</div>",
+        f'<div style="background:#0f172a; border:1px solid #334155; border-radius:6px;'
+        f' padding:6px 10px; margin-bottom:8px; color:#e2e8f0; font-size:12px;">'
+        f'🔗 來源：{ex_60d["source_label"]}{pb_info_txt}｜{div_2026_note}｜'
+        f'<a href="{fubon_url}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">富邦財報</a>'
+        f"</div>",
         unsafe_allow_html=True,
     )
 
     q_top = [
         _p8[i] if i < len(_p8) else fq
-        for i, fq in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
+        for i, fq in enumerate(["2026.3Q", "2026.2Q", "2026.1Q", "2025.4Q"])
     ]
     q_bot = [
         _p8[4 + i] if (4 + i) < len(_p8) else fq
-        for i, fq in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        for i, fq in enumerate(["2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q"])
     ]
     eq_top = [int(round(_eq8[i])) for i in range(4)]
     eq_bot = [int(round(_eq8[4 + i])) for i in range(4)]
@@ -678,41 +1015,20 @@ def render_fundamental_tab_stock(
             roe_rows_calc.append((q_lbl, s_ni4, int(round(avg_eq4)), r_pct))
 
     roe_trs_html = "".join(
-        "<tr>"
-        f"<td style='border:1px solid #93c5fd;padding:4px;background:#f8fafc;font-weight:900;'>{rq}</td>"
-        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;'>{s_ni:,}</td>"
-        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;'>{a_eq:,}</td>"
-        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;color:#dc2626;font-weight:900;'>{r_pct:.2f}</td>"
-        "</tr>"
+        f"<tr>"
+        f"<td style='border:1px solid #93c5fd; padding:4px; background:#f8fafc; font-weight:900;'>{rq}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{s_ni:,}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{a_eq:,}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff; color:#dc2626; font-weight:900;'>{r_pct:.2f}</td>"
+        f"</tr>"
         for rq, s_ni, a_eq, r_pct in roe_rows_calc
     )
 
-    div_vals_5y = [
-        f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols
-    ]
-    eps_vals_5y = [
-        f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
-        for i in range(5)
-    ]
+    div_vals_5y = div_5y_pack["div_vals_5y"]
+    eps_vals_5y = div_5y_pack["eps_vals_5y"]
+    payout_cells = div_5y_pack["payout_cells"]
+    avg_payout_5y = div_5y_pack["avg_payout_5y"]
 
-    payout_nums, payout_cells = [], []
-    for y_idx in range(5):
-        d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
-        e_num = (
-            _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
-        )
-        if e_num > 0:
-            p_val = round((d_num / e_num) * 100.0, 2)
-            payout_nums.append(p_val)
-            payout_cells.append(f"{p_val:.2f}%")
-        else:
-            payout_cells.append("--")
-
-    avg_payout_5y = (
-        f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
-        if payout_nums
-        else "--"
-    )
     est_future_eps_disp = (
         f"{est_future_eps_num:.2f}"
         if est_future_eps_num is not None
@@ -724,116 +1040,59 @@ def render_fundamental_tab_stock(
     eval_bg = "#dcfce7" if eval_pass else "#ffffff"
     eval_fg = "#15803d" if eval_pass else "#dc2626"
 
-    fig1_roe_html = """<!DOCTYPE html>
+    fig1_roe_html = f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }
-  .wrap { border: 2px solid #60a5fa; background: #ffffff; }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }
-  td { border: 1px solid #93c5fd; padding: 4px; }
-  .b-left { background: #e0f2fe; font-weight: 900; }
-  .b-right { background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }
-  .hdr { background: #f8fafc; font-weight: 900; }
-  .qhdr { background: #f1f5f9; color: #334155; font-weight: 800; }
-  .bval { background: #ffffff; color: #0284c7; font-weight: 800; }
-  .roe-title { font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }
-  .grid2 { display: grid; grid-template-columns: 42% 58%; }
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }}
+  .wrap {{ border: 2px solid #60a5fa; background: #ffffff; }}
+  table {{ width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }}
+  td {{ border: 1px solid #93c5fd; padding: 4px; }}
+  .b-left {{ background: #e0f2fe; font-weight: 900; }}
+  .b-right {{ background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }}
+  .hdr {{ background: #f8fafc; font-weight: 900; }}
+  .qhdr {{ background: #f1f5f9; color: #334155; font-weight: 800; }}
+  .bval {{ background: #ffffff; color: #0284c7; font-weight: 800; }}
+  .roe-title {{ font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }}
+  .grid2 {{ display: grid; grid-template-columns: 42% 58%; }}
 </style>
 </head>
 <body>
   <div class="wrap">
     <table>
       <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QT0__</td><td class="qhdr">__QT1__</td><td class="qhdr">__QT2__</td><td class="qhdr">__QT3__</td></tr>
-      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQT0__</td><td class="bval">__EQT1__</td><td class="bval">__EQT2__</td><td class="bval">__EQT3__</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QB0__</td><td class="qhdr">__QB1__</td><td class="qhdr">__QB2__</td><td class="qhdr">__QB3__</td></tr>
-      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQB0__</td><td class="bval">__EQB1__</td><td class="bval">__EQB2__</td><td class="bval">__EQB3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_top[0]:,}</td><td class="bval">{eq_top[1]:,}</td><td class="bval">{eq_top[2]:,}</td><td class="bval">{eq_top[3]:,}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QT0__</td><td class="qhdr">__QT1__</td><td class="qhdr">__QT2__</td><td class="qhdr">__QT3__</td></tr>
-      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIT0__</td><td class="bval">__NIT1__</td><td class="bval">__NIT2__</td><td class="bval">__NIT3__</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QB0__</td><td class="qhdr">__QB1__</td><td class="qhdr">__QB2__</td><td class="qhdr">__QB3__</td></tr>
-      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIB0__</td><td class="bval">__NIB1__</td><td class="bval">__NIB2__</td><td class="bval">__NIB3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
-    <div class="roe-title">【ROE試算區】（成長率上限 30%）</div>
+    <div class="roe-title">【ROE試算區】（成長率上限 30%｜股利 2026~2020 取近5有效年）</div>
     <div class="grid2">
       <table>
         <tr><td class="hdr">季度</td><td class="qhdr">近四季淨利</td><td class="qhdr">近四季均權益</td><td class="b-right">近四季ROE</td></tr>
-        __ROE_TRS__
+        {roe_trs_html}
       </table>
       <table>
         <tr>
           <td class="hdr">年度</td>
-          <td class="qhdr">__Y0__股利</td><td class="qhdr">__Y1__股利</td><td class="qhdr">__Y2__股利</td><td class="qhdr">__Y3__股利</td><td class="qhdr">__Y4__股利</td>
+          <td class="qhdr">{yr_cols[0]}股利</td><td class="qhdr">{yr_cols[1]}股利</td><td class="qhdr">{yr_cols[2]}股利</td><td class="qhdr">{yr_cols[3]}股利</td><td class="qhdr">{yr_cols[4]}股利</td>
         </tr>
-        <tr><td class="b-right">股息</td><td>__DIV0__</td><td>__DIV1__</td><td>__DIV2__</td><td>__DIV3__</td><td>__DIV4__</td></tr>
-        <tr><td class="b-right">EPS</td><td>__EPS0__</td><td>__EPS1__</td><td>__EPS2__</td><td>__EPS3__</td><td>__EPS4__</td></tr>
-        <tr><td class="hdr">分配率</td><td>__PAY0__</td><td>__PAY1__</td><td>__PAY2__</td><td>__PAY3__</td><td>__PAY4__</td></tr>
-        <tr><td class="hdr">成長率</td><td>__GRW__</td><td class="b-right">近4季EPS</td><td>__EPS4Q__</td><td class="hdr">5年均配</td><td>__AVGPAY__</td></tr>
-        <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">__ESTEPS__</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>__GRW__</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:__EVALBG__;color:__EVALFG__;font-weight:900;">__EVALTXT__</td></tr>
+        <tr><td class="b-right">股息</td><td>{div_vals_5y[0]}</td><td>{div_vals_5y[1]}</td><td>{div_vals_5y[2]}</td><td>{div_vals_5y[3]}</td><td>{div_vals_5y[4]}</td></tr>
+        <tr><td class="b-right">EPS</td><td>{eps_vals_5y[0]}</td><td>{eps_vals_5y[1]}</td><td>{eps_vals_5y[2]}</td><td>{eps_vals_5y[3]}</td><td>{eps_vals_5y[4]}</td></tr>
+        <tr><td class="hdr">分配率</td><td>{payout_cells[0]}</td><td>{payout_cells[1]}</td><td>{payout_cells[2]}</td><td>{payout_cells[3]}</td><td>{payout_cells[4]}</td></tr>
+        <tr><td class="hdr">成長率</td><td>{eps_growth_disp}</td><td class="b-right">近4季EPS</td><td>{left_band['disp']}</td><td class="hdr">5年均配</td><td>{avg_payout_5y}</td></tr>
+        <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">{est_future_eps_disp}</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>{eps_growth_disp}</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:{eval_bg};color:{eval_fg};font-weight:900;">{eval_text}</td></tr>
       </table>
     </div>
   </div>
 </body>
-</html>"""
-
-    replacements = {
-        "__QT0__": str(q_top[0]),
-        "__QT1__": str(q_top[1]),
-        "__QT2__": str(q_top[2]),
-        "__QT3__": str(q_top[3]),
-        "__QB0__": str(q_bot[0]),
-        "__QB1__": str(q_bot[1]),
-        "__QB2__": str(q_bot[2]),
-        "__QB3__": str(q_bot[3]),
-        "__EQT0__": f"{eq_top[0]:,}",
-        "__EQT1__": f"{eq_top[1]:,}",
-        "__EQT2__": f"{eq_top[2]:,}",
-        "__EQT3__": f"{eq_top[3]:,}",
-        "__EQB0__": f"{eq_bot[0]:,}",
-        "__EQB1__": f"{eq_bot[1]:,}",
-        "__EQB2__": f"{eq_bot[2]:,}",
-        "__EQB3__": f"{eq_bot[3]:,}",
-        "__NIT0__": f"{ni_top[0]:,}",
-        "__NIT1__": f"{ni_top[1]:,}",
-        "__NIT2__": f"{ni_top[2]:,}",
-        "__NIT3__": f"{ni_top[3]:,}",
-        "__NIB0__": f"{ni_bot[0]:,}",
-        "__NIB1__": f"{ni_bot[1]:,}",
-        "__NIB2__": f"{ni_bot[2]:,}",
-        "__NIB3__": f"{ni_bot[3]:,}",
-        "__ROE_TRS__": roe_trs_html,
-        "__Y0__": yr_cols[0],
-        "__Y1__": yr_cols[1],
-        "__Y2__": yr_cols[2],
-        "__Y3__": yr_cols[3],
-        "__Y4__": yr_cols[4],
-        "__DIV0__": div_vals_5y[0],
-        "__DIV1__": div_vals_5y[1],
-        "__DIV2__": div_vals_5y[2],
-        "__DIV3__": div_vals_5y[3],
-        "__DIV4__": div_vals_5y[4],
-        "__EPS0__": eps_vals_5y[0],
-        "__EPS1__": eps_vals_5y[1],
-        "__EPS2__": eps_vals_5y[2],
-        "__EPS3__": eps_vals_5y[3],
-        "__EPS4__": eps_vals_5y[4],
-        "__PAY0__": payout_cells[0],
-        "__PAY1__": payout_cells[1],
-        "__PAY2__": payout_cells[2],
-        "__PAY3__": payout_cells[3],
-        "__PAY4__": payout_cells[4],
-        "__GRW__": eps_growth_disp,
-        "__EPS4Q__": left_band["disp"],
-        "__AVGPAY__": avg_payout_5y,
-        "__ESTEPS__": est_future_eps_disp,
-        "__EVALBG__": eval_bg,
-        "__EVALFG__": eval_fg,
-        "__EVALTXT__": eval_text,
-    }
-    for k_ph, v_ph in replacements.items():
-        fig1_roe_html = fig1_roe_html.replace(k_ph, v_ph)
-
+</html>
+"""
     components.html(fig1_roe_html, height=520, scrolling=True)
