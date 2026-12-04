@@ -1,3 +1,4 @@
+render_fundamental_tab_stock
 from datetime import datetime, timedelta
 from io import StringIO
 import urllib.request
@@ -130,6 +131,21 @@ def _normalize_roc_year(yr_text):
     if val < 1911:
         val += 1911
     return str(val)
+
+
+def _extract_year_headers_from_table(cells):
+    """從年度財報表頭列擷取標準化 4 碼西元年清單（若無則回傳空串列）"""
+    years = []
+    for c in cells:
+        txt = str(c or "").strip()
+        if not txt or "項目" in txt or "期別" in txt or "年度" in txt:
+            continue
+        norm_y = _normalize_roc_year(txt)
+        if norm_y and len(norm_y) == 4 and norm_y.isdigit():
+            y_int = int(norm_y)
+            if 1990 <= y_int <= 2035:
+                years.append(norm_y)
+    return years
 
 
 @st.cache_data(ttl=1800)
@@ -451,6 +467,7 @@ def _fetch_fubon_fig1_bundle_cached(code):
         "div_map": {},
         "eps_y_map": {},
         "eps_y_list": [],
+        "eps_y_years": [],
     }
     cid = str(code or "").strip().replace(".0", "")
     if not cid or cid == "99991":
@@ -468,6 +485,7 @@ def _fetch_fubon_fig1_bundle_cached(code):
     div_map = {}
     eps_y_map = {}
     eps_y_list = []
+    eps_y_years = []
 
     try:
         r1 = sess.get(
@@ -520,36 +538,65 @@ def _fetch_fubon_fig1_bundle_cached(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
+        soup_d = BeautifulSoup(r_d.text, "lxml")
+        for td in soup_d.find_all("td", class_="t3n0"):
             yr_key = _normalize_roc_year(td.get_text(strip=True))
             if yr_key:
                 vt = td.find_next_sibling("td", class_="t3n1")
                 if vt:
                     div_map[yr_key] = _clean_num_fubon(vt.get_text())
+        if not div_map:
+            for tr in soup_d.find_all("tr"):
+                cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+                if len(cells) >= 2:
+                    yr_key = _normalize_roc_year(cells[0])
+                    if yr_key and len(yr_key) == 4 and int(yr_key) >= 1995:
+                        div_map[yr_key] = _clean_num_fubon(cells[-1])
     except Exception:
         pass
 
-    try:
-        r_yr = sess.get(
-            f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
-            verify=False,
-            timeout=10,
-        )
-        r_yr.encoding = "big5"
-        soup_yr = BeautifulSoup(r_yr.text, "lxml")
-        for tr in soup_yr.find_all("tr"):
-            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-            if not cells:
-                continue
-            head = cells[0]
-            if "每股盈餘" in head and len(cells) > 1:
-                eps_y_list = [_clean_num_fubon(c) for c in cells[1:]]
-                for idx_c, c_val in enumerate(cells[1:]):
-                    yr_guess = str(2026 - idx_c)
-                    eps_y_map[yr_guess] = _clean_num_fubon(c_val)
-                break
-    except Exception:
-        pass
+    yr_urls = [
+        f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
+        f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={cid}",
+    ]
+    for y_url in yr_urls:
+        if eps_y_map:
+            break
+        try:
+            r_yr = sess.get(y_url, verify=False, timeout=10)
+            r_yr.encoding = "big5"
+            soup_yr = BeautifulSoup(r_yr.text, "lxml")
+            tr_list = soup_yr.find_all("tr")
+            header_years = []
+            for tr in tr_list:
+                cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+                if not cells:
+                    continue
+                cand_yrs = _extract_year_headers_from_table(cells)
+                if len(cand_yrs) >= 3:
+                    header_years = cand_yrs
+                    break
+
+            for tr in tr_list:
+                cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+                if not cells:
+                    continue
+                head = cells[0]
+                if any(k in head for k in ["每股盈餘", "基本每股盈餘"]) and len(cells) > 1:
+                    val_cells = cells[1:]
+                    eps_y_list = [_clean_num_fubon(c) for c in val_cells]
+                    use_yrs = (
+                        header_years[: len(val_cells)]
+                        if len(header_years) >= len(val_cells)
+                        else [str(2026 - idx_c) for idx_c in range(len(val_cells))]
+                    )
+                    eps_y_years = use_yrs
+                    for yr_k, c_val in zip(use_yrs, val_cells):
+                        if yr_k not in eps_y_map:
+                            eps_y_map[yr_k] = _clean_num_fubon(c_val)
+                    break
+        except Exception:
+            continue
 
     return {
         "periods_8": periods_8,
@@ -558,14 +605,27 @@ def _fetch_fubon_fig1_bundle_cached(code):
         "div_map": div_map,
         "eps_y_map": eps_y_map,
         "eps_y_list": eps_y_list,
+        "eps_y_years": eps_y_years,
     }
 
 
-def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list):
-    announced_years = []
+def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list, eps_y_years=None):
+    eps_y_years = eps_y_years or []
+    candidate_years = []
     for yr in DIVIDEND_SEARCH_YEARS:
+        candidate_years.append(yr)
+    for yr in eps_y_years:
+        if yr not in candidate_years:
+            candidate_years.append(yr)
+
+    announced_years = []
+    for yr in candidate_years:
         d_raw = div_map.get(yr)
-        has_div = d_raw is not None and _parse_pos_float(d_raw) is not None and float(d_raw) > 0
+        has_div = (
+            d_raw is not None
+            and _parse_pos_float(d_raw) is not None
+            and float(_parse_pos_float(d_raw)) > 0
+        )
         if yr == "2026" and not has_div:
             continue
         if d_raw is not None:
@@ -573,12 +633,19 @@ def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list):
         if len(announced_years) == 5:
             break
 
-    while len(announced_years) < 5:
-        fallback_yr = str(2025 - len(announced_years))
-        if fallback_yr not in announced_years:
-            announced_years.append(fallback_yr)
-        else:
-            break
+    if not announced_years:
+        for yr in ["2025", "2024", "2023", "2022", "2021"]:
+            announced_years.append(yr)
+    else:
+        for yr in ["2026", "2025", "2024", "2023", "2022", "2021", "2020"]:
+            if len(announced_years) >= 5:
+                break
+            if yr == "2026":
+                d_tmp = _parse_pos_float(div_map.get("2026"))
+                if not (d_tmp is not None and d_tmp > 0):
+                    continue
+            if yr not in announced_years:
+                announced_years.append(yr)
 
     cols_5y = announced_years[:5]
     div_vals_5y = []
@@ -589,6 +656,10 @@ def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list):
     for idx_y, yr in enumerate(cols_5y):
         d_val = _parse_pos_float(div_map.get(yr))
         e_val = _parse_pos_float(eps_y_map.get(yr))
+        if e_val is None and yr in eps_y_years:
+            pos_y = eps_y_years.index(yr)
+            if pos_y < len(eps_y_list):
+                e_val = _parse_pos_float(eps_y_list[pos_y])
         if e_val is None and idx_y < len(eps_y_list):
             e_val = _parse_pos_float(eps_y_list[idx_y])
 
@@ -633,11 +704,6 @@ def evaluate_stock_valuation_method(
     fixed_low=None,
     fixed_high=None,
 ):
-    """
-    同檔股票估值引擎：
-      - mode="rolling": 基準指標 * (近60日平均倍數 * ROLLING_MULTS)
-      - mode="histock_fixed": 依固定高低區間 (fixed_low ~ fixed_high) 切出固定 5 檔估值
-    """
     empty_b = {
         "mode": mode,
         "disp": "--",
@@ -893,8 +959,9 @@ def render_fundamental_tab_stock(
     _dmap = _fb_fig1.get("div_map") or {}
     _eps_ymap = _fb_fig1.get("eps_y_map") or {}
     _epsy = _fb_fig1.get("eps_y_list") or []
+    _eps_yrs = _fb_fig1.get("eps_y_years") or []
 
-    div_5y_pack = _build_dividend_5y_table(_dmap, _eps_ymap, _epsy)
+    div_5y_pack = _build_dividend_5y_table(_dmap, _eps_ymap, _epsy, _eps_yrs)
     yr_cols = div_5y_pack["cols_5y"]
 
     e0 = _clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0
