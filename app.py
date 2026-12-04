@@ -1608,8 +1608,8 @@ def render_fundamental_tab_stock(
 
     close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
 
-avg_pe_60d = None
-    base_date_str = datetime.today().strftime("%m/%d"))
+    avg_pe_60d = None
+    base_date_str = datetime.today().strftime("%m/%d")
     if hist_60:
         raw_d = str(hist_60[-1].get("date", "")).split(" ")[0]
         if raw_d:
