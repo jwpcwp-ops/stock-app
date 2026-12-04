@@ -1735,18 +1735,14 @@ def _fetch_fubon_fig1_bundle(code):
         except Exception:
             continue
 
-    # 動態彙整表頭年度（隨網站最新年度自動變動，預設取最新 5 個年度由新到舊）
+    # 動態彙整表頭年度：以網站抓到的最新年度為起點，產生連續 5 個年度（由新到舊），避免缺漏年度造成錯位
     all_detected_years = sorted(
         set(div_years) | set(div_map.keys()) | set(yr_cols_eps) | set(eps_by_year.keys()),
         reverse=True,
     )
     if all_detected_years:
         latest_y = int(all_detected_years[0])
-        # 以網站最新年度為起點向回推 5 年（若網站年度序列連續則直接取前 5 筆，否則以最新年度往回 5 年確保年度正常化對齊）
-        if len(all_detected_years) >= 5 and (int(all_detected_years[0]) - int(all_detected_years[4]) == 4):
-            yr_cols_5 = all_detected_years[:5]
-        else:
-            yr_cols_5 = [f"{latest_y - k:04d}" for k in range(5)]
+        yr_cols_5 = [f"{latest_y - k:04d}" for k in range(5)]
     else:
         curr_y = datetime.today().year
         yr_cols_5 = [f"{curr_y - k:04d}" for k in range(5)]
@@ -2226,7 +2222,7 @@ def render_fundamental_tab_stock(
                 _now_y = datetime.today().year
                 yr_cols = [f"{_now_y - k:04d}" for k in range(5)]
 
-        # 正常化各年度股利與年度 EPS（以標準 4 碼西元年鍵值對齊，避免因缺漏年份造成 2025 等年度錯位或無數據）
+        # 以標準 4 碼西元年鍵值對齊股息與年度 EPS，避免缺漏年度造成錯位；成長率套用上限 30%
         div_nums_5y = []
         div_vals_5y = []
         eps_nums_5y = []
@@ -2274,7 +2270,8 @@ def render_fundamental_tab_stock(
         e0 = _valid_eps_seq[0] if len(_valid_eps_seq) >= 1 else 0.0
         e1 = _valid_eps_seq[1] if len(_valid_eps_seq) >= 2 else 0.0
         if e1 != 0:
-            eps_growth_num = round(((e0 - e1) / abs(e1)) * 100.0, 2)
+            raw_g = round(((e0 - e1) / abs(e1)) * 100.0, 2)
+            eps_growth_num = min(raw_g, 30.0)
             eps_growth_disp = f"{eps_growth_num:.2f}%"
         else:
             eps_growth_num = 0.0
