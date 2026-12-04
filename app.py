@@ -1608,10 +1608,12 @@ def render_fundamental_tab_stock(
 
     close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
 
-    avg_pe_60d = None
-    base_date_str = datetime.today().strftime("%Y/%m/%d")
+avg_pe_60d = None
+    base_date_str = datetime.today().strftime("%m/%d")
     if hist_60:
-        base_date_str = str(hist_60[-1].get("date", base_date_str)).split(" ")[0]
+        raw_d = str(hist_60[-1].get("date", "")).split(" ")[0]
+        if raw_d:
+            base_date_str = raw_d[-5:] if len(raw_d) >= 5 else raw_d
         if eps_4q_num and eps_4q_num > 0:
             closes_60 = [float(x["close"]) for x in hist_60 if x.get("close")]
             if closes_60:
@@ -1626,7 +1628,8 @@ def render_fundamental_tab_stock(
     twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
     avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
     if twse_60d.get("as_of_date"):
-        base_date_str = twse_60d["as_of_date"]
+        raw_twse_d = str(twse_60d["as_of_date"]).split(" ")[0]
+        base_date_str = raw_twse_d[-5:] if len(raw_twse_d) >= 5 else raw_twse_d
 
     tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
     if eps_4q_num and eps_4q_num > 0 and avg_pe_60d and avg_pe_60d > 0:
