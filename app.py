@@ -2134,6 +2134,8 @@ def render_fundamental_tab_stock(
   .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 14.5px; font-weight: 900; }}
   .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 12px; font-weight: 800; }}
   .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 900; text-decoration: underline; }}
+  .f2-banner-right a, .f2-link-blue a {{ color: #1d4ed8; text-decoration: underline; font-weight: 900; }}
+  .f2-banner-right a:hover, .f2-link-blue a:hover {{ color: #0e7490; }}
   .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 11.5px; font-weight: 800; }}
   .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 13px; font-weight: 900; }}
   .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 12px; font-weight: 900; }}
@@ -2148,7 +2150,7 @@ def render_fundamental_tab_stock(
     <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="4" style="width:76%;">資產負債簡表</td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
@@ -2180,7 +2182,7 @@ def render_fundamental_tab_stock(
       </tr>
       <tr>
         <td class="f2-banner-left">歸屬母公司淨利（損）</td>
-        <td class="f2-banner-right" colspan="4">綜合損益表季表</td>
+        <td class="f2-banner-right" colspan="4"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
@@ -2232,7 +2234,7 @@ def render_fundamental_tab_stock(
           <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[4]}合計<br>股利</td>
         </tr>
         <tr>
-          <td class="f2-link-blue">股息</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">股息</a></td>
           <td class="f2-dark-val">{div_vals_5y[0]}</td>
           <td class="f2-dark-val">{div_vals_5y[1]}</td>
           <td class="f2-dark-val">{div_vals_5y[2]}</td>
@@ -2240,7 +2242,7 @@ def render_fundamental_tab_stock(
           <td class="f2-dark-val">{div_vals_5y[4]}</td>
         </tr>
         <tr>
-          <td class="f2-link-blue">查年度<br>EPS</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
           <td class="f2-dark-val">{eps_vals_5y[0]}</td>
           <td class="f2-dark-val">{eps_vals_5y[1]}</td>
           <td class="f2-dark-val">{eps_vals_5y[2]}</td>
@@ -2258,7 +2260,7 @@ def render_fundamental_tab_stock(
         <tr>
           <td class="f2-muted-lbl">盈餘<br>成長率</td>
           <td class="f2-dark-val">{eps_growth_disp}</td>
-          <td class="f2-link-blue">近4季<br>EPS</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
           <td class="f2-dark-val">{eps4q_disp}</td>
           <td class="f2-muted-lbl">盈餘分配率<br>5年平均</td>
           <td class="f2-dark-val">{avg_payout_5y}</td>
