@@ -2018,8 +2018,26 @@ def render_fundamental_tab_stock(
             for rq, s_ni, a_eq, r_pct in roe_rows_calc
         )
 
-        yr_cols = ["2026", "2025", "2024", "2023", "2022"]
-        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
+        _now_yr = datetime.today().year
+        yr_cols = [str(_now_yr - k) for k in range(5)]
+
+        def _lookup_div_by_year(dmap_obj, yr_str):
+            if not isinstance(dmap_obj, dict):
+                return 0.0
+            if yr_str in dmap_obj:
+                return _clean_num_fubon(dmap_obj.get(yr_str, 0.0))
+            try:
+                yi = int(yr_str)
+                roc_str = str(yi - 1911)
+                for k_item, v_item in dmap_obj.items():
+                    ks = str(k_item).strip()
+                    if ks == yr_str or ks == roc_str or ks.startswith(yr_str) or ks.startswith(roc_str):
+                        return _clean_num_fubon(v_item)
+            except Exception:
+                pass
+            return 0.0
+
+        div_vals_5y = [f"{_lookup_div_by_year(_dmap, y):.2f}" for y in yr_cols]
         eps_vals_5y = [
             f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
             for i in range(5)
@@ -2028,7 +2046,7 @@ def render_fundamental_tab_stock(
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
-            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
+            d_num = _lookup_div_by_year(_dmap, yr_cols[y_idx])
             e_num = _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
             if e_num > 0:
                 p_val = round((d_num / e_num) * 100.0, 2)
@@ -2235,11 +2253,11 @@ def render_fundamental_tab_stock(
         </tr>
         <tr>
           <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">股息</a></td>
-          <td class="f2-dark-val">{div_vals_5y[0]}</td>
-          <td class="f2-dark-val">{div_vals_5y[1]}</td>
-          <td class="f2-dark-val">{div_vals_5y[2]}</td>
-          <td class="f2-dark-val">{div_vals_5y[3]}</td>
-          <td class="f2-dark-val">{div_vals_5y[4]}</td>
+          <td class="f2-dark-val"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer" style="color:#0f172a;text-decoration:none;">{div_vals_5y[0]}</a></td>
+          <td class="f2-dark-val"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer" style="color:#0f172a;text-decoration:none;">{div_vals_5y[1]}</a></td>
+          <td class="f2-dark-val"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer" style="color:#0f172a;text-decoration:none;">{div_vals_5y[2]}</a></td>
+          <td class="f2-dark-val"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer" style="color:#0f172a;text-decoration:none;">{div_vals_5y[3]}</a></td>
+          <td class="f2-dark-val"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer" style="color:#0f172a;text-decoration:none;">{div_vals_5y[4]}</a></td>
         </tr>
         <tr>
           <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
