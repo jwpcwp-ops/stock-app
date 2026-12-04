@@ -76,15 +76,6 @@ def _rows_to_quarter_map(rows_cells):
     return data_rows
 
 
-def _series_with_fallback(vals, fallback_vals):
-    if vals and any(v is not None and np.isfinite(v) for v in vals):
-        return [
-            float(v) if (v is not None and np.isfinite(v)) else 0.0
-            for v in vals
-        ]
-    return [float(v) for v in fallback_vals]
-
-
 def cap_growth_rate_30(growth_pct, cap=30.0):
     if growth_pct is None or not np.isfinite(growth_pct):
         return 0.0
@@ -411,97 +402,72 @@ def _build_pe_card_html(
     gap_str,
     accent_color="#0e7490",
 ):
-    return f"""
-    <div style="
-      background-color: #f8fafc;
-      border: 1px solid #94a3b8;
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-family: 'Microsoft JhengHei', Arial, sans-serif;
-      color: #0f172a;
-      margin-bottom: 6px;
-    ">
-      <div style="
-        font-size: 15px;
-        font-weight: 900;
-        color: {accent_color};
-        margin-bottom: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-      ">
-        <div>{title_html}</div>
-        <div style="
-          font-size: 11px;
-          font-weight: 800;
-          padding: 1px 7px;
-          border-radius: 4px;
-          color: #ffffff;
-          background-color: {tier_info['color']};
-          white-space: nowrap;
-        ">{tier_info['tier']}｜距便宜 {gap_str}</div>
-      </div>
-      <table style="
-        width: 100%;
-        border-collapse: collapse;
-        text-align: center;
-        table-layout: fixed;
-        font-size: 12px;
-        font-weight: 700;
-      ">
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">股票</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">[{stock_id}] {stock_name}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">收盤價</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{close_disp}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">基準日 {base_date_str}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{period_tag}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{eps_label}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{eps_disp}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">殖利率</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{yield_disp}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.618*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.8*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">近60日</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.2*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.382*</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[0]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[1]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{pe_cells[2]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[3]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[4]}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">特價</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">便宜</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">合理</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">昂貴</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">瘋狂</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[0]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[1]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[2]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[3]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[4]}</td>
-        </tr>
-      </table>
-    </div>
-    """
+    tier_color = tier_info["color"]
+    tier_name = tier_info["tier"]
+    return (
+        '<div style="background-color:#f8fafc;border:1px solid #94a3b8;'
+        'border-radius:6px;padding:6px 8px;font-family:\'Microsoft JhengHei\',Arial,sans-serif;'
+        'color:#0f172a;margin-bottom:6px;">'
+        f'<div style="font-size:15px;font-weight:900;color:{accent_color};'
+        'margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;">'
+        f"<div>{title_html}</div>"
+        f'<div style="font-size:11px;font-weight:800;padding:1px 7px;border-radius:4px;'
+        f'color:#ffffff;background-color:{tier_color};white-space:nowrap;">'
+        f"{tier_name}｜距便宜 {gap_str}</div>"
+        "</div>"
+        '<table style="width:100%;border-collapse:collapse;text-align:center;'
+        'table-layout:fixed;font-size:12px;font-weight:700;">'
+        "<tr>"
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">股票</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">[{stock_id}] {stock_name}</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">收盤價</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">{close_disp}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">基準日 {base_date_str}</td>'
+        "</tr>"
+        "<tr>"
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{period_tag}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">{eps_label}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{eps_disp}</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#1e293b;">殖利率</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0369a1;font-weight:800;">{yield_disp}</td>'
+        "</tr>"
+        "<tr>"
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">0.618*</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">0.8*</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">近60日</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">1.2*</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">1.382*</td>'
+        "</tr>"
+        "<tr>"
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">平均本益比</td>'
+        "</tr>"
+        "<tr>"
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[0]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[1]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffff00;color:#000000;font-weight:900;">{pe_cells[2]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[3]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pe_cells[4]}</td>'
+        "</tr>"
+        "<tr>"
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">特價</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">便宜</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">合理</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">昂貴</td>'
+        '<td style="border:1px solid #cbd5e1;padding:3px;background:#fde8d7;color:#7c2d12;">瘋狂</td>'
+        "</tr>"
+        "<tr>"
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[0]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[1]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[2]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[3]}</td>'
+        f'<td style="border:1px solid #cbd5e1;padding:3px;background:#ffffff;color:#0f172a;font-weight:800;">{pr_cells[4]}</td>'
+        "</tr>"
+        "</table></div>"
+    )
 
 
 def _calc_band_from_eps(eps_num, avg_pe_60d, latest_close_val):
@@ -512,12 +478,7 @@ def _calc_band_from_eps(eps_num, avg_pe_60d, latest_close_val):
         "tier_info": {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None},
         "gap_str": "--",
     }
-    if not (
-        eps_num
-        and eps_num > 0
-        and avg_pe_60d
-        and avg_pe_60d > 0
-    ):
+    if not (eps_num and eps_num > 0 and avg_pe_60d and avg_pe_60d > 0):
         return empty_b
 
     mults = [0.618, 0.800, 1.000, 1.200, 1.382]
@@ -581,7 +542,9 @@ def render_fundamental_tab_stock(
         f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
     )
     base_date_str = (
-        str(hist_60[-1].get("date", datetime.today().strftime("%Y/%m/%d"))).split(" ")[0]
+        str(
+            hist_60[-1].get("date", datetime.today().strftime("%Y/%m/%d"))
+        ).split(" ")[0]
         if hist_60
         else datetime.today().strftime("%Y/%m/%d")
     )
@@ -682,11 +645,11 @@ def render_fundamental_tab_stock(
         f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
     )
     st.markdown(
-        f'<div style="background:#0f172a; border:1px solid #334155; border-radius:6px;'
-        f' padding:6px 10px; margin-bottom:8px; color:#e2e8f0; font-size:12.5px;">'
-        f'🔗 資料來源：富邦證券單季損益表 '
+        '<div style="background:#0f172a;border:1px solid #334155;border-radius:6px;'
+        'padding:6px 10px;margin-bottom:8px;color:#e2e8f0;font-size:12.5px;">'
+        "🔗 資料來源：富邦證券單季損益表 "
         f'<a href="{fubon_url}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">{fubon_url}</a>'
-        f"</div>",
+        "</div>",
         unsafe_allow_html=True,
     )
 
@@ -715,12 +678,12 @@ def render_fundamental_tab_stock(
             roe_rows_calc.append((q_lbl, s_ni4, int(round(avg_eq4)), r_pct))
 
     roe_trs_html = "".join(
-        f"<tr>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#f8fafc; font-weight:900;'>{rq}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{s_ni:,}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{a_eq:,}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff; color:#dc2626; font-weight:900;'>{r_pct:.2f}</td>"
-        f"</tr>"
+        "<tr>"
+        f"<td style='border:1px solid #93c5fd;padding:4px;background:#f8fafc;font-weight:900;'>{rq}</td>"
+        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;'>{s_ni:,}</td>"
+        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;'>{a_eq:,}</td>"
+        f"<td style='border:1px solid #93c5fd;padding:4px;background:#ffffff;color:#dc2626;font-weight:900;'>{r_pct:.2f}</td>"
+        "</tr>"
         for rq, s_ni, a_eq, r_pct in roe_rows_calc
     )
 
@@ -761,59 +724,116 @@ def render_fundamental_tab_stock(
     eval_bg = "#dcfce7" if eval_pass else "#ffffff"
     eval_fg = "#15803d" if eval_pass else "#dc2626"
 
-    fig1_roe_html = f"""<!DOCTYPE html>
+    fig1_roe_html = """<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }}
-  .wrap {{ border: 2px solid #60a5fa; background: #ffffff; }}
-  table {{ width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }}
-  td {{ border: 1px solid #93c5fd; padding: 4px; }}
-  .b-left {{ background: #e0f2fe; font-weight: 900; }}
-  .b-right {{ background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }}
-  .hdr {{ background: #f8fafc; font-weight: 900; }}
-  .qhdr {{ background: #f1f5f9; color: #334155; font-weight: 800; }}
-  .bval {{ background: #ffffff; color: #0284c7; font-weight: 800; }}
-  .roe-title {{ font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }}
-  .grid2 {{ display: grid; grid-template-columns: 42% 58%; }}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }
+  .wrap { border: 2px solid #60a5fa; background: #ffffff; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }
+  td { border: 1px solid #93c5fd; padding: 4px; }
+  .b-left { background: #e0f2fe; font-weight: 900; }
+  .b-right { background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }
+  .hdr { background: #f8fafc; font-weight: 900; }
+  .qhdr { background: #f1f5f9; color: #334155; font-weight: 800; }
+  .bval { background: #ffffff; color: #0284c7; font-weight: 800; }
+  .roe-title { font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }
+  .grid2 { display: grid; grid-template-columns: 42% 58%; }
 </style>
 </head>
 <body>
   <div class="wrap">
     <table>
       <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
-      <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_top[0]:,}</td><td class="bval">{eq_top[1]:,}</td><td class="bval">{eq_top[2]:,}</td><td class="bval">{eq_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
-      <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QT0__</td><td class="qhdr">__QT1__</td><td class="qhdr">__QT2__</td><td class="qhdr">__QT3__</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQT0__</td><td class="bval">__EQT1__</td><td class="bval">__EQT2__</td><td class="bval">__EQT3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QB0__</td><td class="qhdr">__QB1__</td><td class="qhdr">__QB2__</td><td class="qhdr">__QB3__</td></tr>
+      <tr><td class="hdr">股東權益 (A)</td><td class="bval">__EQB0__</td><td class="bval">__EQB1__</td><td class="bval">__EQB2__</td><td class="bval">__EQB3__</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="q_top[2]}</td><td class="q_top[3]}</td></tr>
-      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="q_bot[1]}</td><td class="q_bot[2]}</td><td class="q_bot[3]}</td></tr>
-      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QT0__</td><td class="qhdr">__QT1__</td><td class="qhdr">__QT2__</td><td class="qhdr">__QT3__</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIT0__</td><td class="bval">__NIT1__</td><td class="bval">__NIT2__</td><td class="bval">__NIT3__</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">__QB0__</td><td class="qhdr">__QB1__</td><td class="qhdr">__QB2__</td><td class="qhdr">__QB3__</td></tr>
+      <tr><td class="hdr">單季淨利 (B)</td><td class="bval">__NIB0__</td><td class="bval">__NIB1__</td><td class="bval">__NIB2__</td><td class="bval">__NIB3__</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%）</div>
     <div class="grid2">
       <table>
         <tr><td class="hdr">季度</td><td class="qhdr">近四季淨利</td><td class="qhdr">近四季均權益</td><td class="b-right">近四季ROE</td></tr>
-        {roe_trs_html}
+        __ROE_TRS__
       </table>
       <table>
         <tr>
           <td class="hdr">年度</td>
-          <td class="qhdr">{yr_cols[0]}股利</td><td class="qhdr">{yr_cols[1]}股利</td><td class="qhdr">{yr_cols[2]}股利</td><td class="qhdr">{yr_cols[3]}股利</td><td class="qhdr">{yr_cols[4]}股利</td>
+          <td class="qhdr">__Y0__股利</td><td class="qhdr">__Y1__股利</td><td class="qhdr">__Y2__股利</td><td class="qhdr">__Y3__股利</td><td class="qhdr">__Y4__股利</td>
         </tr>
-        <tr><td class="b-right">股息</td><td>{div_vals_5y[0]}</td><td>{div_vals_5y[1]}</td><td>{div_vals_5y[2]}</td><td>{div_vals_5y[3]}</td><td>{div_vals_5y[4]}</td></tr>
-        <tr><td class="b-right">EPS</td><td>{eps_vals_5y[0]}</td><td>{eps_vals_5y[1]}</td><td>{eps_vals_5y[2]}</td><td>{eps_vals_5y[3]}</td><td>{eps_vals_5y[4]}</td></tr>
-        <tr><td class="hdr">分配率</td><td>{payout_cells[0]}</td><td>{payout_cells[1]}</td><td>{payout_cells[2]}</td><td>{payout_cells[3]}</td><td>{payout_cells[4]}</td></tr>
-        <tr><td class="hdr">成長率</td><td>{eps_growth_disp}</td><td class="b-right">近4季EPS</td><td>{left_band['disp']}</td><td class="hdr">5年均配</td><td>{avg_payout_5y}</td></tr>
-        <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">{est_future_eps_disp}</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>{eps_growth_disp}</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:{eval_bg};color:{eval_fg};font-weight:900;">{eval_text}</td></tr>
+        <tr><td class="b-right">股息</td><td>__DIV0__</td><td>__DIV1__</td><td>__DIV2__</td><td>__DIV3__</td><td>__DIV4__</td></tr>
+        <tr><td class="b-right">EPS</td><td>__EPS0__</td><td>__EPS1__</td><td>__EPS2__</td><td>__EPS3__</td><td>__EPS4__</td></tr>
+        <tr><td class="hdr">分配率</td><td>__PAY0__</td><td>__PAY1__</td><td>__PAY2__</td><td>__PAY3__</td><td>__PAY4__</td></tr>
+        <tr><td class="hdr">成長率</td><td>__GRW__</td><td class="b-right">近4季EPS</td><td>__EPS4Q__</td><td class="hdr">5年均配</td><td>__AVGPAY__</td></tr>
+        <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">__ESTEPS__</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>__GRW__</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:__EVALBG__;color:__EVALFG__;font-weight:900;">__EVALTXT__</td></tr>
       </table>
     </div>
   </div>
 </body>
-</html>
-"""
+</html>"""
+
+    replacements = {
+        "__QT0__": str(q_top[0]),
+        "__QT1__": str(q_top[1]),
+        "__QT2__": str(q_top[2]),
+        "__QT3__": str(q_top[3]),
+        "__QB0__": str(q_bot[0]),
+        "__QB1__": str(q_bot[1]),
+        "__QB2__": str(q_bot[2]),
+        "__QB3__": str(q_bot[3]),
+        "__EQT0__": f"{eq_top[0]:,}",
+        "__EQT1__": f"{eq_top[1]:,}",
+        "__EQT2__": f"{eq_top[2]:,}",
+        "__EQT3__": f"{eq_top[3]:,}",
+        "__EQB0__": f"{eq_bot[0]:,}",
+        "__EQB1__": f"{eq_bot[1]:,}",
+        "__EQB2__": f"{eq_bot[2]:,}",
+        "__EQB3__": f"{eq_bot[3]:,}",
+        "__NIT0__": f"{ni_top[0]:,}",
+        "__NIT1__": f"{ni_top[1]:,}",
+        "__NIT2__": f"{ni_top[2]:,}",
+        "__NIT3__": f"{ni_top[3]:,}",
+        "__NIB0__": f"{ni_bot[0]:,}",
+        "__NIB1__": f"{ni_bot[1]:,}",
+        "__NIB2__": f"{ni_bot[2]:,}",
+        "__NIB3__": f"{ni_bot[3]:,}",
+        "__ROE_TRS__": roe_trs_html,
+        "__Y0__": yr_cols[0],
+        "__Y1__": yr_cols[1],
+        "__Y2__": yr_cols[2],
+        "__Y3__": yr_cols[3],
+        "__Y4__": yr_cols[4],
+        "__DIV0__": div_vals_5y[0],
+        "__DIV1__": div_vals_5y[1],
+        "__DIV2__": div_vals_5y[2],
+        "__DIV3__": div_vals_5y[3],
+        "__DIV4__": div_vals_5y[4],
+        "__EPS0__": eps_vals_5y[0],
+        "__EPS1__": eps_vals_5y[1],
+        "__EPS2__": eps_vals_5y[2],
+        "__EPS3__": eps_vals_5y[3],
+        "__EPS4__": eps_vals_5y[4],
+        "__PAY0__": payout_cells[0],
+        "__PAY1__": payout_cells[1],
+        "__PAY2__": payout_cells[2],
+        "__PAY3__": payout_cells[3],
+        "__PAY4__": payout_cells[4],
+        "__GRW__": eps_growth_disp,
+        "__EPS4Q__": left_band["disp"],
+        "__AVGPAY__": avg_payout_5y,
+        "__ESTEPS__": est_future_eps_disp,
+        "__EVALBG__": eval_bg,
+        "__EVALFG__": eval_fg,
+        "__EVALTXT__": eval_text,
+    }
+    for k_ph, v_ph in replacements.items():
+        fig1_roe_html = fig1_roe_html.replace(k_ph, v_ph)
+
     components.html(fig1_roe_html, height=520, scrolling=True)
