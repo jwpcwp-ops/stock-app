@@ -1,4 +1,4 @@
-from render_fundamental_tab_stock_3 import render_fundamental_tab_stock
+from render_fundamental_tab_stock import render_fundamental_tab_stock
 import json
 import os
 import ssl
