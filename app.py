@@ -1678,6 +1678,49 @@ def render_fundamental_tab_stock(
         else "--"
     )
 
+    _fb_fig1_top = _fetch_fubon_fig1_bundle(stock_id)
+    _p8_top = _fb_fig1_top.get("periods_8") or []
+    _eq8_top = [_clean_num_fubon(x) for x in (_fb_fig1_top.get("equity_8") or [])[:8]]
+    while len(_eq8_top) < 8:
+        _eq8_top.append(0.0)
+    _ni8_top = [_clean_num_fubon(x) for x in (_fb_fig1_top.get("ni_8") or [])[:8]]
+    while len(_ni8_top) < 8:
+        _ni8_top.append(0.0)
+    _epsy_top = _fb_fig1_top.get("eps_y_list") or []
+    _e0_top = _clean_num_fubon(_epsy_top[0]) if len(_epsy_top) >= 1 else 0.0
+    _e1_top = _clean_num_fubon(_epsy_top[1]) if len(_epsy_top) >= 2 else 0.0
+    _eps_growth_top = round(((_e0_top - _e1_top) / abs(_e1_top)) * 100.0, 2) if _e1_top != 0 else 0.0
+    _eps_4q_top = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else _e0_top
+    est_future_eps_val = round(_eps_4q_top * (1.0 + _eps_growth_top / 100.0), 2) if _eps_4q_top > 0 else None
+    est_future_eps_card_disp = f"{est_future_eps_val:.2f}" if est_future_eps_val is not None else "--"
+
+    if est_future_eps_val is not None and est_future_eps_val > 0 and avg_pe_60d and avg_pe_60d > 0:
+        r_p_special = int(round(est_future_eps_val * pe_0618))
+        r_p_cheap = int(round(est_future_eps_val * pe_0800))
+        r_p_fair = int(round(est_future_eps_val * pe_1000))
+        r_p_exp = int(round(est_future_eps_val * pe_1200))
+        r_p_crazy = int(round(est_future_eps_val * pe_1382))
+        r_pr_cells = [f"{r_p_special}", f"{r_p_cheap}", f"{r_p_fair}", f"{r_p_exp}", f"{r_p_crazy}"]
+        r_tier_info = classify_valuation_tier(
+            latest_close_val,
+            {
+                "special": float(r_p_special),
+                "cheap": float(r_p_cheap),
+                "fair": float(r_p_fair),
+                "expensive": float(r_p_exp),
+                "crazy": float(r_p_crazy),
+            },
+        )
+        r_gap_str = (
+            f"{r_tier_info['gap_to_cheap_pct']:+.2f}%"
+            if r_tier_info["gap_to_cheap_pct"] is not None
+            else "--"
+        )
+    else:
+        r_pr_cells = ["--", "--", "--", "--", "--"]
+        r_tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
+        r_gap_str = "--"
+
     main_left, main_right = st.columns([1.15, 1.0])
 
     with main_left:
@@ -1834,7 +1877,70 @@ def render_fundamental_tab_stock(
           </table>
         </div>
         """
-        st.markdown(rolling_pe_html, unsafe_allow_html=True)
+        roe_est_pe_html = f"""
+        <div class="rpe-wrap">
+          <div class="rpe-title">
+            <div>股東權益ROE<span>滾動式</span>預估EPS</div>
+            <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
+          </div>
+          <table class="rpe-tbl">
+            <tr>
+              <td class="rpe-top-lbl">股票</td>
+              <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
+              <td class="rpe-top-lbl">收盤價</td>
+              <td class="rpe-top-val">{close_disp}</td>
+              <td class="rpe-top-lbl">基準日 {base_date_str}</td>
+            </tr>
+            <tr>
+              <td class="rpe-hi-yellow">{latest_q_label}</td>
+              <td class="rpe-top-lbl">預估未來EPS</td>
+              <td class="rpe-hi-yellow">{est_future_eps_card_disp}</td>
+              <td class="rpe-top-lbl">殖利率</td>
+              <td class="rpe-top-val">{tab4_fund.get("yield_str", "--")}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">0.618*</td>
+              <td class="rpe-peach">0.8*</td>
+              <td class="rpe-peach">近60日</td>
+              <td class="rpe-peach">1.2*</td>
+              <td class="rpe-peach">1.382*</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{pe_cells[0]}</td>
+              <td class="rpe-white">{pe_cells[1]}</td>
+              <td class="rpe-hi-yellow">{pe_cells[2]}</td>
+              <td class="rpe-white">{pe_cells[3]}</td>
+              <td class="rpe-white">{pe_cells[4]}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">特價</td>
+              <td class="rpe-peach">便宜</td>
+              <td class="rpe-peach">合理</td>
+              <td class="rpe-peach">昂貴</td>
+              <td class="rpe-peach">瘋狂</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{r_pr_cells[0]}</td>
+              <td class="rpe-white">{r_pr_cells[1]}</td>
+              <td class="rpe-white">{r_pr_cells[2]}</td>
+              <td class="rpe-white">{r_pr_cells[3]}</td>
+              <td class="rpe-white">{r_pr_cells[4]}</td>
+            </tr>
+          </table>
+        </div>
+        """
+        dual_pe_c1, dual_pe_c2 = st.columns(2)
+        with dual_pe_c1:
+            st.markdown(rolling_pe_html, unsafe_allow_html=True)
+        with dual_pe_c2:
+            st.markdown(roe_est_pe_html, unsafe_allow_html=True)
 
         fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
         st.markdown(
@@ -1944,9 +2050,14 @@ def render_fundamental_tab_stock(
             eps_growth_disp = "--"
 
         eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else e0
-        est_future_eps_disp = (
-            f"{(eps_4q_curr * (1.0 + eps_growth_num / 100.0)):.2f}"
+        est_future_eps_val = (
+            round(eps_4q_curr * (1.0 + eps_growth_num / 100.0), 2)
             if eps_4q_curr > 0
+            else None
+        )
+        est_future_eps_disp = (
+            f"{est_future_eps_val:.2f}"
+            if est_future_eps_val is not None
             else "--"
         )
 
