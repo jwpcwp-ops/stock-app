@@ -163,6 +163,7 @@ def render_fundamental_tab_stock(
     close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
 
     avg_pe_60d = None
+    pe_src_note = "近60日"
     base_date_str = datetime.today().strftime("%Y/%m/%d")
     if hist_60:
         base_date_str = str(hist_60[-1].get("date", base_date_str)).split(" ")[0]
@@ -274,9 +275,6 @@ def render_fundamental_tab_stock(
     est_future_eps_disp = f"{est_future_eps_num:.2f}" if est_future_eps_num is not None else "--"
     eps4q_disp = f"{eps_4q_num:.2f}" if eps_4q_num is not None else "--"
 
-    # ---------------------------------------------------------
-    # 注入精簡版 CSS 樣式（沿用 render_fundamental_tab_stock_2.py）
-    # ---------------------------------------------------------
     st.markdown(
         """
         <style>
@@ -387,9 +385,6 @@ def render_fundamental_tab_stock(
         unsafe_allow_html=True,
     )
 
-    # =========================================================
-    # 上排並排雙卡片：左「近4季EPS*滾動式本益比」、右「股東權益ROE滾動式預估EPS」
-    # =========================================================
     top_left_card, top_right_card = st.columns([1.0, 1.0])
 
     with top_left_card:
@@ -398,7 +393,7 @@ def render_fundamental_tab_stock(
             eps_label="近4季EPS",
             eps_val_num=eps_4q_num,
             avg_pe_val=avg_pe_60d,
-            pe_source_note="近60日",
+            pe_source_note=pe_src_note,
             stock_id=stock_id,
             stock_name=stock_name,
             close_disp=close_disp,
@@ -411,11 +406,11 @@ def render_fundamental_tab_stock(
 
     with top_right_card:
         right_card_html = _build_rolling_pe_card_html(
-            title_html="股東權益ROE<span>滾動式</span>預估EPS",
+            title_html="股東權益ROE滾動式預估EPS",
             eps_label="預估未來EPS",
             eps_val_num=est_future_eps_num,
             avg_pe_val=avg_pe_60d,
-            pe_source_note="近60日",
+            pe_source_note=pe_src_note,
             stock_id=stock_id,
             stock_name=stock_name,
             close_disp=close_disp,
@@ -426,9 +421,6 @@ def render_fundamental_tab_stock(
         )
         st.markdown(right_card_html, unsafe_allow_html=True)
 
-    # =========================================================
-    # 下方維持原本左右雙欄：【資產負債簡表 / ROE試算區】與【擴充分析區】
-    # =========================================================
     main_left, main_right = st.columns([1.22, 1.0])
 
     with main_left:
