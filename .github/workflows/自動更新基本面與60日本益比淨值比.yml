@@ -1,0 +1,49 @@
+name: 自動更新基本面與60日本益比淨值比
+
+on:
+  schedule:
+    # 台灣時間 (UTC+8) 每日 18:30 執行（UTC 10:30），證交所與櫃買中心 18:00 已公告完成
+    - cron: '30 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force_refresh_all:
+        description: '是否強制重抓全部富邦股利與稀釋EPS (0=否/增量比對, 1=是)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+
+jobs:
+  update-fundamentals:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. 檢出 GitHub 倉庫程式碼
+        uses: actions/checkout@v4
+
+      - name: 2. 安裝 Python 3.11 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. 安裝必要套件
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas openpyxl requests beautifulsoup4 lxml certifi numpy urllib3
+
+      - name: 4. 抓取上市櫃近60日本益比與淨值比平均
+        run: python 抓取上市櫃近60日本益比淨值比平均.py
+
+      - name: 5. 增量抓取富邦股利合計與完全稀釋EPS並合併CSV
+        env:
+          FORCE_REFRESH_ALL: ${{ github.event.inputs.force_refresh_all || '0' }}
+          FUBON_BATCH_LIMIT: '500'
+        run: python 抓取富邦股利與完全稀釋EPS.py
+
+      - name: 6. 將產出的 CSV 與 2年快取推回 GitHub 倉庫
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/
+          git diff --staged --quiet || git commit -m "自動更新：60日本益比淨值比與富邦股利稀釋EPS總表"
+          git push
