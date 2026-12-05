@@ -1,18 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-檔案名稱：抓取富邦股利與完全稀釋EPS.py
-功能說明：
-1. 讀取根目錄 StockIDs.xlsx（工作表 StockIDs）約 1950 檔股票。
-2. 使用 data/富邦股利與稀釋EPS_fetch_cache.jsonl 作為增量快取（嚴格保留歷史紀錄 2 年 / 730 天，不刪除舊紀錄）：
-   - 若某檔股票在快取中已有最新年度資料，且目前非「財報／股利公告視窗（公告前 5 天起）」，
-     或該檔於本季視窗內已成功更新過，則直接沿用快取，不重複向富邦網站發送請求（避免鎖 IP）。
-   - 若尚未抓取、缺漏、或處於公告視窗內尚未更新，則抓取：
-     (a) https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{代碼}.djhtm -> 股利所屬年度「合計」(股息+股利)
-     (b) https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={代碼} -> 年報「每股盈餘－完全稀釋」
-3. 合併 data/上市櫃60日本益比淨值比平均.csv，產出 APP 專用整合檔：
-   data/基本面與估價總表.csv
-"""
-
 import json
 import os
 import re
@@ -30,7 +16,7 @@ CACHE_JSONL = os.path.join(DATA_DIR, "富邦股利與稀釋EPS_fetch_cache.jsonl
 PE_PB_CSV = os.path.join(DATA_DIR, "上市櫃60日本益比淨值比平均.csv")
 FINAL_CSV = os.path.join(DATA_DIR, "基本面與估價總表.csv")
 STOCK_EXCEL = "StockIDs.xlsx"
-RETENTION_DAYS = 730  # 保留歷史紀錄 2 年
+RETENTION_DAYS = 730
 MAX_FETCH_PER_RUN = int(os.environ.get("FUBON_BATCH_LIMIT", "500"))
 
 
@@ -42,23 +28,18 @@ def _clean_code(val):
 def _clean_num(text):
     if text is None:
         return None
-    s = str(text).replace(",", "").replace("−", "-").replace("－", "-").strip()
-    if not s or s in ("--", "-", "N/A", "nan", "None"):
+    s = str(text).replace(",", "").replace("−", "-").replace("－", "-").replace("—", "-").strip()
+    if not s or s in ("--", "-", "N/A", "nan", "None", ""):
         return None
     try:
-        if "(" in s and ")" in s:
-            return -float(s.replace("(", "").replace(")", ""))
+        if s.startswith("(") and s.endswith(")"):
+            return -float(s[1:-1].strip())
         return float(s)
     except Exception:
         return None
 
 
 def _parse_roc_or_ad_year(text):
-    """
-    將富邦 zcc 表格第一欄的年度轉為 4 位數西元年：
-    - 若為 2~3 位數民國年（如 114、113、98），轉為 +1911（2025、2024、2009）
-    - 若為 4 位數西元年（如 2025、2024），直接回傳
-    """
     if not text:
         return None
     s = str(text).strip()
@@ -82,7 +63,6 @@ def load_target_stocks():
 
 
 def load_cache_2years():
-    """讀取 JSONL 歷史快取，保留近 2 年（730 天）的所有歷史快照"""
     records = []
     latest_by_code = {}
     cutoff_dt = datetime.now() - timedelta(days=RETENTION_DAYS)
@@ -122,14 +102,6 @@ def save_cache_2years(records):
 
 
 def get_announcement_window_tag(now_dt):
-    """
-    台灣上市櫃財報與股利公告視窗（含公告截止日前 5 天起至公告後緩衝期）：
-    - 年度財報 & 董事會股利密集公告：03/26 ~ 04/15
-    - Q1 季報 & 股利旺季：05/10 ~ 05/25
-    - 除權息旺季補齊：06/25 ~ 07/15
-    - Q2 季報：08/09 ~ 08/22
-    - Q3 季報：11/09 ~ 11/22
-    """
     y = now_dt.year
     windows = [
         (f"{y}-ANNUAL", datetime(y, 3, 26), datetime(y, 4, 15)),
@@ -149,131 +121,92 @@ def need_update_stock(code, latest_rec, window_tag, force_all=False):
         return True
     div_map = latest_rec.get("div_map") or {}
     eps_map = latest_rec.get("eps_map") or {}
-    # 若股利為空（例如先前民國年未解析到），自動重抓一次補齊
-    if not div_map:
-        return True
-    if not div_map and not eps_map:
+    if not div_map or not eps_map:
         return True
     if window_tag and latest_rec.get("window_tag") != window_tag:
         return True
     return False
 
 
-def _extract_div_from_cells(cells, target_col_idx=None):
-    """從單一列儲存格萃取 (4位數西元年, 合計數值)"""
-    if not cells:
-        return None, None
-    yr_str = _parse_roc_or_ad_year(cells[0])
-    if not yr_str:
-        return None, None
-
-    # 優先使用表頭鎖定的「合計」欄；若無，嘗試常見欄位索引（7: 股利合計, -2: 倒數第二欄）
-    candidate_indices = []
-    if target_col_idx is not None and 0 <= target_col_idx < len(cells):
-        candidate_indices.append(target_col_idx)
-    if len(cells) >= 8:
-        candidate_indices.append(7)
-    if len(cells) >= 2:
-        candidate_indices.append(len(cells) - 2)
-        candidate_indices.append(len(cells) - 1)
-
-    for idx in candidate_indices:
-        val = _clean_num(cells[idx])
-        if val is not None:
-            return yr_str, round(val, 4)
-
-    # 若仍無數值，嘗試將現金股利小計 + 股票股利小計相加（欄位 3 + 6）
-    if len(cells) >= 7:
-        c_cash = _clean_num(cells[3])
-        c_stk = _clean_num(cells[6])
-        if c_cash is not None or c_stk is not None:
-            return yr_str, round((c_cash or 0.0) + (c_stk or 0.0), 4)
-
-    return None, None
+def _extract_rows_from_soup(soup):
+    rows = []
+    for rb in soup.select("div.table-row"):
+        cells = [c.get_text(" ", strip=True) for c in rb.select("span.table-cell")]
+        if cells:
+            rows.append(cells)
+    if rows:
+        return rows
+    for tr in soup.find_all("tr"):
+        cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+        if cells:
+            rows.append(cells)
+    return rows
 
 
 def fetch_fubon_div_and_diluted_eps(sess, code):
-    """
-    1. zcc_{code}.djhtm -> 抓取「股利所屬年度」與「合計」(股息+股利)
-    2. zcq0.djhtm?b=Y&a={code} -> 抓取年報「每股盈餘－完全稀釋」
-    """
     div_map = {}
     eps_map = {}
 
-    # (A) 股利政策：合計欄位
+    # (A) 股利政策：股利所屬年度「合計」
     url_div = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{code}.djhtm"
     try:
-        r_div = sess.get(url_div, timeout=12, verify=False)
+        r_div = sess.get(url_div, timeout=15, verify=False)
         r_div.encoding = "big5"
         soup_div = BeautifulSoup(r_div.text, "lxml")
+        rows_div = _extract_rows_from_soup(soup_div)
 
-        target_col_idx = None
+        total_col_idx = None
+        for cells in rows_div:
+            for idx, txt in enumerate(cells):
+                if "合計" in txt and ("股利" in txt or idx >= 6 or txt.strip() == "合計"):
+                    total_col_idx = idx
+                    break
+            if total_col_idx is not None:
+                break
 
-        # 支援 div.table-row 與 tr 兩種版型
-        row_blocks = soup_div.select("div.table-row")
-        if row_blocks:
-            for rb in row_blocks:
-                cells = [c.get_text(" ", strip=True) for c in rb.select("span.table-cell")]
-                if not cells:
-                    continue
-                if "合計" in cells:
-                    for idx_c, txt_c in enumerate(cells):
-                        if "合計" in txt_c:
-                            target_col_idx = idx_c
-                yr_str, val_num = _extract_div_from_cells(cells, target_col_idx)
-                if yr_str and val_num is not None:
-                    div_map[yr_str] = val_num
-
-        if not div_map:
-            for tr in soup_div.find_all("tr"):
-                cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-                if not cells:
-                    continue
-                if "合計" in cells:
-                    for idx_c, txt_c in enumerate(cells):
-                        if "合計" in txt_c:
-                            target_col_idx = idx_c
-                yr_str, val_num = _extract_div_from_cells(cells, target_col_idx)
-                if yr_str and val_num is not None:
-                    div_map[yr_str] = val_num
-    except Exception:
-        pass
+        for cells in rows_div:
+            yr_str = _parse_roc_or_ad_year(cells[0])
+            if not yr_str:
+                continue
+            val = None
+            if total_col_idx is not None and total_col_idx < len(cells):
+                val = _clean_num(cells[total_col_idx])
+            if val is None and len(cells) >= 8:
+                val = _clean_num(cells[7])
+            if val is None and len(cells) >= 7:
+                c_cash = _clean_num(cells[3])
+                c_stk = _clean_num(cells[6])
+                if c_cash is not None or c_stk is not None:
+                    val = (c_cash or 0.0) + (c_stk or 0.0)
+            if val is not None:
+                div_map[yr_str] = round(val, 4)
+    except Exception as e:
+        print(f"[{code}] 抓取股利失敗: {e}")
 
     # (B) 年報損益表：每股盈餘－完全稀釋
     url_eps = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={code}"
     try:
-        r_eps = sess.get(url_eps, timeout=12, verify=False)
+        r_eps = sess.get(url_eps, timeout=15, verify=False)
         r_eps.encoding = "big5"
         soup_eps = BeautifulSoup(r_eps.text, "lxml")
+        rows_eps = _extract_rows_from_soup(soup_eps)
 
         years_hdr = []
         diluted_vals = []
-
-        row_blocks = soup_eps.select("div.table-row")
-        if row_blocks:
-            for rb in row_blocks:
-                cells = [c.get_text(" ", strip=True) for c in rb.select("span.table-cell")]
-                if not cells:
-                    continue
-                if "期別" in cells[0]:
-                    years_hdr = [_parse_roc_or_ad_year(x) or "" for x in cells[1:]]
-                elif "每股盈餘－完全稀釋" in cells[0] or "每股盈餘-完全稀釋" in cells[0] or "完全稀釋" in cells[0]:
-                    diluted_vals = [_clean_num(x) for x in cells[1:]]
-        else:
-            for tr in soup_eps.find_all("tr"):
-                cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-                if not cells:
-                    continue
-                if "期別" in cells[0]:
-                    years_hdr = [_parse_roc_or_ad_year(x) or "" for x in cells[1:]]
-                elif "每股盈餘－完全稀釋" in cells[0] or "每股盈餘-完全稀釋" in cells[0] or "完全稀釋" in cells[0]:
-                    diluted_vals = [_clean_num(x) for x in cells[1:]]
+        for cells in rows_eps:
+            first_col = cells[0] if cells else ""
+            if any(k in first_col for k in ("期別", "年度")):
+                parsed_yrs = [_parse_roc_or_ad_year(x) or "" for x in cells[1:]]
+                if sum(1 for y in parsed_yrs if len(y) == 4) >= 2:
+                    years_hdr = parsed_yrs
+            elif "完全稀釋" in first_col:
+                diluted_vals = [_clean_num(x) for x in cells[1:]]
 
         for yr_s, ep_v in zip(years_hdr, diluted_vals):
             if len(yr_s) == 4 and ep_v is not None:
                 eps_map[yr_s] = round(ep_v, 2)
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[{code}] 抓取完全稀釋EPS失敗: {e}")
 
     return div_map, eps_map
 
@@ -285,8 +218,8 @@ def export_merged_csv(target_stocks, latest_by_code):
             df_pe = pd.read_csv(PE_PB_CSV, dtype={"代碼": str})
             df_pe["代碼"] = df_pe["代碼"].apply(_clean_code)
             pe_pb_map = df_pe.set_index("代碼").to_dict(orient="index")
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"讀取 {PE_PB_CSV} 失敗: {e}")
 
     all_div_years = set()
     for rec in latest_by_code.values():
@@ -298,11 +231,15 @@ def export_merged_csv(target_stocks, latest_by_code):
     yr_cols = [str(latest_yr - i) for i in range(5)]
 
     rows = []
+    updated_cnt = 0
     for code, name in target_stocks:
         pe_info = pe_pb_map.get(code, {})
         rec = latest_by_code.get(code, {})
         d_map = rec.get("div_map") or {}
         e_map = rec.get("eps_map") or {}
+        has_data = bool(d_map or e_map)
+        if has_data:
+            updated_cnt += 1
 
         row = {
             "代碼": code,
@@ -319,12 +256,12 @@ def export_merged_csv(target_stocks, latest_by_code):
         for idx, y_str in enumerate(yr_cols):
             row[f"稀釋EPS_Y{idx+1}_{y_str}"] = e_map.get(y_str, "")
         row["富邦更新時間"] = rec.get("fetched_at", "")
-        row["資料狀態"] = "已更新" if (d_map or e_map) else "尚無資料"
+        row["資料狀態"] = "已更新" if has_data else "尚無資料"
         rows.append(row)
 
     df_final = pd.DataFrame(rows)
     df_final.to_csv(FINAL_CSV, index=False, encoding="utf-8-sig")
-    print(f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔）")
+    print(f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，已更新 {updated_cnt} 檔）")
 
 
 def main():
@@ -338,7 +275,7 @@ def main():
 
     sess = requests.Session()
     sess.headers.update({
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         "Referer": "https://fubon-ebrokerdj.fbs.com.tw/",
     })
 
