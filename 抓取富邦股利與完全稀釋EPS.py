@@ -39,18 +39,34 @@ def _clean_num(text):
         return None
 
 
+def _is_valid_year(yr_int):
+    max_yr = datetime.now().year + 1
+    return 2000 <= yr_int <= max_yr
+
+
 def _parse_roc_or_ad_year(text):
+    """
+    嚴格解析 4 位數西元年或合理民國年（民國 89 年起），
+    避免誤把非年份數值加 1911 變成 2073 等異常年份。
+    """
     if not text:
         return None
     s = str(text).strip()
+    # 排除日期格式（如 2026/12/04 或 115/12/04）
+    if re.search(r"\d{2,4}[/-]\d{1,2}[/-]\d{1,2}", s):
+        return None
+
     m_ad = re.search(r"\b(20\d{2}|19\d{2})\b", s)
     if m_ad:
-        return m_ad.group(1)
-    m_roc = re.search(r"\b(\d{2,3})\b", s)
+        yr = int(m_ad.group(1))
+        return str(yr) if _is_valid_year(yr) else None
+
+    m_roc = re.search(r"(?:民國)?\s*(\d{2,3})\s*年?", s)
     if m_roc:
-        yr = int(m_roc.group(1)) + 1911
-        if 2000 <= yr <= 2099:
-            return str(yr)
+        roc_val = int(m_roc.group(1))
+        if 89 <= roc_val <= 120:
+            yr = roc_val + 1911
+            return str(yr) if _is_valid_year(yr) else None
     return None
 
 
@@ -85,6 +101,17 @@ def load_cache_2years():
                         except Exception:
                             keep = True
                     if keep:
+                        # 過濾掉快取中可能存在的異常年份鍵值（如 2073）
+                        clean_div = {
+                            k: v for k, v in (obj.get("div_map") or {}).items()
+                            if str(k).isdigit() and _is_valid_year(int(k))
+                        }
+                        clean_eps = {
+                            k: v for k, v in (obj.get("eps_map") or {}).items()
+                            if str(k).isdigit() and _is_valid_year(int(k))
+                        }
+                        obj["div_map"] = clean_div
+                        obj["eps_map"] = clean_eps
                         records.append(obj)
                         cid = _clean_code(obj.get("stock_id", ""))
                         if cid:
@@ -224,42 +251,45 @@ def export_merged_csv(target_stocks, latest_by_code):
     else:
         print(f"找不到 {PE_PB_CSV}")
 
-    all_div_years = set()
+    all_years = set()
     for rec in latest_by_code.values():
-        all_div_years.update((rec.get("div_map") or {}).keys())
-    if all_div_years:
-        latest_yr = max(int(y) for y in all_div_years if y.isdigit())
+        for k in (rec.get("div_map") or {}).keys():
+            if str(k).isdigit() and _is_valid_year(int(k)):
+                all_years.add(int(k))
+        for k in (rec.get("eps_map") or {}).keys():
+            if str(k).isdigit() and _is_valid_year(int(k)):
+                all_years.add(int(k))
+
+    if all_years:
+        latest_yr = max(all_years)
     else:
         latest_yr = datetime.now().year - 1
+
     yr_cols = [str(latest_yr - i) for i in range(5)]
 
     rows = []
-    updated_cnt = 0
-    pe_hit_cnt = 0
-    pb_hit_cnt = 0
+    div_ok_cnt = 0
+    eps_ok_cnt = 0
 
     for code, name in target_stocks:
         pe_info = pe_pb_map.get(code, {})
         rec = latest_by_code.get(code, {})
         d_map = rec.get("div_map") or {}
         e_map = rec.get("eps_map") or {}
-        has_data = bool(d_map or e_map)
-        if has_data:
-            updated_cnt += 1
 
-        avg_pe = pe_info.get("近60日平均本益比", "")
-        avg_pb = pe_info.get("近60日平均淨值比", "")
-        if str(avg_pe).strip() != "":
-            pe_hit_cnt += 1
-        if str(avg_pb).strip() != "":
-            pb_hit_cnt += 1
+        has_div = any(d_map.get(y) not in (None, "") for y in yr_cols)
+        has_eps = any(e_map.get(y) not in (None, "") for y in yr_cols)
+        if has_div:
+            div_ok_cnt += 1
+        if has_eps:
+            eps_ok_cnt += 1
 
         row = {
             "代碼": code,
             "名稱": name,
             "市場別": pe_info.get("市場別", ""),
-            "近60日平均本益比": avg_pe,
-            "近60日平均淨值比": avg_pb,
+            "近60日平均本益比": pe_info.get("近60日平均本益比", ""),
+            "近60日平均淨值比": pe_info.get("近60日平均淨值比", ""),
             "最新殖利率": pe_info.get("最新殖利率", ""),
             "PEPB截止日": pe_info.get("資料截止日", ""),
             "基準最新年度": str(latest_yr),
@@ -269,14 +299,14 @@ def export_merged_csv(target_stocks, latest_by_code):
         for idx, y_str in enumerate(yr_cols):
             row[f"稀釋EPS_Y{idx+1}_{y_str}"] = e_map.get(y_str, "")
         row["富邦更新時間"] = rec.get("fetched_at", "")
-        row["資料狀態"] = "已更新" if has_data else "尚無資料"
+        row["資料狀態"] = "已更新" if (has_div or has_eps) else "尚無資料"
         rows.append(row)
 
     df_final = pd.DataFrame(rows)
     df_final.to_csv(FINAL_CSV, index=False, encoding="utf-8-sig")
     print(
-        f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，富邦已更新 {updated_cnt} 檔，"
-        f"有近60日PE {pe_hit_cnt} 檔、有近60日PB {pb_hit_cnt} 檔）"
+        f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，基準最新年度={latest_yr}，"
+        f"有股利 {div_ok_cnt} 檔、有稀釋EPS {eps_ok_cnt} 檔）"
     )
 
 
@@ -296,6 +326,7 @@ def main():
     })
 
     fetched_cnt = 0
+    non_empty_cnt = 0
     for code, name in target_stocks:
         if fetched_cnt >= MAX_FETCH_PER_RUN:
             print(f"已達單次安全抓取上限 {MAX_FETCH_PER_RUN} 檔，其餘將於下次排程接續增量補齊。")
@@ -307,6 +338,8 @@ def main():
 
         div_map, eps_map = fetch_fubon_div_and_diluted_eps(sess, code)
         fetched_cnt += 1
+        if div_map or eps_map:
+            non_empty_cnt += 1
 
         final_div = div_map if div_map else (prev_rec.get("div_map", {}) if prev_rec else {})
         final_eps = eps_map if eps_map else (prev_rec.get("eps_map", {}) if prev_rec else {})
@@ -323,11 +356,12 @@ def main():
         latest_by_code[code] = new_rec
 
         if fetched_cnt % 50 == 0:
-            print(f"已增量抓取 {fetched_cnt} 檔...")
+            print(f"已增量抓取 {fetched_cnt} 檔（本批成功抓到股利/EPS {non_empty_cnt} 檔）...")
             save_cache_2years(history_records)
 
         time.sleep(0.45)
 
+    print(f"本輪抓取完成：共請求 {fetched_cnt} 檔，成功取得股利/EPS {non_empty_cnt} 檔。")
     save_cache_2years(history_records)
     export_merged_csv(target_stocks, latest_by_code)
 
