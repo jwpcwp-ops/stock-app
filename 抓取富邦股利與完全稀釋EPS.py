@@ -218,8 +218,11 @@ def export_merged_csv(target_stocks, latest_by_code):
             df_pe = pd.read_csv(PE_PB_CSV, dtype={"代碼": str})
             df_pe["代碼"] = df_pe["代碼"].apply(_clean_code)
             pe_pb_map = df_pe.set_index("代碼").to_dict(orient="index")
+            print(f"已載入 {PE_PB_CSV} 共 {len(pe_pb_map)} 檔")
         except Exception as e:
             print(f"讀取 {PE_PB_CSV} 失敗: {e}")
+    else:
+        print(f"找不到 {PE_PB_CSV}")
 
     all_div_years = set()
     for rec in latest_by_code.values():
@@ -232,6 +235,9 @@ def export_merged_csv(target_stocks, latest_by_code):
 
     rows = []
     updated_cnt = 0
+    pe_hit_cnt = 0
+    pb_hit_cnt = 0
+
     for code, name in target_stocks:
         pe_info = pe_pb_map.get(code, {})
         rec = latest_by_code.get(code, {})
@@ -241,12 +247,19 @@ def export_merged_csv(target_stocks, latest_by_code):
         if has_data:
             updated_cnt += 1
 
+        avg_pe = pe_info.get("近60日平均本益比", "")
+        avg_pb = pe_info.get("近60日平均淨值比", "")
+        if str(avg_pe).strip() != "":
+            pe_hit_cnt += 1
+        if str(avg_pb).strip() != "":
+            pb_hit_cnt += 1
+
         row = {
             "代碼": code,
             "名稱": name,
             "市場別": pe_info.get("市場別", ""),
-            "近60日平均本益比": pe_info.get("近60日平均本益比", ""),
-            "近60日平均淨值比": pe_info.get("近60日平均淨值比", ""),
+            "近60日平均本益比": avg_pe,
+            "近60日平均淨值比": avg_pb,
             "最新殖利率": pe_info.get("最新殖利率", ""),
             "PEPB截止日": pe_info.get("資料截止日", ""),
             "基準最新年度": str(latest_yr),
@@ -261,7 +274,10 @@ def export_merged_csv(target_stocks, latest_by_code):
 
     df_final = pd.DataFrame(rows)
     df_final.to_csv(FINAL_CSV, index=False, encoding="utf-8-sig")
-    print(f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，已更新 {updated_cnt} 檔）")
+    print(
+        f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，富邦已更新 {updated_cnt} 檔，"
+        f"有近60日PE {pe_hit_cnt} 檔、有近60日PB {pb_hit_cnt} 檔）"
+    )
 
 
 def main():

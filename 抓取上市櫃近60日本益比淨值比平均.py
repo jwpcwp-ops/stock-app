@@ -1,15 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-檔案名稱：抓取上市櫃近60日本益比與淨值比平均.py
-功能說明：
-1. 讀取根目錄 StockIDs.xlsx（工作表 StockIDs）約 1950 檔股票代碼。
-2. 抓取上市 (TWSE) 與上櫃 (TPEx) 每日收盤後的「本益比 (PE)」與「股價淨值比 (PB)」。
-3. 增量累積近 60 個交易日資料於 data/pe_pb_history_60d.json（僅保留近 75 個交易日避免檔案膨脹），
-   首次執行若歷史不足 60 日，會自動往前補抓過去約 65 個交易日的全市場日報。
-4. 計算每檔股票近 60 日有效交易日的「平均本益比」與「平均淨值比」，
-   輸出至 data/上市櫃60日本益比淨值比平均.csv。
-"""
-
 import json
 import os
 import ssl
@@ -44,7 +33,7 @@ def _to_float(val):
     if val is None:
         return None
     s = str(val).replace(",", "").strip()
-    if not s or s in ("-", "--", "N/A", "nan", "None"):
+    if not s or s in ("-", "--", "N/A", "nan", "None", ""):
         return None
     try:
         v = float(s)
@@ -61,7 +50,7 @@ def load_target_stocks():
     return dict(zip(df["代碼"], df["名稱"]))
 
 
-def _http_get_json(url, headers=None, timeout=12):
+def _http_get_json(url, headers=None, timeout=15):
     req = urllib.request.Request(
         url,
         headers=headers
@@ -76,7 +65,6 @@ def _http_get_json(url, headers=None, timeout=12):
 
 
 def fetch_twse_day(ymd_str):
-    """抓取證交所指定日期 (YYYYMMDD) 全市場本益比與淨值比"""
     url = f"https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date={ymd_str}&selectType=ALL&response=json"
     result = {}
     try:
@@ -111,7 +99,6 @@ def fetch_twse_day(ymd_str):
 
 
 def fetch_tpex_day(dt_obj):
-    """抓取櫃買中心指定日期全市場本益比與淨值比（支援新版/舊版 API）"""
     roc_y = dt_obj.year - 1911
     roc_date = f"{roc_y}/{dt_obj.month:02d}/{dt_obj.day:02d}"
     ad_date = dt_obj.strftime("%Y/%m/%d")
@@ -142,7 +129,6 @@ def fetch_tpex_day(dt_obj):
                 if not isinstance(row, list) or len(row) < 7:
                     continue
                 code = _clean_code(row[0])
-                # 櫃買欄位順序通常為：[0]代號, [1]名稱, [2]本益比, [3]每股股利, [4]股利年度, [5]殖利率(%), [6]股價淨值比
                 pe = _to_float(row[2])
                 yld = _to_float(row[5])
                 pb = _to_float(row[6])
@@ -159,7 +145,11 @@ def load_history():
     if os.path.exists(HISTORY_JSON):
         try:
             with open(HISTORY_JSON, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+                if isinstance(data, dict):
+                    data.setdefault("twse", {})
+                    data.setdefault("tpex", {})
+                    return data
         except Exception:
             pass
     return {"twse": {}, "tpex": {}}
@@ -182,9 +172,8 @@ def main():
     target_codes = set(target_map.keys())
     hist = load_history()
 
-    # 若歷史不足 60 個交易日，往前掃描約 100 個日曆天補齊；若已足夠，僅掃描近 7 天增量更新
     need_backfill = (len(hist.get("twse", {})) < WINDOW_DAYS) or (len(hist.get("tpex", {})) < WINDOW_DAYS)
-    lookback_days = 105 if need_backfill else 7
+    lookback_days = 110 if need_backfill else 7
 
     today = datetime.now()
     for offset in range(lookback_days):
@@ -216,6 +205,9 @@ def main():
     tpex_dates = sorted(hist.get("tpex", {}).keys())[-WINDOW_DAYS:]
 
     rows_out = []
+    pe_cnt_ok = 0
+    pb_cnt_ok = 0
+
     for code in sorted(target_codes):
         name = target_map.get(code, "")
         market = ""
@@ -224,7 +216,6 @@ def main():
         latest_yield = None
         as_of_date = ""
 
-        # 優先檢查上市，若無則檢查上櫃
         twse_hits = [d for d in twse_dates if code in hist["twse"].get(d, {})]
         tpex_hits = [d for d in tpex_dates if code in hist["tpex"].get(d, {})]
 
@@ -251,8 +242,12 @@ def main():
                 if rec.get("yield") is not None:
                     latest_yield = float(rec["yield"])
 
-        avg_pe = round(float(np.mean(pe_vals)), 2) if len(pe_vals) >= WINDOW_DAYS else None
-        avg_pb = round(float(np.mean(pb_vals)), 2) if len(pb_vals) >= WINDOW_DAYS else None
+        avg_pe = round(float(np.mean(pe_vals)), 2) if pe_vals else None
+        avg_pb = round(float(np.mean(pb_vals)), 2) if pb_vals else None
+        if avg_pe is not None:
+            pe_cnt_ok += 1
+        if avg_pb is not None:
+            pb_cnt_ok += 1
 
         rows_out.append({
             "代碼": code,
@@ -268,7 +263,7 @@ def main():
 
     df_out = pd.DataFrame(rows_out)
     df_out.to_csv(OUTPUT_CSV, index=False, encoding="utf-8-sig")
-    print(f"完成輸出：{OUTPUT_CSV}（共 {len(df_out)} 檔）")
+    print(f"完成輸出：{OUTPUT_CSV}（共 {len(df_out)} 檔，有PE {pe_cnt_ok} 檔、有PB {pb_cnt_ok} 檔）")
 
 
 if __name__ == "__main__":
