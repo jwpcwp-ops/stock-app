@@ -2298,7 +2298,7 @@ def render_fundamental_tab_stock(
           <td class="f2-dark-val">{div_vals_5y[4]}</td>
         </tr>
         <tr>
-          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS(稀釋)</a></td>
           <td class="f2-dark-val">{eps_vals_5y[0]}</td>
           <td class="f2-dark-val">{eps_vals_5y[1]}</td>
           <td class="f2-dark-val">{eps_vals_5y[2]}</td>
