@@ -1557,6 +1557,18 @@ def _fetch_fubon_fig1_bundle(code):
                     cur = cur.find_next_sibling("td")
 
                 if len(n1_list) >= 7:
+                    raw_total = _clean_num_fubon(n1_list[6])
+                    # 無條件捨去至小數點後 2 位（不四捨五入，例如 25.1235 -> 25.12）
+                    trunc_total = int(raw_total * 100.0) / 100.0
+                    div_map[yr_digits] = trunc_total
+                    if yr_digits not in div_years:
+                        div_years.append(yr_digits)
+
+        div_years.sort(reverse=True)
+    except Exception:
+        pass
+
+                if len(n1_list) >= 7:
                     # n1_list[6] 為該年度「合計」欄（0:現金盈餘, 1:現金公積, 2:現金小計, 3:股票盈餘, 4:股票公積, 5:股票小計, 6:合計, 7:員工配股率）
                     div_map[yr_digits] = _clean_num_fubon(n1_list[6])
                     if yr_digits not in div_years:
