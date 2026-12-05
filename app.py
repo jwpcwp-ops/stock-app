@@ -1534,7 +1534,7 @@ def _fetch_fubon_fig1_bundle(code):
                 break
     except Exception:
         pass
-  
+
     try:
         r_d = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
@@ -1542,136 +1542,13 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        soup_d = BeautifulSoup(r_d.text, "lxml")
-
-        rows_d = soup_d.select("div.table-row")
-        if rows_d:
-            for r_el in rows_d:
-                cells_d = [
-                    sp.get_text(" ", strip=True)
-                    for sp in r_el.select("span.table-cell")
-                ]
-                cells_d = [c for c in cells_d if c != ""]
-                if len(cells_d) < 2:
-                    continue
-                yr_digits = "".join(ch for ch in cells_d[0] if ch.isdigit())
-                if len(yr_digits) == 4:
-                    num_cands = []
-                    for c_val in reversed(cells_d[1:]):
-                        c_clean = c_val.replace("%", "").strip()
-                        if c_clean in ("", "-", "--", "N/A"):
-                            continue
-                        try:
-                            float(
-                                c_clean.replace(",", "")
-                                .replace("(", "-")
-                                .replace(")", "")
-                            )
-                            num_cands.append(c_clean)
-                        except Exception:
-                            continue
-                    if num_cands:
-                        div_map[yr_digits] = _clean_num_fubon(num_cands[0])
-                        if yr_digits not in div_years:
-                            div_years.append(yr_digits)
-        else:
-            for tr_el in soup_d.find_all("tr"):
-                cells_d = [
-                    c.get_text(" ", strip=True)
-                    for c in tr_el.find_all(["td", "th"])
-                ]
-                cells_d = [c for c in cells_d if c != ""]
-                if len(cells_d) < 2:
-                    continue
-                yr_digits = "".join(ch for ch in cells_d[0] if ch.isdigit())
-                if len(yr_digits) == 4:
-                    num_cands = []
-                    for c_val in reversed(cells_d[1:]):
-                        c_clean = c_val.replace("%", "").strip()
-                        if c_clean in ("", "-", "--", "N/A"):
-                            continue
-                        try:
-                            float(
-                                c_clean.replace(",", "")
-                                .replace("(", "-")
-                                .replace(")", "")
-                            )
-                            num_cands.append(c_clean)
-                        except Exception:
-                            continue
-                    if num_cands:
-                        div_map[yr_digits] = _clean_num_fubon(num_cands[0])
-                        if yr_digits not in div_years:
-                            div_years.append(yr_digits)
-
-        div_years.sort(reverse=True)
-    except Exception:
-        pass
-        for td in soup_d.find_all("td", class_="t3n0"):
+        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
             yr_txt = td.get_text(strip=True)
             yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
             if len(yr_digits) == 4:
-                parent_tr = td.find_parent("tr")
-                row_tds = parent_tr.find_all("td") if parent_tr else []
-                total_val = None
-                if total_col_idx is not None and total_col_idx < len(row_tds):
-                    total_val = _clean_num_fubon(row_tds[total_col_idx].get_text())
-                elif len(row_tds) >= 8:
-                    total_val = _clean_num_fubon(row_tds[7].get_text())
-                else:
-                    vt = td.find_next_sibling("td", class_="t3n1")
-                    if vt:
-                        total_val = _clean_num_fubon(vt.get_text())
-
-                if total_val is not None:
-                    div_map[yr_digits] = total_val
-                    if yr_digits not in div_years:
-                        div_years.append(yr_digits)
-        div_years.sort(reverse=True)
-    except Exception:
-        pass
-        for td in soup_d.find_all("td", class_="t3n0"):
-            yr_txt = td.get_text(strip=True)
-            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
-            if len(yr_digits) == 4:
-                parent_tr = td.find_parent("tr")
-                row_tds = parent_tr.find_all("td") if parent_tr else []
-                total_val = None
-                if total_col_idx is not None and total_col_idx < len(row_tds):
-                    total_val = _clean_num_fubon(row_tds[total_col_idx].get_text())
-                elif len(row_tds) >= 8:
-                    total_val = _clean_num_fubon(row_tds[7].get_text())
-                else:
-                    vt = td.find_next_sibling("td", class_="t3n1")
-                    if vt:
-                        total_val = _clean_num_fubon(vt.get_text())
-
-                if total_val is not None:
-                    div_map[yr_digits] = total_val
-                    if yr_digits not in div_years:
-                        div_years.append(yr_digits)
-        div_years.sort(reverse=True)
-    except Exception:
-        pass
-
-        for td in soup_d.find_all("td", class_="t3n0"):
-            yr_txt = td.get_text(strip=True)
-            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
-            if len(yr_digits) == 4:
-                parent_tr = td.find_parent("tr")
-                row_tds = parent_tr.find_all("td") if parent_tr else []
-                total_val = None
-                if total_col_idx is not None and total_col_idx < len(row_tds):
-                    total_val = _clean_num_fubon(row_tds[total_col_idx].get_text())
-                elif len(row_tds) >= 8:
-                    total_val = _clean_num_fubon(row_tds[7].get_text())
-                else:
-                    vt = td.find_next_sibling("td", class_="t3n1")
-                    if vt:
-                        total_val = _clean_num_fubon(vt.get_text())
-
-                if total_val is not None:
-                    div_map[yr_digits] = total_val
+                vt = td.find_next_sibling("td", class_="t3n1")
+                if vt:
+                    div_map[yr_digits] = _clean_num_fubon(vt.get_text())
                     if yr_digits not in div_years:
                         div_years.append(yr_digits)
         div_years.sort(reverse=True)
