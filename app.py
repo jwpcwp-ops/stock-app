@@ -1542,19 +1542,29 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
-            yr_txt = td.get_text(strip=True)
-            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
+        soup_d = BeautifulSoup(r_d.text, "lxml")
+
+        for td in soup_d.find_all("td", class_="t3n0"):
+            yr_digits = "".join(ch for ch in td.get_text(strip=True) if ch.isdigit())
             if len(yr_digits) == 4:
-                vt = td.find_next_sibling("td", class_="t3n1")
-                if vt:
-                    div_map[yr_digits] = _clean_num_fubon(vt.get_text())
+                n1_list = []
+                cur = td.find_next_sibling("td")
+                while cur is not None and len(n1_list) < 8:
+                    if "t3n0" in (cur.get("class") or []):
+                        break
+                    if "t3n1" in (cur.get("class") or []):
+                        n1_list.append(cur.get_text(strip=True))
+                    cur = cur.find_next_sibling("td")
+
+                if len(n1_list) >= 7:
+                    # n1_list[6] 為該年度「合計」欄（0:現金盈餘, 1:現金公積, 2:現金小計, 3:股票盈餘, 4:股票公積, 5:股票小計, 6:合計, 7:員工配股率）
+                    div_map[yr_digits] = _clean_num_fubon(n1_list[6])
                     if yr_digits not in div_years:
                         div_years.append(yr_digits)
+
         div_years.sort(reverse=True)
     except Exception:
         pass
-
     try:
         r_yr = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcqa/zcqa_{cid}.djhtm",
