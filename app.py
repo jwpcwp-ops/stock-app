@@ -1535,7 +1535,7 @@ def _fetch_fubon_fig1_bundle(code):
     except Exception:
         pass
   
-  try:
+   try:
         r_d = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
             verify=False,
