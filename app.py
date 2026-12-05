@@ -1535,20 +1535,44 @@ def _fetch_fubon_fig1_bundle(code):
     except Exception:
         pass
 
-    try:
+   try:
         r_d = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
             verify=False,
             timeout=10,
         )
         r_d.encoding = "big5"
-        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
+        soup_d = BeautifulSoup(r_d.text, "lxml")
+
+        total_col_idx = None
+        for tr_el in soup_d.find_all("tr"):
+            hdr_cells = [c.get_text(strip=True) for c in tr_el.find_all(["td", "th"])]
+            if "合計" in hdr_cells and ("股利所屬年度" in hdr_cells or "現金股利" in hdr_cells or "股票股利" in hdr_cells):
+                for idx_h, h_txt in enumerate(hdr_cells):
+                    if h_txt == "合計":
+                        total_col_idx = idx_h
+                        break
+                if total_col_idx is not None:
+                    break
+
+        for td in soup_d.find_all("td", class_="t3n0"):
             yr_txt = td.get_text(strip=True)
             yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
             if len(yr_digits) == 4:
-                vt = td.find_next_sibling("td", class_="t3n1")
-                if vt:
-                    div_map[yr_digits] = _clean_num_fubon(vt.get_text())
+                parent_tr = td.find_parent("tr")
+                row_tds = parent_tr.find_all("td") if parent_tr else []
+                total_val = None
+                if total_col_idx is not None and total_col_idx < len(row_tds):
+                    total_val = _clean_num_fubon(row_tds[total_col_idx].get_text())
+                elif len(row_tds) >= 8:
+                    total_val = _clean_num_fubon(row_tds[7].get_text())
+                else:
+                    vt = td.find_next_sibling("td", class_="t3n1")
+                    if vt:
+                        total_val = _clean_num_fubon(vt.get_text())
+
+                if total_val is not None:
+                    div_map[yr_digits] = total_val
                     if yr_digits not in div_years:
                         div_years.append(yr_digits)
         div_years.sort(reverse=True)
