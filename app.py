@@ -1544,17 +1544,69 @@ def _fetch_fubon_fig1_bundle(code):
         r_d.encoding = "big5"
         soup_d = BeautifulSoup(r_d.text, "lxml")
 
-        total_col_idx = None
-        for tr_el in soup_d.find_all("tr"):
-            hdr_cells = [c.get_text(strip=True) for c in tr_el.find_all(["td", "th"])]
-            if "合計" in hdr_cells and ("股利所屬年度" in hdr_cells or "現金股利" in hdr_cells or "股票股利" in hdr_cells):
-                for idx_h, h_txt in enumerate(hdr_cells):
-                    if h_txt == "合計":
-                        total_col_idx = idx_h
-                        break
-                if total_col_idx is not None:
-                    break
+        rows_d = soup_d.select("div.table-row")
+        if rows_d:
+            for r_el in rows_d:
+                cells_d = [
+                    sp.get_text(" ", strip=True)
+                    for sp in r_el.select("span.table-cell")
+                ]
+                cells_d = [c for c in cells_d if c != ""]
+                if len(cells_d) < 2:
+                    continue
+                yr_digits = "".join(ch for ch in cells_d[0] if ch.isdigit())
+                if len(yr_digits) == 4:
+                    num_cands = []
+                    for c_val in reversed(cells_d[1:]):
+                        c_clean = c_val.replace("%", "").strip()
+                        if c_clean in ("", "-", "--", "N/A"):
+                            continue
+                        try:
+                            float(
+                                c_clean.replace(",", "")
+                                .replace("(", "-")
+                                .replace(")", "")
+                            )
+                            num_cands.append(c_clean)
+                        except Exception:
+                            continue
+                    if num_cands:
+                        div_map[yr_digits] = _clean_num_fubon(num_cands[0])
+                        if yr_digits not in div_years:
+                            div_years.append(yr_digits)
+        else:
+            for tr_el in soup_d.find_all("tr"):
+                cells_d = [
+                    c.get_text(" ", strip=True)
+                    for c in tr_el.find_all(["td", "th"])
+                ]
+                cells_d = [c for c in cells_d if c != ""]
+                if len(cells_d) < 2:
+                    continue
+                yr_digits = "".join(ch for ch in cells_d[0] if ch.isdigit())
+                if len(yr_digits) == 4:
+                    num_cands = []
+                    for c_val in reversed(cells_d[1:]):
+                        c_clean = c_val.replace("%", "").strip()
+                        if c_clean in ("", "-", "--", "N/A"):
+                            continue
+                        try:
+                            float(
+                                c_clean.replace(",", "")
+                                .replace("(", "-")
+                                .replace(")", "")
+                            )
+                            num_cands.append(c_clean)
+                        except Exception:
+                            continue
+                    if num_cands:
+                        div_map[yr_digits] = _clean_num_fubon(num_cands[0])
+                        if yr_digits not in div_years:
+                            div_years.append(yr_digits)
 
+        div_years.sort(reverse=True)
+    except Exception:
+        pass
         for td in soup_d.find_all("td", class_="t3n0"):
             yr_txt = td.get_text(strip=True)
             yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
