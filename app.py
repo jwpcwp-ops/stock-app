@@ -1476,6 +1476,9 @@ def _fetch_fubon_fig1_bundle(code):
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
         "div_map": {},
+        "div_years": [],
+        "eps_y_map": {},
+        "eps_y_years": [],
         "eps_y_list": [],
         "eps_4q_sum": None,
     }
@@ -1493,6 +1496,9 @@ def _fetch_fubon_fig1_bundle(code):
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
     div_map = {}
+    div_years = []
+    eps_y_map = {}
+    eps_y_years = []
     eps_y_list = []
 
     try:
@@ -1538,10 +1544,14 @@ def _fetch_fubon_fig1_bundle(code):
         r_d.encoding = "big5"
         for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
             yr_txt = td.get_text(strip=True)
-            if yr_txt:
+            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
+            if len(yr_digits) == 4:
                 vt = td.find_next_sibling("td", class_="t3n1")
                 if vt:
-                    div_map[yr_txt] = _clean_num_fubon(vt.get_text())
+                    div_map[yr_digits] = _clean_num_fubon(vt.get_text())
+                    if yr_digits not in div_years:
+                        div_years.append(yr_digits)
+        div_years.sort(reverse=True)
     except Exception:
         pass
 
@@ -1552,13 +1562,32 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_yr.encoding = "big5"
-        y_lb = BeautifulSoup(r_yr.text, "lxml").find("span", string="每股盈餘－完全稀釋")
+        soup_yr = BeautifulSoup(r_yr.text, "lxml")
+        for row_el in soup_yr.find_all(["div", "tr"]):
+            row_txt = row_el.get_text(" ", strip=True)
+            if "期別" in row_txt:
+                cells_p = row_el.find_all(["span", "td"])
+                yr_cands = [
+                    "".join(ch for ch in c.get_text(strip=True) if ch.isdigit())
+                    for c in cells_p
+                ]
+                yr_cands = [y for y in yr_cands if len(y) == 4]
+                if yr_cands:
+                    eps_y_years = list(dict.fromkeys(yr_cands))
+                    break
+
+        y_lb = soup_yr.find("span", string="每股盈餘－完全稀釋")
+        if not y_lb:
+            y_lb = soup_yr.find("span", string=lambda s: s and "每股盈餘" in s)
         if y_lb and y_lb.find_parent():
             eps_y_list = [
                 c.get_text(strip=True)
                 for c in y_lb.find_parent().find_all("span", class_="table-cell")
                 if "每股盈餘" not in c.get_text()
             ]
+            for idx_y, y_str in enumerate(eps_y_years):
+                if idx_y < len(eps_y_list):
+                    eps_y_map[y_str] = _clean_num_fubon(eps_y_list[idx_y])
     except Exception:
         pass
 
@@ -1567,6 +1596,9 @@ def _fetch_fubon_fig1_bundle(code):
         "equity_8": equity_8,
         "ni_8": ni_8,
         "div_map": div_map,
+        "div_years": div_years,
+        "eps_y_map": eps_y_map,
+        "eps_y_years": eps_y_years,
         "eps_y_list": eps_y_list,
     }
 
@@ -2018,25 +2050,49 @@ def render_fundamental_tab_stock(
             for rq, s_ni, a_eq, r_pct in roe_rows_calc
         )
 
-        yr_cols = ["2026", "2025", "2024", "2023", "2022"]
+        _dyears = _fb_fig1.get("div_years") or []
+        _eymap = _fb_fig1.get("eps_y_map") or {}
+        _eyyears = _fb_fig1.get("eps_y_years") or []
+
+        # 動態對齊富邦網站最新年度表頭（網站尚未公告當年股利時，自動以網站最新年度如 2025~2021 為主）
+        if _dyears:
+            latest_yr = int(_dyears[0])
+            yr_cols = [str(latest_yr - i) for i in range(5)]
+        elif _eyyears:
+            latest_yr = int(_eyyears[0])
+            yr_cols = [str(latest_yr - i) for i in range(5)]
+        else:
+            fallback_yr = datetime.today().year - 1
+            yr_cols = [str(fallback_yr - i) for i in range(5)]
+
         div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
-        eps_vals_5y = [
-            f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
-            for i in range(5)
-        ]
+
+        eps_vals_5y = []
+        eps_nums_5y = []
+        for idx_y, y_str in enumerate(yr_cols):
+            if y_str in _eymap:
+                e_val = float(_eymap[y_str])
+                eps_nums_5y.append(e_val)
+                eps_vals_5y.append(f"{e_val:.2f}")
+            elif idx_y < len(_epsy) and not _eyyears:
+                e_val = _clean_num_fubon(_epsy[idx_y])
+                eps_nums_5y.append(e_val)
+                eps_vals_5y.append(f"{e_val:.2f}")
+            else:
+                eps_nums_5y.append(0.0)
+                eps_vals_5y.append("--")
 
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
             d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
-            e_num = _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
+            e_num = eps_nums_5y[y_idx]
             if e_num > 0:
                 p_val = round((d_num / e_num) * 100.0, 2)
                 payout_nums.append(p_val)
                 payout_cells.append(f"{p_val:.2f}%")
             else:
                 payout_cells.append("--")
-
         avg_payout_5y = (
             f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
             if payout_nums
