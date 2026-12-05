@@ -1534,7 +1534,6 @@ def _fetch_fubon_fig1_bundle(code):
                 break
     except Exception:
         pass
-
    try:
         r_d = sess.get(
             f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{cid}.djhtm",
@@ -1555,6 +1554,29 @@ def _fetch_fubon_fig1_bundle(code):
                 if total_col_idx is not None:
                     break
 
+        for td in soup_d.find_all("td", class_="t3n0"):
+            yr_txt = td.get_text(strip=True)
+            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
+            if len(yr_digits) == 4:
+                parent_tr = td.find_parent("tr")
+                row_tds = parent_tr.find_all("td") if parent_tr else []
+                total_val = None
+                if total_col_idx is not None and total_col_idx < len(row_tds):
+                    total_val = _clean_num_fubon(row_tds[total_col_idx].get_text())
+                elif len(row_tds) >= 8:
+                    total_val = _clean_num_fubon(row_tds[7].get_text())
+                else:
+                    vt = td.find_next_sibling("td", class_="t3n1")
+                    if vt:
+                        total_val = _clean_num_fubon(vt.get_text())
+
+                if total_val is not None:
+                    div_map[yr_digits] = total_val
+                    if yr_digits not in div_years:
+                        div_years.append(yr_digits)
+        div_years.sort(reverse=True)
+    except Exception:
+        pass
         for td in soup_d.find_all("td", class_="t3n0"):
             yr_txt = td.get_text(strip=True)
             yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
