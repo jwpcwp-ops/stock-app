@@ -1542,41 +1542,18 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        soup_d = BeautifulSoup(r_d.text, "lxml")
-
-        # 改為直接抓所有表格列（tr），不依賴特定 class 或 div 結構
-        for tr_el in soup_d.find_all("tr"):
-            tds = tr_el.find_all("td")
-            if len(tds) < 2:
-                continue
-            first_txt = tds[0].get_text(" ", strip=True)
-            yr_digits = "".join(ch for ch in first_txt if ch.isdigit())
-            # 同時相容民國年（3碼）轉西元年，或直接取 4 碼西元年
-            if len(yr_digits) == 3:
-                yr_key = str(int(yr_digits) + 1911)
-            elif len(yr_digits) >= 4:
-                yr_key = yr_digits[:4]
-            else:
-                continue
-
-            # 找該列中「合計」欄：優先找表頭標示「合計」的欄位，否則抓倒數第 2 欄（最後一欄多為員工配股率%）
-            val_txt = ""
-            if len(tds) >= 8:
-                val_txt = tds[7].get_text(" ", strip=True)
-            elif len(tds) >= 2:
-                val_txt = tds[-2].get_text(" ", strip=True)
-
-            if val_txt:
-                div_map[yr_key] = _clean_num_fubon(val_txt)
-                if yr_key not in div_years:
-                    div_years.append(yr_key)
-
+        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
+            yr_txt = td.get_text(strip=True)
+            yr_digits = "".join(ch for ch in yr_txt if ch.isdigit())
+            if len(yr_digits) == 4:
+                vt = td.find_next_sibling("td", class_="t3n1")
+                if vt:
+                    div_map[yr_digits] = _clean_num_fubon(vt.get_text())
+                    if yr_digits not in div_years:
+                        div_years.append(yr_digits)
         div_years.sort(reverse=True)
-        # 除錯用：若仍抓不到，印出前 200 字元與狀態碼方便確認是否被擋或改版
-        if not div_map:
-            print(f"[zcc debug] cid={cid}, status={r_d.status_code}, html_head={r_d.text[:200]!r}")
-    except Exception as e_zcc:
-        print(f"[zcc error] cid={cid}, err={e_zcc}")
+    except Exception:
+        pass
 
     try:
         r_yr = sess.get(
