@@ -116,21 +116,22 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
-        @media (max-width: 1024px), (max-height: 560px) {
+        /* iPhone 17 Pro Max 橫向 (~956px) 與平板自適應（保留單屏緊湊並提升按鈕可點性） */
+        @media (max-width: 1024px) and (orientation: landscape), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
-                padding-top: 0.02rem !important;
-                padding-left: 0.10rem !important;
-                padding-right: 0.10rem !important;
+                padding-top: calc(0.04rem + env(safe-area-inset-top)) !important;
+                padding-bottom: env(safe-area-inset-bottom) !important;
+                padding-left: calc(0.12rem + env(safe-area-inset-left)) !important;
+                padding-right: calc(0.12rem + env(safe-area-inset-right)) !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
-                gap: 1px !important;
-                margin-bottom: 1px !important;
-                min-height: 17px !important;
+                gap: 2px !important;
+                margin-bottom: 2px !important;
+                min-height: 22px !important;
             }
             [data-testid="stHorizontalBlock"] > div[data-testid="column"],
             [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -139,28 +140,97 @@ st.markdown(
             }
             .stButton button,
             div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 17px !important;
-                min-height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
+                height: 22px !important;
+                min-height: 22px !important;
+                line-height: 20px !important;
+                font-size: 9px !important;
+                padding: 0px 3px !important;
+                touch-action: manipulation !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 17px !important;
-                height: 17px !important;
-                font-size: 8px !important;
-                padding-left: 2px !important;
-                padding-right: 2px !important;
+                min-height: 22px !important;
+                height: 22px !important;
+                font-size: 9.5px !important;
+                padding-left: 3px !important;
+                padding-right: 3px !important;
             }
             div[data-testid="stPills"],
             div[data-testid="stPills"] button {
-                min-height: 17px !important;
-                height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
-                gap: 1px !important;
+                min-height: 22px !important;
+                height: 22px !important;
+                line-height: 20px !important;
+                font-size: 9px !important;
+                padding: 0px 3px !important;
+                gap: 2px !important;
+            }
+        }
+
+        /* iPhone 17 Pro Max 直向 (~440px) 與窄螢幕手機專屬排版（避讓動態島、防文字截斷、好點按） */
+        @media (max-width: 768px) and (orientation: portrait) {
+            html, body, [data-testid="stAppViewContainer"], .main, .block-container,
+            [data-testid="stMainBlockContainer"], section.main {
+                height: auto !important;
+                min-height: 100dvh !important;
+                max-height: none !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+                -webkit-overflow-scrolling: touch !important;
+                padding-top: calc(0.28rem + env(safe-area-inset-top)) !important;
+                padding-bottom: calc(1.75rem + env(safe-area-inset-bottom)) !important;
+                padding-left: calc(0.25rem + env(safe-area-inset-left)) !important;
+                padding-right: calc(0.25rem + env(safe-area-inset-right)) !important;
+            }
+            [data-testid="stHorizontalBlock"] {
+                flex-wrap: wrap !important;
+                gap: 4px !important;
+                margin-bottom: 4px !important;
+                min-height: 32px !important;
+            }
+            [data-testid="stHorizontalBlock"] > div[data-testid="column"],
+            [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+                min-width: 0 !important;
+                flex: 1 1 auto !important;
+            }
+            /* 頂部股票選單與四大分頁在直向 440px 寬度下合理分排，避免按鈕文字 ... 截斷 */
+            div[data-testid="stHorizontalBlock"]:has([class*="st-key-stock_select_box_top_"]) > div {
+                flex: 1 1 45% !important;
+            }
+            div[data-testid="stHorizontalBlock"]:has(.st-key-top_go_chart) > div {
+                flex: 1 1 22% !important;
+            }
+            .stButton button,
+            div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
+                height: 32px !important;
+                min-height: 32px !important;
+                line-height: 30px !important;
+                font-size: 11px !important;
+                padding: 0px 6px !important;
+                white-space: nowrap !important;
+                touch-action: manipulation !important;
+            }
+            [data-testid="stSelectbox"] div[data-baseweb="select"],
+            [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+                min-height: 32px !important;
+                height: 32px !important;
+                font-size: 12px !important;
+                padding-left: 6px !important;
+                padding-right: 6px !important;
+            }
+            div[data-testid="stPills"] {
+                flex-wrap: wrap !important;
+                height: auto !important;
+                min-height: 32px !important;
+                overflow: visible !important;
+                gap: 4px !important;
+            }
+            div[data-testid="stPills"] button {
+                flex: 0 1 auto !important;
+                height: 30px !important;
+                min-height: 30px !important;
+                line-height: 28px !important;
+                font-size: 11px !important;
+                padding: 0px 7px !important;
             }
         }
         .sub-header-14 {
@@ -2094,31 +2164,27 @@ def render_fundamental_tab_stock(
   }}
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 4px 4px;
+    padding: 5px 4px;
     vertical-align: middle;
-    line-height: 1.2;
-  }}
-  .f2-top-tbl td {{
-    padding: 1.5px 3px !important;
-    line-height: 1.08 !important;
+    line-height: 1.25;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12.5px;
+    font-size: 15px;
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 13.5px;
+    font-size: 16px;
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 1.5px;
+    letter-spacing: 2px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 10.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11.5px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
@@ -2151,7 +2217,7 @@ def render_fundamental_tab_stock(
 </head>
 <body>
   <div class="f2-master-wrap">
-    <table class="f2-tbl f2-top-tbl">
+    <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
         <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
@@ -2283,7 +2349,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=445, scrolling=False)
+        components.html(fig1_roe_html, height=560, scrolling=True)
 
 
     with main_right:
