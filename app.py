@@ -1615,6 +1615,56 @@ def _fetch_fubon_fig1_bundle(code):
         "eps_y_list": eps_y_list,
     }
 
+
+def _load_fundamental_summary_row(stock_id: str) -> dict:
+    sid = str(stock_id or "").strip()
+    if sid.endswith(".0"):
+        sid = sid[:-2]
+    if not sid:
+        return {}
+
+    for path in ("data/基本面與估價總表.csv", "基本面與估價總表.csv"):
+        if not os.path.exists(path):
+            continue
+        try:
+            df = pd.read_csv(path, dtype=str, encoding="utf-8-sig")
+            if "代碼" not in df.columns:
+                continue
+            codes = df["代碼"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+            hit = df[codes == sid]
+            if not hit.empty:
+                row = hit.iloc[0].to_dict()
+
+                def _to_float(v):
+                    if v is None:
+                        return None
+                    s = str(v).strip().replace(",", "").replace("%", "")
+                    if s in ("", "--", "None", "nan", "NaN"):
+                        return None
+                    try:
+                        return float(s)
+                    except ValueError:
+                        return None
+
+                pe_60 = _to_float(row.get("近60日平均本益比"))
+
+                div_y1_to_y5 = []
+                eps_y1_to_y5 = []
+                for idx in range(1, 6):
+                    d_col = next((c for c in df.columns if c.startswith(f"股利_Y{idx}_")), None)
+                    e_col = next((c for c in df.columns if c.startswith(f"稀釋EPS_Y{idx}_")), None)
+                    div_y1_to_y5.append(_to_float(row.get(d_col)) if d_col else None)
+                    eps_y1_to_y5.append(_to_float(row.get(e_col)) if e_col else None)
+
+                return {
+                    "pe_60": pe_60,
+                    "div_5y": div_y1_to_y5,
+                    "eps_5y": eps_y1_to_y5,
+                }
+        except Exception:
+            continue
+    return {}
+
 def render_fundamental_tab_stock(
     stock_id,
     stock_name,
@@ -1670,8 +1720,12 @@ def render_fundamental_tab_stock(
     )
     if str(stock_id).strip().replace(".0", "") == "99991":
         return
+    _summary_row = _load_fundamental_summary_row(stock_id)
     twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
-    avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
+    if _summary_row.get("pe_60") is not None and _summary_row["pe_60"] > 0:
+        avg_pe_60d = float(_summary_row["pe_60"])
+    else:
+        avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
     if twse_60d.get("as_of_date"):
         raw_twse_d = str(twse_60d["as_of_date"]).split(" ")[0]
         base_date_str = raw_twse_d[-5:] if len(raw_twse_d) >= 5 else raw_twse_d
@@ -2078,27 +2132,49 @@ def render_fundamental_tab_stock(
             fallback_yr = datetime.today().year - 1
             yr_cols = [str(fallback_yr - i) for i in range(5)]
 
-        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
+        _csv_div5 = _summary_row.get("div_5y") or []
+        _csv_eps5 = _summary_row.get("eps_5y") or []
+
+        if any(v is not None for v in _csv_div5):
+            div_vals_5y = [
+                f"{_clean_num_fubon(v):.2f}" if v is not None else "0.00"
+                for v in (_csv_div5 + [None] * 5)[:5]
+            ]
+        else:
+            div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
 
         eps_vals_5y = []
         eps_nums_5y = []
-        for idx_y, y_str in enumerate(yr_cols):
-            if y_str in _eymap:
-                e_val = float(_eymap[y_str])
-                eps_nums_5y.append(e_val)
-                eps_vals_5y.append(f"{e_val:.2f}")
-            elif idx_y < len(_epsy) and not _eyyears:
-                e_val = _clean_num_fubon(_epsy[idx_y])
-                eps_nums_5y.append(e_val)
-                eps_vals_5y.append(f"{e_val:.2f}")
-            else:
-                eps_nums_5y.append(0.0)
-                eps_vals_5y.append("--")
+        if any(v is not None for v in _csv_eps5):
+            for v in (_csv_eps5 + [None] * 5)[:5]:
+                if v is not None:
+                    f_val = float(v)
+                    eps_nums_5y.append(f_val)
+                    eps_vals_5y.append(f"{f_val:.2f}")
+                else:
+                    eps_nums_5y.append(0.0)
+                    eps_vals_5y.append("--")
+        else:
+            for idx_y, y_str in enumerate(yr_cols):
+                if y_str in _eymap:
+                    e_val = float(_eymap[y_str])
+                    eps_nums_5y.append(e_val)
+                    eps_vals_5y.append(f"{e_val:.2f}")
+                elif idx_y < len(_epsy) and not _eyyears:
+                    e_val = _clean_num_fubon(_epsy[idx_y])
+                    eps_nums_5y.append(e_val)
+                    eps_vals_5y.append(f"{e_val:.2f}")
+                else:
+                    eps_nums_5y.append(0.0)
+                    eps_vals_5y.append("--")
 
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
-            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
+            if any(v is not None for v in _csv_div5):
+                d_num = _clean_num_fubon(div_vals_5y[y_idx])
+            else:
+                d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
             e_num = eps_nums_5y[y_idx]
             if e_num > 0:
                 p_val = round((d_num / e_num) * 100.0, 2)
@@ -4193,7 +4269,7 @@ with top_cols[2]:
 
 with top_cols[3]:
     # ★【自動翻閱秒數設定區 - 顯示文字】★ 若要改秒數，請同步修改下方數字與 DEFAULTS["auto_flip_interval"]
-    AUTO_FLIP_SECONDS = 25  # <--- 在這裡改顯示秒數（目前設為 25 秒）
+    AUTO_FLIP_SECONDS = 20  # <--- 在這裡改顯示秒數（目前設為 20 秒）
     flip_on = bool(st.session_state.auto_flip_active)
     flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
     if st.button(
