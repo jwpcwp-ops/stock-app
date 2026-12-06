@@ -116,22 +116,21 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* iPhone 17 Pro Max 橫向 (~956px) 與平板自適應（保留單屏緊湊並提升按鈕可點性） */
-        @media (max-width: 1024px) and (orientation: landscape), (max-height: 560px) {
+        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
+        @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
-                padding-top: calc(0.04rem + env(safe-area-inset-top)) !important;
-                padding-bottom: env(safe-area-inset-bottom) !important;
-                padding-left: calc(0.12rem + env(safe-area-inset-left)) !important;
-                padding-right: calc(0.12rem + env(safe-area-inset-right)) !important;
+                padding-top: 0.02rem !important;
+                padding-left: 0.10rem !important;
+                padding-right: 0.10rem !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
-                gap: 2px !important;
-                margin-bottom: 2px !important;
-                min-height: 22px !important;
+                gap: 1px !important;
+                margin-bottom: 1px !important;
+                min-height: 17px !important;
             }
             [data-testid="stHorizontalBlock"] > div[data-testid="column"],
             [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -140,97 +139,28 @@ st.markdown(
             }
             .stButton button,
             div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 22px !important;
-                min-height: 22px !important;
-                line-height: 20px !important;
-                font-size: 9px !important;
-                padding: 0px 3px !important;
-                touch-action: manipulation !important;
+                height: 17px !important;
+                min-height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
+                padding: 0px 1px !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 22px !important;
-                height: 22px !important;
-                font-size: 9.5px !important;
-                padding-left: 3px !important;
-                padding-right: 3px !important;
+                min-height: 17px !important;
+                height: 17px !important;
+                font-size: 8px !important;
+                padding-left: 2px !important;
+                padding-right: 2px !important;
             }
             div[data-testid="stPills"],
             div[data-testid="stPills"] button {
-                min-height: 22px !important;
-                height: 22px !important;
-                line-height: 20px !important;
-                font-size: 9px !important;
-                padding: 0px 3px !important;
-                gap: 2px !important;
-            }
-        }
-
-        /* iPhone 17 Pro Max 直向 (~440px) 與窄螢幕手機專屬排版（避讓動態島、防文字截斷、好點按） */
-        @media (max-width: 768px) and (orientation: portrait) {
-            html, body, [data-testid="stAppViewContainer"], .main, .block-container,
-            [data-testid="stMainBlockContainer"], section.main {
-                height: auto !important;
-                min-height: 100dvh !important;
-                max-height: none !important;
-                overflow-y: auto !important;
-                overflow-x: hidden !important;
-                -webkit-overflow-scrolling: touch !important;
-                padding-top: calc(0.28rem + env(safe-area-inset-top)) !important;
-                padding-bottom: calc(1.75rem + env(safe-area-inset-bottom)) !important;
-                padding-left: calc(0.25rem + env(safe-area-inset-left)) !important;
-                padding-right: calc(0.25rem + env(safe-area-inset-right)) !important;
-            }
-            [data-testid="stHorizontalBlock"] {
-                flex-wrap: wrap !important;
-                gap: 4px !important;
-                margin-bottom: 4px !important;
-                min-height: 32px !important;
-            }
-            [data-testid="stHorizontalBlock"] > div[data-testid="column"],
-            [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-                min-width: 0 !important;
-                flex: 1 1 auto !important;
-            }
-            /* 頂部股票選單與四大分頁在直向 440px 寬度下合理分排，避免按鈕文字 ... 截斷 */
-            div[data-testid="stHorizontalBlock"]:has([class*="st-key-stock_select_box_top_"]) > div {
-                flex: 1 1 45% !important;
-            }
-            div[data-testid="stHorizontalBlock"]:has(.st-key-top_go_chart) > div {
-                flex: 1 1 22% !important;
-            }
-            .stButton button,
-            div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 32px !important;
-                min-height: 32px !important;
-                line-height: 30px !important;
-                font-size: 11px !important;
-                padding: 0px 6px !important;
-                white-space: nowrap !important;
-                touch-action: manipulation !important;
-            }
-            [data-testid="stSelectbox"] div[data-baseweb="select"],
-            [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 32px !important;
-                height: 32px !important;
-                font-size: 12px !important;
-                padding-left: 6px !important;
-                padding-right: 6px !important;
-            }
-            div[data-testid="stPills"] {
-                flex-wrap: wrap !important;
-                height: auto !important;
-                min-height: 32px !important;
-                overflow: visible !important;
-                gap: 4px !important;
-            }
-            div[data-testid="stPills"] button {
-                flex: 0 1 auto !important;
-                height: 30px !important;
-                min-height: 30px !important;
-                line-height: 28px !important;
-                font-size: 11px !important;
-                padding: 0px 7px !important;
+                min-height: 17px !important;
+                height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
+                padding: 0px 1px !important;
+                gap: 1px !important;
             }
         }
         .sub-header-14 {
@@ -2164,27 +2094,31 @@ def render_fundamental_tab_stock(
   }}
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 5px 4px;
+    padding: 4px 4px;
     vertical-align: middle;
-    line-height: 1.25;
+    line-height: 1.2;
+  }}
+  .f2-top-tbl td {{
+    padding: 1.5px 3px !important;
+    line-height: 1.08 !important;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 15px;
+    font-size: 12.5px;
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 16px;
+    font-size: 13.5px;
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 2px;
+    letter-spacing: 1.5px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 10.5px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11.5px; font-weight: 800; }}
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
@@ -2217,7 +2151,7 @@ def render_fundamental_tab_stock(
 </head>
 <body>
   <div class="f2-master-wrap">
-    <table class="f2-tbl">
+    <table class="f2-tbl f2-top-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
         <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
@@ -2349,7 +2283,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=560, scrolling=True)
+        components.html(fig1_roe_html, height=445, scrolling=False)
 
 
     with main_right:
@@ -5175,14 +5109,16 @@ if app_mode == "📈 個股籌碼圖表":
         text-align: right;
         flex: 0 0 auto;
       }}
-      @media (max-width: 768px) {{
+      @media (max-width: 980px), (pointer: coarse) {{
         .v-hud-box {{
-          padding: 2px 4px;
-          font-size: 8px;
-          line-height: 1.05;
-          min-width: 74px;
-          max-width: 88px;
-          border-radius: 4px;
+          padding: 3px 5px;
+          font-size: 9px;
+          line-height: 1.15;
+          min-width: 86px;
+          max-width: 104px;
+          border-radius: 5px;
+          border-color: rgba(0, 255, 255, 0.9);
+          background: rgba(8, 12, 18, 0.92);
         }}
         .v-hud-date {{
           font-size: 8px;
@@ -5887,7 +5823,104 @@ if app_mode == "📈 個股籌碼圖表":
         }} catch (e) {{}}
       }}
 
-      function initDefault() {{
+
+      // --- iPhone 17 Pro Max / 行動裝置自適應橋接（僅針對窄螢幕 / 觸控裝置生效，電腦版完全維持原樣） ---
+      function isMobileViewport() {
+        try {
+          const pw = (window.parent && window.parent.innerWidth) || window.innerWidth || screen.width || 0;
+          const ph = (window.parent && window.parent.innerHeight) || window.innerHeight || screen.height || 0;
+          const hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+          return (pw > 0 && pw <= 980) || (hasTouch && Math.min(pw, ph) <= 520);
+        } catch (e) {
+          return window.innerWidth <= 980;
+        }
+      }
+
+      function syncParentMobileLayout() {
+        if (!isMobileViewport()) return;
+        try {
+          const pDoc = window.parent && window.parent.document;
+          if (!pDoc) return;
+          if (!pDoc.getElementById("iphone17pm-adaptive-style")) {
+            const stTag = pDoc.createElement("style");
+            stTag.id = "iphone17pm-adaptive-style";
+            stTag.textContent = `
+              html, body, [data-testid="stAppViewContainer"], .main, .block-container {
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                overflow: hidden !important;
+                -webkit-text-size-adjust: 100% !important;
+                padding-top: 2px !important;
+                padding-bottom: 0px !important;
+                padding-left: 4px !important;
+                padding-right: 4px !important;
+              }
+              [data-testid="stHorizontalBlock"] {
+                flex-wrap: nowrap !important;
+                gap: 1px !important;
+                margin-bottom: 1px !important;
+                min-height: 22px !important;
+              }
+              [data-testid="stHorizontalBlock"] > div[data-testid="column"],
+              [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+                min-width: 0 !important;
+                flex-shrink: 1 !important;
+              }
+              .stButton button,
+              div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
+                height: 22px !important;
+                min-height: 22px !important;
+                line-height: 20px !important;
+                font-size: 8.2px !important;
+                padding: 0px 2px !important;
+              }
+              [data-testid="stSelectbox"] div[data-baseweb="select"],
+              [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+                min-height: 22px !important;
+                height: 22px !important;
+                font-size: 8.8px !important;
+                padding-left: 3px !important;
+                padding-right: 2px !important;
+              }
+              div[data-testid="stPills"],
+              div[data-testid="stPills"] button {
+                min-height: 22px !important;
+                height: 22px !important;
+                line-height: 20px !important;
+                font-size: 8.0px !important;
+                padding: 0px 2px !important;
+                gap: 1px !important;
+              }
+            `;
+            pDoc.head.appendChild(stTag);
+          }
+          // 讓手機版工具列按鈕字級與高度在 iPhone 17 Pro Max (430px / 932px 橫向) 一目了然且不擠爆
+          const allBtns = Array.from(pDoc.querySelectorAll("button"));
+          allBtns.forEach((b) => {
+            const txt = (b.innerText || "").trim();
+            if (!txt) return;
+            if (txt.includes("個股籌碼圖表")) b.dataset.shortLabel = "📈 圖表";
+            else if (txt.includes("9大策略選股")) b.dataset.shortLabel = "⚡ 策略";
+            else if (txt.includes("大戶總表")) b.dataset.shortLabel = "📋 大戶";
+            else if (txt.includes("基本面與圖表")) b.dataset.shortLabel = "📊 基本";
+            else if (txt.includes("停住")) b.dataset.shortLabel = txt.replace("⏸ ", "⏸");
+            else if (txt.includes("翻閱")) b.dataset.shortLabel = txt.replace("▶ ", "▶");
+
+            if (b.dataset.shortLabel && !b.dataset.origLabel) {
+              b.dataset.origLabel = txt;
+            }
+            if (b.dataset.shortLabel) {
+              const span = b.querySelector("p") || b;
+              if ((span.textContent || "").trim() !== b.dataset.shortLabel) {
+                span.textContent = b.dataset.shortLabel;
+              }
+            }
+          });
+        } catch (e) {}
+      }
+
+      function initDefault() {
+        syncParentMobileLayout();{
         fitIframeToViewport();
         setVerticalHudVisible(false);
         const b = getImgBounds();
@@ -6072,10 +6105,16 @@ if app_mode == "📈 個股籌碼圖表":
       canvas.addEventListener("touchend", function(e) {{
         const pos = getTouchPos(e);
         if (!pos) return;
+        const b = getImgBounds();
+        const idx = clientXToBarIdx(pos.x, b);
+        if (touchMovedFlag && isMobileViewport()) {{
+          const dxTouch = pos.x - touchStartX;
+          if (Math.abs(dxTouch) > 48) {{
+            triggerPanStep(dxTouch > 0 ? -1 : +1);
+          }}
+        }}
         if (!touchMovedFlag && !rulerArmed) {{
           // 純輕點（未左右拖曳）可切換顯示/隱藏查價卡
-          const b = getImgBounds();
-          const idx = clientXToBarIdx(pos.x, b);
           if (!overlayHiddenByClick && lockedAnchorIdx !== null && lockedAnchorIdx === idx) {{
             overlayHiddenByClick = true;
             lockedAnchorPrice = null;
