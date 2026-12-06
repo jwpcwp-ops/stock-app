@@ -4203,15 +4203,65 @@ with top_cols[4]:
             unsafe_allow_html=True,
         )
 
+    white_bg_on = bool(st.session_state.get("white_base_bg", False))
+    bg_label = "白底" if white_bg_on else "黑底"
+    if st.button(
+        bg_label,
+        key="top_base_bg_btn",
+        use_container_width=True,
+        help="切換底色：預設黑底 / 全白底",
+    ):
+        st.session_state.white_base_bg = not white_bg_on
+        st.rerun()
+
+    if white_bg_on:
+        st.markdown(
+            "<style>"
+            "html, body, [data-testid='stAppViewContainer'], .stApp, .main, .block-container, "
+            "[data-testid='stMainBlockContainer'], section.main, .fx-root, .fx-stage-wrap {"
+            " background-color:#FFFFFF !important; background:#FFFFFF !important; color:#000000 !important;"
+            " }"
+            ".fx-top-bar {"
+            " background-color:#FFFFFF !important; background:#FFFFFF !important; color:#000000 !important;"
+            " border-bottom:1px solid #CBD5E1 !important;"
+            " }"
+            ".fx-sub-readout {"
+            " background:rgba(255, 255, 255, 0.88) !important; color:#000000 !important;"
+            " }"
+            "div.st-key-top_base_bg_btn button {"
+            " background-color:#FFFFFF !important; color:#000000 !important;"
+            " border:1px solid #000000 !important; font-weight:bold !important;"
+            " }"
+            "</style>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            "<style>"
+            "div.st-key-top_base_bg_btn button {"
+            " background-color:#000000 !important; color:#FFFFFF !important;"
+            " border:1px solid #FFFFFF !important; font-weight:bold !important;"
+            " }"
+            "</style>",
+            unsafe_allow_html=True,
+        )
+
     components.html(
         f"""
         <script>
         (function() {{
           const enableBw = {str(bool(bw_on)).lower()};
+          const enableWhiteBg = {str(bool(white_bg_on)).lower()};
           const targets = [document.documentElement];
+          const bodies = [document.body];
           try {{
-            if (window.parent && window.parent.document && window.parent.document.documentElement) {{
-              targets.push(window.parent.document.documentElement);
+            if (window.parent && window.parent.document) {{
+              if (window.parent.document.documentElement) {{
+                targets.push(window.parent.document.documentElement);
+              }}
+              if (window.parent.document.body) {{
+                bodies.push(window.parent.document.body);
+              }}
             }}
           }} catch (e) {{}}
           targets.forEach((el) => {{
@@ -4223,6 +4273,16 @@ with top_cols[4]:
               el.classList.remove("fx-mono-bw");
               el.style.filter = "";
               el.style.webkitFilter = "";
+            }}
+          }});
+          bodies.forEach((b) => {{
+            if (!b) return;
+            if (enableWhiteBg) {{
+              b.style.backgroundColor = "#FFFFFF";
+              b.style.background = "#FFFFFF";
+            }} else {{
+              b.style.backgroundColor = "";
+              b.style.background = "";
             }}
           }});
         }})();
