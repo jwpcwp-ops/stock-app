@@ -5824,6 +5824,7 @@ if app_mode == "📈 個股籌碼圖表":
       }}
 
 
+     """
       // --- iPhone 17 Pro Max / 行動裝置自適應橋接（僅針對窄螢幕 / 觸控裝置生效，電腦版完全維持原樣） ---
       function isMobileViewport() {
         try {
@@ -5905,7 +5906,7 @@ if app_mode == "📈 個股籌碼圖表":
             else if (txt.includes("基本面與圖表")) b.dataset.shortLabel = "📊 基本";
             else if (txt.includes("停住")) b.dataset.shortLabel = txt.replace("⏸ ", "⏸");
             else if (txt.includes("翻閱")) b.dataset.shortLabel = txt.replace("▶ ", "▶");
-
+"""
             if (b.dataset.shortLabel && !b.dataset.origLabel) {
               b.dataset.origLabel = txt;
             }
