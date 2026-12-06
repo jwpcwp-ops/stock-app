@@ -1476,9 +1476,6 @@ def _fetch_fubon_fig1_bundle(code):
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
         "div_map": {},
-        "div_years": [],
-        "eps_y_map": {},
-        "eps_y_years": [],
         "eps_y_list": [],
         "eps_4q_sum": None,
     }
@@ -1496,9 +1493,6 @@ def _fetch_fubon_fig1_bundle(code):
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
     div_map = {}
-    div_years = []
-    eps_y_map = {}
-    eps_y_years = []
     eps_y_list = []
 
     try:
@@ -1542,29 +1536,12 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_d.encoding = "big5"
-        soup_d = BeautifulSoup(r_d.text, "lxml")
-
-        for td in soup_d.find_all("td", class_="t3n0"):
-            yr_digits = "".join(ch for ch in td.get_text(strip=True) if ch.isdigit())
-            if len(yr_digits) == 4:
-                n1_list = []
-                cur = td.find_next_sibling("td")
-                while cur is not None and len(n1_list) < 8:
-                    if "t3n0" in (cur.get("class") or []):
-                        break
-                    if "t3n1" in (cur.get("class") or []):
-                        n1_list.append(cur.get_text(strip=True))
-                    cur = cur.find_next_sibling("td")
-
-                if len(n1_list) >= 7:
-                    raw_total = _clean_num_fubon(n1_list[6])
-                    # 無條件捨去至小數點後 2 位（不四捨五入，例如 25.1235 -> 25.12）
-                    trunc_total = int(raw_total * 100.0) / 100.0
-                    div_map[yr_digits] = trunc_total
-                    if yr_digits not in div_years:
-                        div_years.append(yr_digits)
-
-        div_years.sort(reverse=True)
+        for td in BeautifulSoup(r_d.text, "lxml").find_all("td", class_="t3n0"):
+            yr_txt = td.get_text(strip=True)
+            if yr_txt:
+                vt = td.find_next_sibling("td", class_="t3n1")
+                if vt:
+                    div_map[yr_txt] = _clean_num_fubon(vt.get_text())
     except Exception:
         pass
 
@@ -1575,32 +1552,13 @@ def _fetch_fubon_fig1_bundle(code):
             timeout=10,
         )
         r_yr.encoding = "big5"
-        soup_yr = BeautifulSoup(r_yr.text, "lxml")
-        for row_el in soup_yr.find_all(["div", "tr"]):
-            row_txt = row_el.get_text(" ", strip=True)
-            if "期別" in row_txt:
-                cells_p = row_el.find_all(["span", "td"])
-                yr_cands = [
-                    "".join(ch for ch in c.get_text(strip=True) if ch.isdigit())
-                    for c in cells_p
-                ]
-                yr_cands = [y for y in yr_cands if len(y) == 4]
-                if yr_cands:
-                    eps_y_years = list(dict.fromkeys(yr_cands))
-                    break
-
-        y_lb = soup_yr.find("span", string="每股盈餘－完全稀釋")
-        if not y_lb:
-            y_lb = soup_yr.find("span", string=lambda s: s and "每股盈餘" in s)
+        y_lb = BeautifulSoup(r_yr.text, "lxml").find("span", string="每股盈餘－完全稀釋")
         if y_lb and y_lb.find_parent():
             eps_y_list = [
                 c.get_text(strip=True)
                 for c in y_lb.find_parent().find_all("span", class_="table-cell")
                 if "每股盈餘" not in c.get_text()
             ]
-            for idx_y, y_str in enumerate(eps_y_years):
-                if idx_y < len(eps_y_list):
-                    eps_y_map[y_str] = _clean_num_fubon(eps_y_list[idx_y])
     except Exception:
         pass
 
@@ -1609,61 +1567,8 @@ def _fetch_fubon_fig1_bundle(code):
         "equity_8": equity_8,
         "ni_8": ni_8,
         "div_map": div_map,
-        "div_years": div_years,
-        "eps_y_map": eps_y_map,
-        "eps_y_years": eps_y_years,
         "eps_y_list": eps_y_list,
     }
-
-
-def _load_fundamental_summary_row(stock_id: str) -> dict:
-    sid = str(stock_id or "").strip()
-    if sid.endswith(".0"):
-        sid = sid[:-2]
-    if not sid:
-        return {}
-
-    for path in ("data/基本面與估價總表.csv", "基本面與估價總表.csv"):
-        if not os.path.exists(path):
-            continue
-        try:
-            df = pd.read_csv(path, dtype=str, encoding="utf-8-sig")
-            if "代碼" not in df.columns:
-                continue
-            codes = df["代碼"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
-            hit = df[codes == sid]
-            if not hit.empty:
-                row = hit.iloc[0].to_dict()
-
-                def _to_float(v):
-                    if v is None:
-                        return None
-                    s = str(v).strip().replace(",", "").replace("%", "")
-                    if s in ("", "--", "None", "nan", "NaN"):
-                        return None
-                    try:
-                        return float(s)
-                    except ValueError:
-                        return None
-
-                pe_60 = _to_float(row.get("近60日平均本益比"))
-
-                div_y1_to_y5 = []
-                eps_y1_to_y5 = []
-                for idx in range(1, 6):
-                    d_col = next((c for c in df.columns if c.startswith(f"股利_Y{idx}_")), None)
-                    e_col = next((c for c in df.columns if c.startswith(f"稀釋EPS_Y{idx}_")), None)
-                    div_y1_to_y5.append(_to_float(row.get(d_col)) if d_col else None)
-                    eps_y1_to_y5.append(_to_float(row.get(e_col)) if e_col else None)
-
-                return {
-                    "pe_60": pe_60,
-                    "div_5y": div_y1_to_y5,
-                    "eps_5y": eps_y1_to_y5,
-                }
-        except Exception:
-            continue
-    return {}
 
 def render_fundamental_tab_stock(
     stock_id,
@@ -1720,12 +1625,8 @@ def render_fundamental_tab_stock(
     )
     if str(stock_id).strip().replace(".0", "") == "99991":
         return
-    _summary_row = _load_fundamental_summary_row(stock_id)
     twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
-    if _summary_row.get("pe_60") is not None and _summary_row["pe_60"] > 0:
-        avg_pe_60d = float(_summary_row["pe_60"])
-    else:
-        avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
+    avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
     if twse_60d.get("as_of_date"):
         raw_twse_d = str(twse_60d["as_of_date"]).split(" ")[0]
         base_date_str = raw_twse_d[-5:] if len(raw_twse_d) >= 5 else raw_twse_d
@@ -2117,71 +2018,25 @@ def render_fundamental_tab_stock(
             for rq, s_ni, a_eq, r_pct in roe_rows_calc
         )
 
-        _dyears = _fb_fig1.get("div_years") or []
-        _eymap = _fb_fig1.get("eps_y_map") or {}
-        _eyyears = _fb_fig1.get("eps_y_years") or []
-
-        # 動態對齊富邦網站最新年度表頭（網站尚未公告當年股利時，自動以網站最新年度如 2025~2021 為主）
-        if _dyears:
-            latest_yr = int(_dyears[0])
-            yr_cols = [str(latest_yr - i) for i in range(5)]
-        elif _eyyears:
-            latest_yr = int(_eyyears[0])
-            yr_cols = [str(latest_yr - i) for i in range(5)]
-        else:
-            fallback_yr = datetime.today().year - 1
-            yr_cols = [str(fallback_yr - i) for i in range(5)]
-
-        _csv_div5 = _summary_row.get("div_5y") or []
-        _csv_eps5 = _summary_row.get("eps_5y") or []
-
-        if any(v is not None for v in _csv_div5):
-            div_vals_5y = [
-                f"{_clean_num_fubon(v):.2f}" if v is not None else "0.00"
-                for v in (_csv_div5 + [None] * 5)[:5]
-            ]
-        else:
-            div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
-
-        eps_vals_5y = []
-        eps_nums_5y = []
-        if any(v is not None for v in _csv_eps5):
-            for v in (_csv_eps5 + [None] * 5)[:5]:
-                if v is not None:
-                    f_val = float(v)
-                    eps_nums_5y.append(f_val)
-                    eps_vals_5y.append(f"{f_val:.2f}")
-                else:
-                    eps_nums_5y.append(0.0)
-                    eps_vals_5y.append("--")
-        else:
-            for idx_y, y_str in enumerate(yr_cols):
-                if y_str in _eymap:
-                    e_val = float(_eymap[y_str])
-                    eps_nums_5y.append(e_val)
-                    eps_vals_5y.append(f"{e_val:.2f}")
-                elif idx_y < len(_epsy) and not _eyyears:
-                    e_val = _clean_num_fubon(_epsy[idx_y])
-                    eps_nums_5y.append(e_val)
-                    eps_vals_5y.append(f"{e_val:.2f}")
-                else:
-                    eps_nums_5y.append(0.0)
-                    eps_vals_5y.append("--")
+        yr_cols = ["2026", "2025", "2024", "2023", "2022"]
+        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
+        eps_vals_5y = [
+            f"{_clean_num_fubon(_epsy[i]):.2f}" if i < len(_epsy) else "--"
+            for i in range(5)
+        ]
 
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
-            if any(v is not None for v in _csv_div5):
-                d_num = _clean_num_fubon(div_vals_5y[y_idx])
-            else:
-                d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
-            e_num = eps_nums_5y[y_idx]
+            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
+            e_num = _clean_num_fubon(_epsy[y_idx]) if y_idx < len(_epsy) else 0.0
             if e_num > 0:
                 p_val = round((d_num / e_num) * 100.0, 2)
                 payout_nums.append(p_val)
                 payout_cells.append(f"{p_val:.2f}%")
             else:
                 payout_cells.append("--")
+
         avg_payout_5y = (
             f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
             if payout_nums
@@ -2239,27 +2094,31 @@ def render_fundamental_tab_stock(
   }}
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 5px 4px;
+    padding: 4px 4px;
     vertical-align: middle;
-    line-height: 1.25;
+    line-height: 1.2;
+  }}
+  .f2-top-tbl td {{
+    padding: 1.5px 3px !important;
+    line-height: 1.08 !important;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 15px;
+    font-size: 12.5px;
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 16px;
+    font-size: 13.5px;
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 2px;
+    letter-spacing: 1.5px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 10.5px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11.5px; font-weight: 800; }}
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
@@ -2292,7 +2151,7 @@ def render_fundamental_tab_stock(
 </head>
 <body>
   <div class="f2-master-wrap">
-    <table class="f2-tbl">
+    <table class="f2-tbl f2-top-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
         <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
@@ -2387,7 +2246,7 @@ def render_fundamental_tab_stock(
           <td class="f2-dark-val">{div_vals_5y[4]}</td>
         </tr>
         <tr>
-          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS(稀釋)</a></td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS</a></td>
           <td class="f2-dark-val">{eps_vals_5y[0]}</td>
           <td class="f2-dark-val">{eps_vals_5y[1]}</td>
           <td class="f2-dark-val">{eps_vals_5y[2]}</td>
@@ -2424,7 +2283,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=560, scrolling=True)
+        components.html(fig1_roe_html, height=445, scrolling=False)
 
 
     with main_right:
