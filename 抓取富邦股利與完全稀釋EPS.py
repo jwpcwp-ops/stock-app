@@ -3,8 +3,9 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple
+
 from lxml import html as lxml_html
 import pandas as pd
 import requests
@@ -12,12 +13,15 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# ==================== 路徑與參數設定 ====================
 DATA_DIR = "data"
 CACHE_JSONL = os.path.join(DATA_DIR, "富邦股利與稀釋EPS_fetch_cache.jsonl")
 PE_PB_CSV = os.path.join(DATA_DIR, "上市櫃60日本益比淨值比平均.csv")
 FINAL_CSV = os.path.join(DATA_DIR, "基本面與估價總表.csv")
 STOCK_EXCEL = "StockIDs.xlsx"
-RETENTION_DAYS = 730
+STOCK_SHEET = "StockIDs"
+
+YEARS_COUNT = 5
 MAX_FETCH_PER_RUN = int(os.environ.get("FUBON_BATCH_LIMIT", "500"))
 
 
@@ -149,89 +153,63 @@ def _sum_period_entries(entries: List[Tuple[str, str, float]]) -> Dict[str, floa
 
 
 def load_target_stocks() -> List[Tuple[str, str]]:
-    df = pd.read_excel(STOCK_EXCEL, sheet_name="StockIDs", dtype={"代碼": str})
-    df["代碼"] = df["代碼"].apply(_clean_code)
-    df["名稱"] = df["名稱"].astype(str).str.strip()
-    df = df[df["代碼"].notna() & (df["代碼"] != "") & (df["代碼"] != "99991")]
-    return list(zip(df["代碼"], df["名稱"]))
+    if not os.path.exists(STOCK_EXCEL):
+        raise FileNotFoundError(f"找不到股票清單檔: {STOCK_EXCEL}")
+    df = pd.read_excel(STOCK_EXCEL, sheet_name=STOCK_SHEET, dtype={"代碼": str})
+    code_col = "代碼" if "代碼" in df.columns else df.columns[0]
+    name_col = "名稱" if "名稱" in df.columns else (df.columns[1] if len(df.columns) > 1 else None)
+
+    result: List[Tuple[str, str]] = []
+    for _, row in df.iterrows():
+        raw_code = row[code_col]
+        if pd.isna(raw_code):
+            continue
+        code = _clean_code(raw_code)
+        if not code or code == "99991":
+            continue
+        name = str(row[name_col]).strip() if (name_col and pd.notna(row[name_col])) else ""
+        result.append((code, name))
+    return result
 
 
-def load_cache_2years() -> Tuple[List[dict], Dict[str, dict]]:
-    records: List[dict] = []
+def load_latest_cache(cache_path: str) -> Dict[str, dict]:
+    """讀取既有快取（僅讀取，絕不覆寫或刪除歷史紀錄）"""
     latest_by_code: Dict[str, dict] = {}
-    cutoff_dt = datetime.now() - timedelta(days=RETENTION_DAYS)
+    if not os.path.exists(cache_path):
+        return latest_by_code
 
-    if os.path.exists(CACHE_JSONL):
-        with open(CACHE_JSONL, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                    ts_str = obj.get("fetched_at", "")
-                    keep = True
-                    if ts_str:
-                        try:
-                            dt_obj = datetime.strptime(ts_str[:19], "%Y-%m-%d %H:%M:%S")
-                            if dt_obj < cutoff_dt:
-                                keep = False
-                        except Exception:
-                            keep = True
-                    if keep:
-                        clean_div = {
-                            str(k): v
-                            for k, v in (obj.get("div_map") or {}).items()
-                            if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
-                        }
-                        clean_eps = {
-                            str(k): v
-                            for k, v in (obj.get("eps_map") or {}).items()
-                            if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
-                        }
-                        obj["div_map"] = clean_div
-                        obj["eps_map"] = clean_eps
-                        records.append(obj)
-                        cid = _clean_code(obj.get("stock_id", ""))
-                        if cid:
-                            latest_by_code[cid] = obj
-                except Exception:
-                    continue
-    return records, latest_by_code
+    with open(cache_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                clean_div = {
+                    str(k): v
+                    for k, v in (obj.get("div_map") or {}).items()
+                    if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
+                }
+                clean_eps = {
+                    str(k): v
+                    for k, v in (obj.get("eps_map") or {}).items()
+                    if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
+                }
+                obj["div_map"] = clean_div
+                obj["eps_map"] = clean_eps
+                cid = _clean_code(obj.get("stock_id") or obj.get("code") or "")
+                if cid:
+                    latest_by_code[cid] = obj
+            except Exception:
+                continue
+    return latest_by_code
 
 
-def save_cache_2years(records: List[dict]) -> None:
+def append_cache_record(cache_path: str, record: dict) -> None:
+    """以附加模式（append）寫入快取，保留所有歷史資料"""
     os.makedirs(DATA_DIR, exist_ok=True)
-    with open(CACHE_JSONL, "w", encoding="utf-8") as f:
-        for obj in records:
-            f.write(json.dumps(obj, ensure_ascii=False) + "\n")
-
-
-def get_announcement_window_tag(now_dt: datetime) -> Optional[str]:
-    y = now_dt.year
-    windows = [
-        (f"{y}-ANNUAL", datetime(y, 3, 26), datetime(y, 4, 15)),
-        (f"{y}-Q1", datetime(y, 5, 10), datetime(y, 5, 25)),
-        (f"{y}-DIV", datetime(y, 6, 25), datetime(y, 7, 15)),
-        (f"{y}-Q2", datetime(y, 8, 9), datetime(y, 8, 22)),
-        (f"{y}-Q3", datetime(y, 11, 9), datetime(y, 11, 22)),
-    ]
-    for tag, d_start, d_end in windows:
-        if d_start <= now_dt <= d_end:
-            return tag
-    return None
-
-
-def need_update_stock(code: str, latest_rec: Optional[dict], window_tag: Optional[str], force_all: bool = False) -> bool:
-    if force_all or latest_rec is None:
-        return True
-    div_map = latest_rec.get("div_map") or {}
-    eps_map = latest_rec.get("eps_map") or {}
-    if not div_map or not eps_map:
-        return True
-    if window_tag and latest_rec.get("window_tag") != window_tag:
-        return True
-    return False
+    with open(cache_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def _detect_dynamic_offsets(header_cells: List[str]) -> Tuple[int, int, int]:
@@ -263,6 +241,7 @@ def _detect_dynamic_offsets(header_cells: List[str]) -> Tuple[int, int, int]:
 
 
 def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
+    """依實際網頁表頭動態對應欄位解析富邦股利政策 HTML（zcc_{code}.djhtm）"""
     if not html_text:
         return {}
 
@@ -277,11 +256,11 @@ def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
     sub = html_text[start_idx:]
     m_end = re.search(r'(?:<td[^>]*class=[\"\']?t3t1[\"\']?|<script\b)', sub, re.I)
     if m_end:
-        sub = sub[:m_end.start()]
+        sub = sub[: m_end.start()]
     else:
         m_close = re.search(r"</table>", sub, re.I)
         if m_close:
-            sub = sub[:m_close.start()]
+            sub = sub[: m_close.start()]
 
     td_matches = re.findall(r"<td\b[^>]*>(.*?)</td>", sub, re.S | re.I)
     cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).strip() for t in td_matches]
@@ -437,6 +416,36 @@ def fetch_fubon_div_and_diluted_eps(sess: requests.Session, code: str) -> Tuple[
     return div_map, eps_map
 
 
+def _get_latest_years(latest_by_code: Dict[str, dict], field_name: str, count: int = 5) -> List[int]:
+    years_with_values = set()
+    for rec in latest_by_code.values():
+        m = rec.get(field_name) or {}
+        for k, v in m.items():
+            if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float)):
+                years_with_values.add(int(k))
+
+    current_yr = _max_valid_year()
+    completed_years = {y for y in years_with_values if y < current_yr}
+    if completed_years:
+        latest_yr = max(completed_years)
+    elif years_with_values:
+        latest_yr = max(years_with_values)
+    else:
+        latest_yr = current_yr - 1
+
+    return [latest_yr - i for i in range(count)]
+
+
+def need_update_stock(latest_rec: Optional[dict], force_all: bool = False) -> bool:
+    if force_all or latest_rec is None:
+        return True
+    div_map = latest_rec.get("div_map") or {}
+    eps_map = latest_rec.get("eps_map") or {}
+    if not div_map and not eps_map:
+        return True
+    return False
+
+
 def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict[str, dict]) -> None:
     pe_pb_map: Dict[str, dict] = {}
     if os.path.exists(PE_PB_CSV):
@@ -450,18 +459,9 @@ def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict
     else:
         print(f"找不到 {PE_PB_CSV}")
 
-    all_years = set()
-    for rec in latest_by_code.values():
-        for k, v in (rec.get("div_map") or {}).items():
-            if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float)):
-                all_years.add(int(k))
-        for k, v in (rec.get("eps_map") or {}).items():
-            if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float)):
-                all_years.add(int(k))
-
-    # 只要快取或抓取結果中有最新年度（包含 2026），即自動往回推算 5 年；否則回退至去年
-    latest_yr = max(all_years) if all_years else (_max_valid_year() - 1)
-    yr_cols = [str(latest_yr - i) for i in range(5)]
+    div_years = _get_latest_years(latest_by_code, "div_map", count=YEARS_COUNT)
+    eps_years = _get_latest_years(latest_by_code, "eps_map", count=YEARS_COUNT)
+    base_latest_yr = max(div_years[0], eps_years[0])
 
     rows = []
     div_ok_cnt = 0
@@ -473,8 +473,8 @@ def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict
         d_map = rec.get("div_map") or {}
         e_map = rec.get("eps_map") or {}
 
-        has_div = any(d_map.get(y) not in (None, "") for y in yr_cols)
-        has_eps = any(e_map.get(y) not in (None, "") for y in yr_cols)
+        has_div = any(d_map.get(str(y)) not in (None, "") for y in div_years)
+        has_eps = any(e_map.get(str(y)) not in (None, "") for y in eps_years)
         if has_div:
             div_ok_cnt += 1
         if has_eps:
@@ -488,32 +488,37 @@ def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict
             "近60日平均淨值比": pe_info.get("近60日平均淨值比", ""),
             "最新殖利率": pe_info.get("最新殖利率", ""),
             "PEPB截止日": pe_info.get("資料截止日", ""),
-            "基準最新年度": str(latest_yr),
+            "基準最新年度": str(base_latest_yr),
         }
-        for idx, y_str in enumerate(yr_cols):
+
+        for idx, y_int in enumerate(div_years):
+            y_str = str(y_int)
             row[f"股利_Y{idx+1}_{y_str}"] = d_map.get(y_str, "")
-        for idx, y_str in enumerate(yr_cols):
+
+        for idx, y_int in enumerate(eps_years):
+            y_str = str(y_int)
             row[f"稀釋EPS_Y{idx+1}_{y_str}"] = e_map.get(y_str, "")
+
         row["富邦更新時間"] = rec.get("fetched_at", "")
         row["資料狀態"] = "已更新" if (has_div or has_eps) else "尚無資料"
         rows.append(row)
 
     df_final = pd.DataFrame(rows)
+    os.makedirs(DATA_DIR, exist_ok=True)
     df_final.to_csv(FINAL_CSV, index=False, encoding="utf-8-sig")
     print(
-        f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，基準最新年度={latest_yr}，"
+        f"已產生最終總表：{FINAL_CSV}（共 {len(df_final)} 檔，股利年度={div_years}，稀釋EPS年度={eps_years}，"
         f"有股利 {div_ok_cnt} 檔、有稀釋EPS {eps_ok_cnt} 檔）"
     )
 
 
 def main() -> None:
     os.makedirs(DATA_DIR, exist_ok=True)
-    now_dt = datetime.now()
-    window_tag = get_announcement_window_tag(now_dt)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     force_all = os.environ.get("FORCE_REFRESH_ALL", "0") == "1"
 
     target_stocks = load_target_stocks()
-    history_records, latest_by_code = load_cache_2years()
+    latest_by_code = load_latest_cache(CACHE_JSONL)
 
     sess = requests.Session()
     sess.headers.update({
@@ -523,13 +528,14 @@ def main() -> None:
 
     fetched_cnt = 0
     non_empty_cnt = 0
+
     for code, name in target_stocks:
         if fetched_cnt >= MAX_FETCH_PER_RUN:
-            print(f"已達單次安全抓取上限 {MAX_FETCH_PER_RUN} 檔，其餘將於下次排程接續增量補齊。")
+            print(f"已達單次安全抓取上限 {MAX_FETCH_PER_RUN} 檔，其餘將於下次執行接續補齊。")
             break
 
         prev_rec = latest_by_code.get(code)
-        if not need_update_stock(code, prev_rec, window_tag, force_all=force_all):
+        if not need_update_stock(prev_rec, force_all=force_all):
             continue
 
         div_map, eps_map = fetch_fubon_div_and_diluted_eps(sess, code)
@@ -537,28 +543,25 @@ def main() -> None:
         if div_map or eps_map:
             non_empty_cnt += 1
 
-        final_div = div_map if div_map else (prev_rec.get("div_map", {}) if prev_rec else {})
-        final_eps = eps_map if eps_map else (prev_rec.get("eps_map", {}) if prev_rec else {})
+        final_div = div_map if div_map else ((prev_rec.get("div_map") or {}) if prev_rec else {})
+        final_eps = eps_map if eps_map else ((prev_rec.get("eps_map") or {}) if prev_rec else {})
 
         new_rec = {
             "stock_id": code,
             "name": name,
-            "fetched_at": now_dt.strftime("%Y-%m-%d %H:%M:%S"),
-            "window_tag": window_tag or "INIT",
+            "fetched_at": now_str,
             "div_map": final_div,
             "eps_map": final_eps,
         }
-        history_records.append(new_rec)
+        append_cache_record(CACHE_JSONL, new_rec)
         latest_by_code[code] = new_rec
 
         if fetched_cnt % 50 == 0:
             print(f"已增量抓取 {fetched_cnt} 檔（本批成功抓到股利/EPS {non_empty_cnt} 檔）...")
-            save_cache_2years(history_records)
 
         time.sleep(0.45)
 
     print(f"本輪抓取完成：共請求 {fetched_cnt} 檔，成功取得股利/EPS {non_empty_cnt} 檔。")
-    save_cache_2years(history_records)
     export_merged_csv(target_stocks, latest_by_code)
 
 
