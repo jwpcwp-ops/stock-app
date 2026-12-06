@@ -4193,7 +4193,7 @@ with top_cols[2]:
 
 with top_cols[3]:
     # ★【自動翻閱秒數設定區 - 顯示文字】★ 若要改秒數，請同步修改下方數字與 DEFAULTS["auto_flip_interval"]
-    AUTO_FLIP_SECONDS = 20  # <--- 在這裡改顯示秒數（目前設為 20 秒）
+    AUTO_FLIP_SECONDS = 30  # <--- 在這裡改顯示秒數（目前設為 30 秒）
     flip_on = bool(st.session_state.auto_flip_active)
     flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
     if st.button(
