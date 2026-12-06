@@ -5109,16 +5109,14 @@ if app_mode == "📈 個股籌碼圖表":
         text-align: right;
         flex: 0 0 auto;
       }}
-      @media (max-width: 980px), (pointer: coarse) {{
+      @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 3px 5px;
-          font-size: 9px;
-          line-height: 1.15;
-          min-width: 86px;
-          max-width: 104px;
-          border-radius: 5px;
-          border-color: rgba(0, 255, 255, 0.9);
-          background: rgba(8, 12, 18, 0.92);
+          padding: 2px 4px;
+          font-size: 8px;
+          line-height: 1.05;
+          min-width: 74px;
+          max-width: 88px;
+          border-radius: 4px;
         }}
         .v-hud-date {{
           font-size: 8px;
@@ -5823,105 +5821,7 @@ if app_mode == "📈 個股籌碼圖表":
         }} catch (e) {{}}
       }}
 
-
-     """
-      // --- iPhone 17 Pro Max / 行動裝置自適應橋接（僅針對窄螢幕 / 觸控裝置生效，電腦版完全維持原樣） ---
-      function isMobileViewport() {
-        try {
-          const pw = (window.parent && window.parent.innerWidth) || window.innerWidth || screen.width || 0;
-          const ph = (window.parent && window.parent.innerHeight) || window.innerHeight || screen.height || 0;
-          const hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
-          return (pw > 0 && pw <= 980) || (hasTouch && Math.min(pw, ph) <= 520);
-        } catch (e) {
-          return window.innerWidth <= 980;
-        }
-      }
-
-      function syncParentMobileLayout() {
-        if (!isMobileViewport()) return;
-        try {
-          const pDoc = window.parent && window.parent.document;
-          if (!pDoc) return;
-          if (!pDoc.getElementById("iphone17pm-adaptive-style")) {
-            const stTag = pDoc.createElement("style");
-            stTag.id = "iphone17pm-adaptive-style";
-            stTag.textContent = `
-              html, body, [data-testid="stAppViewContainer"], .main, .block-container {
-                height: 100dvh !important;
-                max-height: 100dvh !important;
-                overflow: hidden !important;
-                -webkit-text-size-adjust: 100% !important;
-                padding-top: 2px !important;
-                padding-bottom: 0px !important;
-                padding-left: 4px !important;
-                padding-right: 4px !important;
-              }
-              [data-testid="stHorizontalBlock"] {
-                flex-wrap: nowrap !important;
-                gap: 1px !important;
-                margin-bottom: 1px !important;
-                min-height: 22px !important;
-              }
-              [data-testid="stHorizontalBlock"] > div[data-testid="column"],
-              [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-                min-width: 0 !important;
-                flex-shrink: 1 !important;
-              }
-              .stButton button,
-              div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 22px !important;
-                min-height: 22px !important;
-                line-height: 20px !important;
-                font-size: 8.2px !important;
-                padding: 0px 2px !important;
-              }
-              [data-testid="stSelectbox"] div[data-baseweb="select"],
-              [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 22px !important;
-                height: 22px !important;
-                font-size: 8.8px !important;
-                padding-left: 3px !important;
-                padding-right: 2px !important;
-              }
-              div[data-testid="stPills"],
-              div[data-testid="stPills"] button {
-                min-height: 22px !important;
-                height: 22px !important;
-                line-height: 20px !important;
-                font-size: 8.0px !important;
-                padding: 0px 2px !important;
-                gap: 1px !important;
-              }
-            `;
-            pDoc.head.appendChild(stTag);
-          }
-          // 讓手機版工具列按鈕字級與高度在 iPhone 17 Pro Max (430px / 932px 橫向) 一目了然且不擠爆
-          const allBtns = Array.from(pDoc.querySelectorAll("button"));
-          allBtns.forEach((b) => {
-            const txt = (b.innerText || "").trim();
-            if (!txt) return;
-            if (txt.includes("個股籌碼圖表")) b.dataset.shortLabel = "📈 圖表";
-            else if (txt.includes("9大策略選股")) b.dataset.shortLabel = "⚡ 策略";
-            else if (txt.includes("大戶總表")) b.dataset.shortLabel = "📋 大戶";
-            else if (txt.includes("基本面與圖表")) b.dataset.shortLabel = "📊 基本";
-            else if (txt.includes("停住")) b.dataset.shortLabel = txt.replace("⏸ ", "⏸");
-            else if (txt.includes("翻閱")) b.dataset.shortLabel = txt.replace("▶ ", "▶");
-"""
-            if (b.dataset.shortLabel && !b.dataset.origLabel) {
-              b.dataset.origLabel = txt;
-            }
-            if (b.dataset.shortLabel) {
-              const span = b.querySelector("p") || b;
-              if ((span.textContent || "").trim() !== b.dataset.shortLabel) {
-                span.textContent = b.dataset.shortLabel;
-              }
-            }
-          });
-        } catch (e) {}
-      }
-
-      function initDefault() {
-        syncParentMobileLayout();{
+      function initDefault() {{
         fitIframeToViewport();
         setVerticalHudVisible(false);
         const b = getImgBounds();
@@ -6106,16 +6006,10 @@ if app_mode == "📈 個股籌碼圖表":
       canvas.addEventListener("touchend", function(e) {{
         const pos = getTouchPos(e);
         if (!pos) return;
-        const b = getImgBounds();
-        const idx = clientXToBarIdx(pos.x, b);
-        if (touchMovedFlag && isMobileViewport()) {{
-          const dxTouch = pos.x - touchStartX;
-          if (Math.abs(dxTouch) > 48) {{
-            triggerPanStep(dxTouch > 0 ? -1 : +1);
-          }}
-        }}
         if (!touchMovedFlag && !rulerArmed) {{
           // 純輕點（未左右拖曳）可切換顯示/隱藏查價卡
+          const b = getImgBounds();
+          const idx = clientXToBarIdx(pos.x, b);
           if (!overlayHiddenByClick && lockedAnchorIdx !== null && lockedAnchorIdx === idx) {{
             overlayHiddenByClick = true;
             lockedAnchorPrice = null;
