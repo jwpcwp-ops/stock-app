@@ -270,34 +270,6 @@ def need_update_stock(latest_rec: Optional[dict], window_tag: Optional[str], sid
     return False
 
 
-def _detect_dynamic_offsets(header_cells: List[str]) -> Tuple[int, int, int]:
-    total_offset: Optional[int] = None
-    cash_sub_offset: Optional[int] = None
-    stock_sub_offset: Optional[int] = None
-
-    leaf_cols = [
-        h for h in header_cells
-        if h and "之股利政策" not in h and not h.startswith("單位") and h not in ("現金股利", "股票股利")
-    ]
-    if "股利所屬年度" in leaf_cols:
-        yr_pos = leaf_cols.index("股利所屬年度")
-        after_yr = leaf_cols[yr_pos + 1 :]
-        for idx, lbl in enumerate(after_yr, start=1):
-            if "合計" in lbl and total_offset is None:
-                total_offset = idx
-            elif lbl == "小計":
-                if cash_sub_offset is None:
-                    cash_sub_offset = idx
-                elif stock_sub_offset is None:
-                    stock_sub_offset = idx
-
-    return (
-        total_offset if total_offset is not None else 7,
-        cash_sub_offset if cash_sub_offset is not None else 3,
-        stock_sub_offset if stock_sub_offset is not None else 6,
-    )
-
-
 def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
     if not html_text:
         return {}
@@ -331,14 +303,16 @@ def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
     if first_data_idx is None:
         return {}
 
-    total_offset, cash_sub_offset, stock_sub_offset = _detect_dynamic_offsets(cells[:first_data_idx])
-    row_stride = max(total_offset + 1, 8)
+    # 固定對應富邦股利表欄位：+3 現金股利小計、+6 股票股利小計、+7 合計
+    cash_sub_offset = 3
+    stock_sub_offset = 6
+    total_offset = 7
 
     entries: List[Tuple[str, str, float]] = []
     i = first_data_idx
     while i < len(cells):
         yr, period = _parse_year_and_period(cells[i])
-        if yr:
+        if yr is not None:
             val: Optional[float] = None
             if i + total_offset < len(cells):
                 val = _clean_num(cells[i + total_offset])
@@ -349,17 +323,7 @@ def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
                     val = (c_v or 0.0) + (s_v or 0.0)
             if val is not None:
                 entries.append((yr, period, val))
-
-            nxt = i + row_stride
-            if nxt < len(cells) and _parse_year_and_period(cells[nxt])[0] is None:
-                if nxt + 1 < len(cells) and _parse_year_and_period(cells[nxt + 1])[0] is not None:
-                    i = nxt + 1
-                else:
-                    i = nxt
-            else:
-                i = nxt
-        else:
-            i += 1
+        i += 1
 
     return _sum_period_entries(entries)
 
