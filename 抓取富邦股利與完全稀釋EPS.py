@@ -14,15 +14,21 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ==================== 路徑與參數設定 ====================
-DATA_DIR = "data"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+DATA_DIR = os.path.join(BASE_DIR, "data")
 CACHE_JSONL = os.path.join(DATA_DIR, "富邦股利與稀釋EPS_fetch_cache.jsonl")
 PE_PB_CSV = os.path.join(DATA_DIR, "上市櫃60日本益比淨值比平均.csv")
 FINAL_CSV = os.path.join(DATA_DIR, "基本面與估價總表.csv")
-STOCK_EXCEL = "StockIDs.xlsx"
-STOCK_SHEET = "StockIDs"
+
+REPO_STOCK_EXCEL = os.path.join(BASE_DIR, "StockIDs.xlsx")
+LOCAL_FALLBACK_STOCK_EXCEL = r"D:\2026Q1\下載網站\代碼設置\StockIDs.xlsx"
+STOCK_EXCEL = os.environ.get("STOCK_EXCEL", "").strip()
+STOCK_SHEET = os.environ.get("STOCK_SHEET", "StockIDs").strip() or "StockIDs"
 
 YEARS_COUNT = 5
-MAX_FETCH_PER_RUN = int(os.environ.get("FUBON_BATCH_LIMIT", "500"))
+MAX_FETCH_PER_RUN = int(os.environ.get("FUBON_BATCH_LIMIT", "1950"))
+TARGET_SIDE = os.environ.get("TARGET_SIDE", "both").strip().lower()  # "both" | "div" | "eps"
+FORCE_REFRESH_ALL = os.environ.get("FORCE_REFRESH_ALL", "0").strip() == "1"
 
 
 def _max_valid_year() -> int:
@@ -96,8 +102,7 @@ def _parse_year_and_period(text: str) -> Tuple[Optional[str], str]:
     if m_ad:
         yr_int = int(m_ad.group(1))
         if 2000 <= yr_int <= max_yr:
-            p_tag = _normalize_period_token(m_ad.group(2) or "")
-            return str(yr_int), p_tag
+            return str(yr_int), _normalize_period_token(m_ad.group(2) or "")
 
     m_roc = re.fullmatch(
         r"(?:民國)?\s*(\d{2,3})\s*年?\s*(?:[/\-]|\s+)?\s*(第?[1-4][QH季]|[QH][1-4]|(上|下)半年度?)?",
@@ -107,8 +112,7 @@ def _parse_year_and_period(text: str) -> Tuple[Optional[str], str]:
     if m_roc:
         roc_val = int(m_roc.group(1))
         if 89 <= roc_val <= (max_yr - 1911):
-            p_tag = _normalize_period_token(m_roc.group(2) or "")
-            return str(roc_val + 1911), p_tag
+            return str(roc_val + 1911), _normalize_period_token(m_roc.group(2) or "")
 
     return None, "FY"
 
@@ -153,31 +157,53 @@ def _sum_period_entries(entries: List[Tuple[str, str, float]]) -> Dict[str, floa
 
 
 def load_target_stocks() -> List[Tuple[str, str]]:
-    if not os.path.exists(STOCK_EXCEL):
-        raise FileNotFoundError(f"找不到股票清單檔: {STOCK_EXCEL}")
-    df = pd.read_excel(STOCK_EXCEL, sheet_name=STOCK_SHEET, dtype={"代碼": str})
-    code_col = "代碼" if "代碼" in df.columns else df.columns[0]
-    name_col = "名稱" if "名稱" in df.columns else (df.columns[1] if len(df.columns) > 1 else None)
+    excel_candidates = [
+        p for p in [
+            STOCK_EXCEL,
+            REPO_STOCK_EXCEL,
+            "StockIDs.xlsx",
+            LOCAL_FALLBACK_STOCK_EXCEL,
+        ] if p and os.path.exists(p)
+    ]
 
-    result: List[Tuple[str, str]] = []
-    for _, row in df.iterrows():
-        raw_code = row[code_col]
-        if pd.isna(raw_code):
-            continue
-        code = _clean_code(raw_code)
-        if not code or code == "99991":
-            continue
-        name = str(row[name_col]).strip() if (name_col and pd.notna(row[name_col])) else ""
-        result.append((code, name))
-    return result
+    for xls_path in excel_candidates:
+        try:
+            df = pd.read_excel(xls_path, sheet_name=STOCK_SHEET, dtype={"代碼": str})
+            df["代碼"] = df["代碼"].apply(_clean_code)
+            df["名稱"] = df["名稱"].astype(str).str.strip()
+            df = df[df["代碼"].notna() & (df["代碼"] != "") & (df["代碼"] != "99991")]
+            print(f"已讀取股票清單 Excel: {xls_path}（工作表={STOCK_SHEET}，共 {len(df)} 檔）")
+            return list(zip(df["代碼"], df["名稱"]))
+        except Exception as e:
+            print(f"讀取 {xls_path}（工作表={STOCK_SHEET}）失敗: {e}")
+
+    csv_candidates = [
+        p for p in [
+            FINAL_CSV,
+            os.path.join(BASE_DIR, "基本面與估價總表 (1)_2.csv"),
+            os.path.join(BASE_DIR, "基本面與估價總表 (1).csv"),
+            "基本面與估價總表 (1)_2.csv",
+            "基本面與估價總表 (1).csv",
+        ] if p and os.path.exists(p)
+    ]
+    for csv_path in csv_candidates:
+        try:
+            df = pd.read_csv(csv_path, dtype=str)
+            df["代碼"] = df["代碼"].apply(_clean_code)
+            df["名稱"] = df.get("名稱", pd.Series([""] * len(df))).astype(str).str.strip()
+            df = df[df["代碼"].notna() & (df["代碼"] != "") & (df["代碼"] != "99991")]
+            print(f"找不到可用 Excel，改從 CSV 載入股票清單: {csv_path}（共 {len(df)} 檔）")
+            return list(zip(df["代碼"], df["名稱"]))
+        except Exception as e:
+            print(f"讀取備援 CSV {csv_path} 失敗: {e}")
+
+    raise FileNotFoundError("找不到可用的股票清單檔案（已檢查倉庫 StockIDs.xlsx、本機備援與 CSV）。")
 
 
 def load_latest_cache(cache_path: str) -> Dict[str, dict]:
-    """讀取既有快取（僅讀取，絕不覆寫或刪除歷史紀錄）"""
     latest_by_code: Dict[str, dict] = {}
     if not os.path.exists(cache_path):
         return latest_by_code
-
     with open(cache_path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -185,31 +211,63 @@ def load_latest_cache(cache_path: str) -> Dict[str, dict]:
                 continue
             try:
                 obj = json.loads(line)
-                clean_div = {
+                cid = _clean_code(obj.get("stock_id") or obj.get("code") or "")
+                if not cid:
+                    continue
+                obj["div_map"] = {
                     str(k): v
                     for k, v in (obj.get("div_map") or {}).items()
                     if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
                 }
-                clean_eps = {
+                obj["eps_map"] = {
                     str(k): v
                     for k, v in (obj.get("eps_map") or {}).items()
                     if str(k).isdigit() and _is_valid_year(int(k)) and isinstance(v, (int, float))
                 }
-                obj["div_map"] = clean_div
-                obj["eps_map"] = clean_eps
-                cid = _clean_code(obj.get("stock_id") or obj.get("code") or "")
-                if cid:
-                    latest_by_code[cid] = obj
+                latest_by_code[cid] = obj
             except Exception:
                 continue
     return latest_by_code
 
 
 def append_cache_record(cache_path: str, record: dict) -> None:
-    """以附加模式（append）寫入快取，保留所有歷史資料"""
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(cache_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def get_announcement_window_tag(now_dt: datetime) -> Optional[str]:
+    y = now_dt.year
+    windows = [
+        (f"{y}-ANNUAL", datetime(y, 3, 26), datetime(y, 4, 15)),
+        (f"{y}-Q1", datetime(y, 5, 10), datetime(y, 5, 25)),
+        (f"{y}-DIV", datetime(y, 6, 25), datetime(y, 7, 15)),
+        (f"{y}-Q2", datetime(y, 8, 9), datetime(y, 8, 22)),
+        (f"{y}-Q3", datetime(y, 11, 9), datetime(y, 11, 22)),
+    ]
+    for tag, d_start, d_end in windows:
+        if d_start <= now_dt <= d_end:
+            return tag
+    return None
+
+
+def need_update_stock(latest_rec: Optional[dict], window_tag: Optional[str], side: str, force_all: bool = False) -> bool:
+    if force_all or latest_rec is None:
+        return True
+    div_map = latest_rec.get("div_map") or {}
+    eps_map = latest_rec.get("eps_map") or {}
+    if side == "div":
+        if not div_map:
+            return True
+    elif side == "eps":
+        if not eps_map:
+            return True
+    else:
+        if not div_map or not eps_map:
+            return True
+    if window_tag and latest_rec.get("window_tag") != window_tag:
+        return True
+    return False
 
 
 def _detect_dynamic_offsets(header_cells: List[str]) -> Tuple[int, int, int]:
@@ -241,10 +299,8 @@ def _detect_dynamic_offsets(header_cells: List[str]) -> Tuple[int, int, int]:
 
 
 def parse_fubon_div_html(html_text: str) -> Dict[str, float]:
-    """依實際網頁表頭動態對應欄位解析富邦股利政策 HTML（zcc_{code}.djhtm）"""
     if not html_text:
         return {}
-
     pos_hdr = html_text.find("股利所屬年度")
     if pos_hdr == -1:
         return {}
@@ -315,6 +371,21 @@ def _extract_expanded_rows(html_text: str) -> List[List[str]]:
         doc = lxml_html.fromstring(html_text)
     except Exception:
         return []
+
+    css_rows = doc.xpath("//*[contains(concat(' ', normalize-space(@class), ' '), ' table-row ')]")
+    parsed_css: List[List[str]] = []
+    for r in css_rows:
+        cells = [
+            re.sub(r"\s+", " ", c.text_content()).strip()
+            for c in r.xpath(".//*[contains(concat(' ', normalize-space(@class), ' '), ' table-cell ')]")
+        ]
+        if any(x != "" for x in cells):
+            parsed_css.append(cells)
+
+    has_period = any(any(k in (c[0] if c else "") for k in ("期別", "年度", "季別")) for c in parsed_css)
+    has_eps_row = any("稀釋" in (c[0] if c else "") or "每股盈餘" in (c[0] if c else "") for c in parsed_css)
+    if has_period and has_eps_row:
+        return parsed_css
 
     grid: Dict[Tuple[int, int], str] = {}
     max_r = 0
@@ -392,26 +463,30 @@ def _parse_diluted_eps_from_rows(rows: List[List[str]]) -> Dict[str, float]:
     return eps_map
 
 
-def fetch_fubon_div_and_diluted_eps(sess: requests.Session, code: str) -> Tuple[Dict[str, float], Dict[str, float]]:
+def fetch_fubon_div_and_diluted_eps(
+    sess: requests.Session, code: str, side: str = "both"
+) -> Tuple[Dict[str, float], Dict[str, float]]:
     div_map: Dict[str, float] = {}
     eps_map: Dict[str, float] = {}
 
-    url_div = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{code}.djhtm"
-    try:
-        r_div = sess.get(url_div, timeout=15, verify=False)
-        r_div.encoding = "big5"
-        div_map = parse_fubon_div_html(r_div.text)
-    except Exception as e:
-        print(f"[{code}] 抓取股利失敗: {e}")
+    if side in ("div", "both"):
+        url_div = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{code}.djhtm"
+        try:
+            r_div = sess.get(url_div, timeout=15, verify=False)
+            r_div.encoding = "big5"
+            div_map = parse_fubon_div_html(r_div.text)
+        except Exception as e:
+            print(f"[{code}] 抓取股利失敗: {e}")
 
-    url_eps = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={code}"
-    try:
-        r_eps = sess.get(url_eps, timeout=15, verify=False)
-        r_eps.encoding = "big5"
-        rows_eps = _extract_expanded_rows(r_eps.text)
-        eps_map = _parse_diluted_eps_from_rows(rows_eps)
-    except Exception as e:
-        print(f"[{code}] 抓取完全稀釋EPS失敗: {e}")
+    if side in ("eps", "both"):
+        url_eps = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={code}"
+        try:
+            r_eps = sess.get(url_eps, timeout=15, verify=False)
+            r_eps.encoding = "big5"
+            rows_eps = _extract_expanded_rows(r_eps.text)
+            eps_map = _parse_diluted_eps_from_rows(rows_eps)
+        except Exception as e:
+            print(f"[{code}] 抓取完全稀釋EPS失敗: {e}")
 
     return div_map, eps_map
 
@@ -436,16 +511,6 @@ def _get_latest_years(latest_by_code: Dict[str, dict], field_name: str, count: i
     return [latest_yr - i for i in range(count)]
 
 
-def need_update_stock(latest_rec: Optional[dict], force_all: bool = False) -> bool:
-    if force_all or latest_rec is None:
-        return True
-    div_map = latest_rec.get("div_map") or {}
-    eps_map = latest_rec.get("eps_map") or {}
-    if not div_map and not eps_map:
-        return True
-    return False
-
-
 def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict[str, dict]) -> None:
     pe_pb_map: Dict[str, dict] = {}
     if os.path.exists(PE_PB_CSV):
@@ -456,8 +521,6 @@ def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict
             print(f"已載入 {PE_PB_CSV} 共 {len(pe_pb_map)} 檔")
         except Exception as e:
             print(f"讀取 {PE_PB_CSV} 失敗: {e}")
-    else:
-        print(f"找不到 {PE_PB_CSV}")
 
     div_years = _get_latest_years(latest_by_code, "div_map", count=YEARS_COUNT)
     eps_years = _get_latest_years(latest_by_code, "eps_map", count=YEARS_COUNT)
@@ -514,10 +577,16 @@ def export_merged_csv(target_stocks: List[Tuple[str, str]], latest_by_code: Dict
 
 def main() -> None:
     os.makedirs(DATA_DIR, exist_ok=True)
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    force_all = os.environ.get("FORCE_REFRESH_ALL", "0") == "1"
+    now_dt = datetime.now()
+    window_tag = get_announcement_window_tag(now_dt)
+    side = TARGET_SIDE if TARGET_SIDE in ("both", "div", "eps") else "both"
 
     target_stocks = load_target_stocks()
+    if len(target_stocks) > MAX_FETCH_PER_RUN:
+        print(f"清單共 {len(target_stocks)} 檔，本輪上限設定為 {MAX_FETCH_PER_RUN} 檔。")
+    else:
+        print(f"清單共 {len(target_stocks)} 檔，本輪可完整涵蓋（上限={MAX_FETCH_PER_RUN}）。")
+
     latest_by_code = load_latest_cache(CACHE_JSONL)
 
     sess = requests.Session()
@@ -535,21 +604,25 @@ def main() -> None:
             break
 
         prev_rec = latest_by_code.get(code)
-        if not need_update_stock(prev_rec, force_all=force_all):
+        if not need_update_stock(prev_rec, window_tag, side=side, force_all=FORCE_REFRESH_ALL):
             continue
 
-        div_map, eps_map = fetch_fubon_div_and_diluted_eps(sess, code)
+        div_map, eps_map = fetch_fubon_div_and_diluted_eps(sess, code, side=side)
         fetched_cnt += 1
         if div_map or eps_map:
             non_empty_cnt += 1
 
-        final_div = div_map if div_map else ((prev_rec.get("div_map") or {}) if prev_rec else {})
-        final_eps = eps_map if eps_map else ((prev_rec.get("eps_map") or {}) if prev_rec else {})
+        prev_div = dict(prev_rec.get("div_map") or {}) if prev_rec else {}
+        prev_eps = dict(prev_rec.get("eps_map") or {}) if prev_rec else {}
+
+        final_div = {**prev_div, **div_map} if div_map else prev_div
+        final_eps = {**prev_eps, **eps_map} if eps_map else prev_eps
 
         new_rec = {
             "stock_id": code,
-            "name": name,
-            "fetched_at": now_str,
+            "name": name or (prev_rec.get("name", "") if prev_rec else ""),
+            "fetched_at": now_dt.strftime("%Y-%m-%d %H:%M:%S"),
+            "window_tag": window_tag or "INIT",
             "div_map": final_div,
             "eps_map": final_eps,
         }
@@ -557,11 +630,11 @@ def main() -> None:
         latest_by_code[code] = new_rec
 
         if fetched_cnt % 50 == 0:
-            print(f"已增量抓取 {fetched_cnt} 檔（本批成功抓到股利/EPS {non_empty_cnt} 檔）...")
+            print(f"已抓取 {fetched_cnt} 檔（本批取得股利/EPS {non_empty_cnt} 檔）...")
 
         time.sleep(0.45)
 
-    print(f"本輪抓取完成：共請求 {fetched_cnt} 檔，成功取得股利/EPS {non_empty_cnt} 檔。")
+    print(f"[{side}] 本輪抓取完成：共請求 {fetched_cnt} 檔，成功取得股利/EPS {non_empty_cnt} 檔。")
     export_merged_csv(target_stocks, latest_by_code)
 
 
