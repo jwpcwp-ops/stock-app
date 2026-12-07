@@ -596,9 +596,7 @@ def _code_candidates(val):
     return cands
 
 def _norm_col(c):
-    return "".join(str(c).replace("\r", "").replace("\n", "").split())
-", "").replace("
-", "").split())
+  return "".join(str(c).replace("\r", "").replace("\n", "").split())
 
 def _pyramid_link(code_str):
     return f"https://norway.twsthr.info/StockHolders.aspx?stock={_clean_code(code_str)}"
