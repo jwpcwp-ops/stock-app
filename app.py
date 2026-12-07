@@ -114,6 +114,23 @@ st.markdown(
         header[data-testid="stHeader"] * {
             pointer-events: auto !important;
         }
+        header[data-testid="stHeader"] [data-testid="stToolbar"],
+        header[data-testid="stHeader"] .stAppToolbar,
+        header[data-testid="stHeader"] [data-testid="stActionButton"] {
+            transform: scale(0.76) !important;
+            transform-origin: top right !important;
+        }
+        div.st-key-top_go_chart button,
+        div.st-key-top_go_strat button,
+        div.st-key-top_go_table button,
+        div.st-key-top_go_fund button {
+            font-size: 8.5px !important;
+            padding: 0px 2px !important;
+            height: 20px !important;
+            min-height: 20px !important;
+            line-height: 18px !important;
+            letter-spacing: -0.2px !important;
+        }
         footer { display: none !important; }
 
         .block-container {
@@ -3366,7 +3383,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（縮小往左靠，露出 Streamlit 官方託管工具列）
 # ---------------------------------------------------------
-top_cols = st.columns([1.32, 0.36, 0.36, 0.72, 0.64, 0.86, 0.86, 0.74, 0.92], gap="small")
+top_cols = st.columns([1.36, 0.36, 0.36, 0.72, 0.64, 0.78, 0.78, 0.66, 0.82], gap="small")
 
 with top_cols[0]:
     st.markdown('<span class="top-nav-anchor" style="display:none;"></span>', unsafe_allow_html=True)
