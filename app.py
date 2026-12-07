@@ -178,11 +178,11 @@ st.markdown(
         [data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
-            gap: 2px !important;
+            gap: 1px !important;
             align-items: center !important;
             margin-top: 0px !important;
             margin-bottom: 1px !important;
-            min-height: 22px !important;
+            min-height: 21px !important;
             overflow: visible !important;
         }
         [data-testid="stHorizontalBlock"] > div[data-testid="column"],
@@ -191,14 +191,16 @@ st.markdown(
             align-items: center !important;
             padding-top: 0px !important;
             padding-bottom: 0px !important;
+            padding-left: 0px !important;
+            padding-right: 0px !important;
         }
         .stButton button {
-            font-size: 9.5px !important;
+            font-size: 8.6px !important;
             padding: 0px 2px !important;
             min-width: 0px !important;
-            min-height: 21px !important;
-            height: 21px !important;
-            line-height: 19px !important;
+            min-height: 20px !important;
+            height: 20px !important;
+            line-height: 18px !important;
             margin: 0px !important;
         }
 
@@ -208,12 +210,12 @@ st.markdown(
             border: 1px solid #00ffff !important;
             font-weight: bold !important;
             border-radius: 3px !important;
-            height: 21px !important;
-            min-height: 21px !important;
-            line-height: 19px !important;
-            font-size: 9.8px !important;
+            height: 20px !important;
+            min-height: 20px !important;
+            line-height: 18px !important;
+            font-size: 8.6px !important;
             white-space: nowrap !important;
-            padding: 0px 4px !important;
+            padding: 0px 2px !important;
             margin: 0px !important;
         }
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button:hover {
@@ -4162,7 +4164,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+top_cols = st.columns([1.42, 0.36, 0.36, 0.76, 0.70, 1.00, 1.00, 0.86, 1.02])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
