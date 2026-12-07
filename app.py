@@ -596,7 +596,7 @@ def _code_candidates(val):
     return cands
 
 def _norm_col(c):
-    return "".join(str(c).replace("
+    return "".join(str(c).replace("\r", "").replace("\n", "").split())
 ", "").replace("
 ", "").split())
 
