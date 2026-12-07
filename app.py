@@ -95,7 +95,7 @@ OUTPUT_CSV = "smart_selected_output.csv"
 # 2. 注入自訂 CSS（鎖定單屏高度、消除右側多餘滑動空間）
 # ---------------------------------------------------------
 st.markdown(
-    \"\"\"
+    """
     <style>
         html, body, [data-testid="stAppViewContainer"], .main {
             height: 100vh !important;
