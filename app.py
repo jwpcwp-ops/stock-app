@@ -137,7 +137,8 @@ st.markdown(
                 height: 17px !important;
                 min-height: 17px !important;
                 line-height: 15px !important;
-                font-size: 7.5px !important;
+                font-size: 7.2px !important;
+                letter-spacing: -0.3px !important;
                 padding: 0px 1px !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
@@ -206,10 +207,13 @@ st.markdown(
             height: 21px !important;
             min-height: 21px !important;
             line-height: 19px !important;
-            font-size: 9.8px !important;
+            font-size: 9.2px !important;
+            letter-spacing: -0.2px !important;
             white-space: nowrap !important;
-            padding: 0px 4px !important;
+            padding: 0px 3px !important;
             margin: 0px !important;
+            overflow: hidden !important;
+            text-overflow: clip !important;
         }
         div[data-testid="stHorizontalBlock"] > div > div > .stButton > button:hover {
             background-color: #00ffff !important;
@@ -4110,7 +4114,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（含股票選單、PgUp / PgDn、自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+top_cols = st.columns([1.70, 0.42, 0.42, 0.92, 0.82, 1.38, 1.38, 1.16, 1.44])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
