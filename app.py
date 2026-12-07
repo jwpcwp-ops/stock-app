@@ -98,58 +98,80 @@ st.markdown(
             overflow: hidden !important;
             scroll-behavior: auto !important;
         }
-        /* 露出 Streamlit 官方託管平台頂部工具列（Share / 星星 / 選單） */
+        /* Streamlit 官方頂部工具列（Share / 星星 / 選單）：保留完整點擊與不被內容遮擋 */
         header[data-testid="stHeader"] {
             display: flex !important;
-            height: 28px !important;
-            min-height: 28px !important;
-            background: transparent !important;
-            background-color: transparent !important;
-            z-index: 40 !important;
-            pointer-events: none !important;
+            height: 32px !important;
+            min-height: 32px !important;
+            background: rgba(0, 0, 0, 0.85) !important;
+            background-color: rgba(0, 0, 0, 0.85) !important;
+            z-index: 999 !important;
+            pointer-events: auto !important;
+            left: auto !important;
+            right: 0 !important;
+            width: auto !important;
         }
-        header[data-testid="stHeader"] > div {
+        header[data-testid="stHeader"] * {
             pointer-events: auto !important;
         }
         footer { display: none !important; }
 
         .block-container {
-            padding-top: 0.04rem !important;
+            padding-top: 0.25rem !important;
             padding-bottom: 0.0rem !important;
-            padding-left: 0.22rem !important;
-            padding-right: 0.22rem !important;
+            padding-left: 0.18rem !important;
+            padding-right: 0.18rem !important;
             max-width: 100% !important;
             height: 100vh !important;
             max-height: 100vh !important;
             overflow: hidden !important;
         }
 
-        /* 頂部控制列（top_cols）像圖3般微縮並往左靠，為右上角 Streamlit 官方工具列讓出空間 */
+        /* 頂部控制列（top_cols）：縮小並往左移，確保9個項目全部完整顯示不缺失，右側留白不蓋住官方導航器 */
         div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) {
-            width: calc(100% - 145px) !important;
-            max-width: calc(100% - 145px) !important;
-            gap: 1.5px !important;
+            position: relative !important;
+            z-index: 50 !important;
+            width: calc(100% - 235px) !important;
+            max-width: calc(100% - 235px) !important;
+            margin-right: auto !important;
+            margin-left: 0px !important;
+            gap: 1px !important;
             margin-top: 0px !important;
-            margin-bottom: 1px !important;
+            margin-bottom: 2px !important;
             min-height: 20px !important;
             align-items: center !important;
             flex-wrap: nowrap !important;
+            pointer-events: auto !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) .stButton button,
+        div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) > div[data-testid="column"],
+        div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) > div[data-testid="stColumn"] {
+            min-width: 0 !important;
+            flex-shrink: 1 !important;
+            padding-left: 0px !important;
+            padding-right: 0px !important;
+            pointer-events: auto !important;
+            z-index: 51 !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) .stButton,
+        div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) .stButton > button,
         div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) > div > div > .stButton > button {
-            font-size: 8.8px !important;
-            padding: 0px 3px !important;
+            pointer-events: auto !important;
+            position: relative !important;
+            z-index: 52 !important;
+            font-size: 8.2px !important;
+            padding: 0px 2px !important;
             min-height: 20px !important;
             height: 20px !important;
             line-height: 18px !important;
-            letter-spacing: -0.2px !important;
+            letter-spacing: -0.35px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) [data-testid="stSelectbox"] div[data-baseweb="select"],
         div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            pointer-events: auto !important;
             min-height: 20px !important;
             height: 20px !important;
-            font-size: 9.8px !important;
-            padding-left: 3px !important;
+            font-size: 9px !important;
+            padding-left: 2px !important;
             padding-right: 2px !important;
         }
 
@@ -164,8 +186,10 @@ st.markdown(
                 padding-right: 0.10rem !important;
             }
             div[data-testid="stHorizontalBlock"]:has(.top-nav-anchor) {
-                width: calc(100% - 76px) !important;
-                max-width: calc(100% - 76px) !important;
+                width: calc(100% - 165px) !important;
+                max-width: calc(100% - 165px) !important;
+                margin-right: auto !important;
+                margin-left: 0px !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
@@ -3342,7 +3366,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（縮小往左靠，露出 Streamlit 官方託管工具列）
 # ---------------------------------------------------------
-top_cols = st.columns([1.65, 0.42, 0.42, 0.88, 0.80, 1.15, 1.15, 0.96, 1.20])
+top_cols = st.columns([1.32, 0.36, 0.36, 0.72, 0.64, 0.86, 0.86, 0.74, 0.92], gap="small")
 
 with top_cols[0]:
     st.markdown('<span class="top-nav-anchor" style="display:none;"></span>', unsafe_allow_html=True)
