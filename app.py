@@ -2364,7 +2364,36 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=620, scrolling=True)
+        fig1_scaled_html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {{
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    overflow: hidden;
+  }}
+  .top-90-scale-wrap {{
+    width: 111.1111%;
+    transform: scale(0.9);
+    transform-origin: top left;
+  }}
+</style>
+</head>
+<body>
+  <div class="top-90-scale-wrap">
+    <iframe
+      srcdoc={json.dumps(fig1_roe_html, ensure_ascii=False)}
+      style="width: 100%; height: 620px; border: 0; display: block;"
+      scrolling="no"
+    ></iframe>
+  </div>
+</body>
+</html>
+"""
+        components.html(fig1_scaled_html, height=566, scrolling=False)
 
 
     with main_right:
