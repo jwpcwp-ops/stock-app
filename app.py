@@ -1765,6 +1765,12 @@ def render_fundamental_tab_stock(
     fb_q_vals,
     hist_60,
 ):
+    clean_sid = str(stock_id).strip().replace(".0", "")
+    if clean_sid == "99991":
+        return
+
+    _csv_val = get_csv_fundamental_valuation(clean_sid)
+
     zcq_data = fetch_fubon_zcq_statement(stock_id)
     eps_4q_num = (
         zcq_data.get("eps_4q_sum")
@@ -1800,22 +1806,23 @@ def render_fundamental_tab_stock(
         raw_d = str(hist_60[-1].get("date", "")).split(" ")[0]
         if raw_d:
             base_date_str = raw_d[-5:] if len(raw_d) >= 5 else raw_d
-        if eps_4q_num and eps_4q_num > 0:
-            closes_60 = [float(x["close"]) for x in hist_60 if x.get("close")]
-            if closes_60:
-                avg_pe_60d = (sum(closes_60) / len(closes_60)) / eps_4q_num
+
+    if _csv_val is not None and _csv_val.get("pe_60d") is not None and float(_csv_val["pe_60d"]) > 0:
+        avg_pe_60d = float(_csv_val["pe_60d"])
+        if _csv_val.get("pe_end_date"):
+            raw_csv_d = str(_csv_val["pe_end_date"]).strip().split(" ")[0]
+            base_date_str = raw_csv_d[-5:] if len(raw_csv_d) >= 5 else raw_csv_d
+    else:
+        twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
+        avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
+        if twse_60d.get("as_of_date"):
+            raw_twse_d = str(twse_60d["as_of_date"]).split(" ")[0]
+            base_date_str = raw_twse_d[-5:] if len(raw_twse_d) >= 5 else raw_twse_d
 
     latest_q_label = (
         zcq_data.get("latest_period")
         or (fb_q_labels[0] if fb_q_labels else "近4季")
     )
-    if str(stock_id).strip().replace(".0", "") == "99991":
-        return
-    twse_60d = fetch_twse_60d_rolling_pe(stock_id, window=60)
-    avg_pe_60d = twse_60d["rolling_pe"] if twse_60d.get("is_sufficient") else None
-    if twse_60d.get("as_of_date"):
-        raw_twse_d = str(twse_60d["as_of_date"]).split(" ")[0]
-        base_date_str = raw_twse_d[-5:] if len(raw_twse_d) >= 5 else raw_twse_d
 
     tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
     if eps_4q_num and eps_4q_num > 0 and avg_pe_60d and avg_pe_60d > 0:
@@ -1867,17 +1874,46 @@ def render_fundamental_tab_stock(
         else "--"
     )
 
-    _fb_fig1_top = _fetch_fubon_fig1_bundle(stock_id)
-    _p8_top = _fb_fig1_top.get("periods_8") or []
-    _eq8_top = [_clean_num_fubon(x) for x in (_fb_fig1_top.get("equity_8") or [])[:8]]
-    while len(_eq8_top) < 8:
-        _eq8_top.append(0.0)
-    _ni8_top = [_clean_num_fubon(x) for x in (_fb_fig1_top.get("ni_8") or [])[:8]]
-    while len(_ni8_top) < 8:
-        _ni8_top.append(0.0)
-    _epsy_top = _fb_fig1_top.get("eps_y_list") or []
-    _e0_top = _clean_num_fubon(_epsy_top[0]) if len(_epsy_top) >= 1 else 0.0
-    _e1_top = _clean_num_fubon(_epsy_top[1]) if len(_epsy_top) >= 2 else 0.0
+    _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
+    _p8 = _fb_fig1.get("periods_8") or []
+    _eq8 = [_clean_num_fubon(x) for x in (_fb_fig1.get("equity_8") or [])[:8]]
+    while len(_eq8) < 8:
+        _eq8.append(0.0)
+    _ni8 = [_clean_num_fubon(x) for x in (_fb_fig1.get("ni_8") or [])[:8]]
+    while len(_ni8) < 8:
+        _ni8.append(0.0)
+
+    _dmap = dict(_fb_fig1.get("div_map") or {})
+    _eymap = dict(_fb_fig1.get("eps_y_map") or {})
+    _dyears = list(_fb_fig1.get("div_years") or [])
+    _eyyears = list(_fb_fig1.get("eps_y_years") or [])
+    _epsy = list(_fb_fig1.get("eps_y_list") or [])
+
+    if _csv_val is not None:
+        for _y_k, _d_v in (_csv_val.get("div_map") or {}).items():
+            _dmap[_y_k] = _trunc_2dec(_clean_num_fubon(_d_v))
+        for _y_k, _e_v in (_csv_val.get("eps_map") or {}).items():
+            _eymap[_y_k] = _clean_num_fubon(_e_v)
+
+    if _csv_val is not None and _csv_val.get("yr_cols"):
+        yr_cols = list(_csv_val["yr_cols"])[:5]
+    elif _dyears:
+        latest_yr = int(_dyears[0])
+        yr_cols = [str(latest_yr - i) for i in range(5)]
+    elif _eyyears:
+        latest_yr = int(_eyyears[0])
+        yr_cols = [str(latest_yr - i) for i in range(5)]
+    else:
+        fallback_yr = datetime.today().year - 1
+        yr_cols = [str(fallback_yr - i) for i in range(5)]
+
+    _csv_eps_ordered = [
+        _clean_num_fubon(_eymap[y])
+        for y in yr_cols
+        if y in _eymap
+    ]
+    _e0_top = _csv_eps_ordered[0] if len(_csv_eps_ordered) >= 1 else (_clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0)
+    _e1_top = _csv_eps_ordered[1] if len(_csv_eps_ordered) >= 2 else (_clean_num_fubon(_epsy[1]) if len(_epsy) >= 2 else 0.0)
     _eps_growth_top = round(((_e0_top - _e1_top) / abs(_e1_top)) * 100.0, 2) if _e1_top != 0 else 0.0
     _eps_4q_top = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else _e0_top
     est_future_eps_val = round(_eps_4q_top * (1.0 + _eps_growth_top / 100.0), 2) if _eps_4q_top > 0 else None
@@ -2131,9 +2167,10 @@ def render_fundamental_tab_stock(
         with dual_pe_c2:
             st.markdown(roe_est_pe_html, unsafe_allow_html=True)
 
+        src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
         fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
         st.markdown(
-            f'<div class="fubon-src-box">🔗 資料來源：富邦證券單季損益表　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a></div>',
+            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a></div>',
             unsafe_allow_html=True,
         )
 
@@ -2153,33 +2190,6 @@ def render_fundamental_tab_stock(
             q_df["近4季合計"] = eps4q_disp
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
-
-        _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
-        _p8 = _fb_fig1.get("periods_8") or []
-        _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
-        _ni8 = _fb_fig1.get("ni_8") or ([0.0] * 8)
-        _dmap = dict(_fb_fig1.get("div_map") or {})
-        _epsy = list(_fb_fig1.get("eps_y_list") or [])
-
-        _csv_val = globals().get("_csv_val", None)
-        if _csv_val is not None:
-            for _y_k, _d_v in (_csv_val.get("div_map") or {}).items():
-                _dmap[_y_k] = _d_v
-            _csv_eps_map = _csv_val.get("eps_map") or {}
-            if _csv_eps_map:
-                _epsy = [
-                    _csv_eps_map[_y_k]
-                    for _y_k in sorted(_csv_eps_map.keys(), reverse=True)
-                ]
-
-        def _pad8(arr, fill=0.0):
-            out = [_clean_num_fubon(x) for x in (arr or [])[:8]]
-            while len(out) < 8:
-                out.append(fill)
-            return out
-
-        _eq8 = _pad8(_eq8, 0.0)
-        _ni8 = _pad8(_ni8, 0.0)
 
         q_top_default = [
             _p8[i] if i < len(_p8) else fallback_q
@@ -2215,22 +2225,12 @@ def render_fundamental_tab_stock(
             for rq, s_ni, a_eq, r_pct in roe_rows_calc
         )
 
-        _dyears = _fb_fig1.get("div_years") or []
-        _eymap = _fb_fig1.get("eps_y_map") or {}
-        _eyyears = _fb_fig1.get("eps_y_years") or []
-
-        # 動態對齊富邦網站最新年度表頭（網站尚未公告當年股利時，自動以網站最新年度如 2025~2021 為主）
-        if _dyears:
-            latest_yr = int(_dyears[0])
-            yr_cols = [str(latest_yr - i) for i in range(5)]
-        elif _eyyears:
-            latest_yr = int(_eyyears[0])
-            yr_cols = [str(latest_yr - i) for i in range(5)]
-        else:
-            fallback_yr = datetime.today().year - 1
-            yr_cols = [str(fallback_yr - i) for i in range(5)]
-
-        div_vals_5y = [f"{_clean_num_fubon(_dmap.get(y, 0.0)):.2f}" for y in yr_cols]
+        div_vals_5y = []
+        for y in yr_cols:
+            if y in _dmap and _dmap[y] is not None:
+                div_vals_5y.append(f"{_trunc_2dec(_clean_num_fubon(_dmap[y])):.2f}")
+            else:
+                div_vals_5y.append("--")
 
         eps_vals_5y = []
         eps_nums_5y = []
@@ -2239,20 +2239,21 @@ def render_fundamental_tab_stock(
                 e_val = float(_eymap[y_str])
                 eps_nums_5y.append(e_val)
                 eps_vals_5y.append(f"{e_val:.2f}")
-            elif idx_y < len(_epsy) and not _eyyears:
+            elif idx_y < len(_epsy) and not _eyyears and _csv_val is None:
                 e_val = _clean_num_fubon(_epsy[idx_y])
                 eps_nums_5y.append(e_val)
                 eps_vals_5y.append(f"{e_val:.2f}")
             else:
-                eps_nums_5y.append(0.0)
+                eps_nums_5y.append(None)
                 eps_vals_5y.append("--")
 
         payout_nums = []
         payout_cells = []
         for y_idx in range(5):
-            d_num = _clean_num_fubon(_dmap.get(yr_cols[y_idx], 0.0))
+            d_raw = _dmap.get(yr_cols[y_idx])
             e_num = eps_nums_5y[y_idx]
-            if e_num > 0:
+            if d_raw is not None and e_num is not None and e_num > 0:
+                d_num = _trunc_2dec(_clean_num_fubon(d_raw)) or 0.0
                 p_val = round((d_num / e_num) * 100.0, 2)
                 payout_nums.append(p_val)
                 payout_cells.append(f"{p_val:.2f}%")
@@ -2264,16 +2265,17 @@ def render_fundamental_tab_stock(
             else "--"
         )
 
-        e0 = _clean_num_fubon(_epsy[0]) if len(_epsy) >= 1 else 0.0
-        e1 = _clean_num_fubon(_epsy[1]) if len(_epsy) >= 2 else 0.0
-        if e1 != 0:
-            eps_growth_num = round(((e0 - e1) / abs(e1)) * 100.0, 2)
+        valid_eps_pair = [v for v in eps_nums_5y if v is not None]
+        if len(valid_eps_pair) >= 2 and valid_eps_pair[1] != 0:
+            eps_growth_num = round(
+                ((valid_eps_pair[0] - valid_eps_pair[1]) / abs(valid_eps_pair[1])) * 100.0, 2
+            )
             eps_growth_disp = f"{eps_growth_num:.2f}%"
         else:
             eps_growth_num = 0.0
             eps_growth_disp = "--"
 
-        eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else e0
+        eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else (valid_eps_pair[0] if valid_eps_pair else 0.0)
         est_future_eps_val = (
             round(eps_4q_curr * (1.0 + eps_growth_num / 100.0), 2)
             if eps_4q_curr > 0
@@ -2290,19 +2292,17 @@ def render_fundamental_tab_stock(
         eval_text = "符合標準" if eval_pass else "未達標準"
         eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
 
-        # === [修改開始：上半部/整表縮緊，讓畫面在90%內完整顯示] ===
         fig1_roe_html = f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
-  /* 【方向：外框歸零、整體縮緊】 */
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     background-color: #ffffff;
     font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
     color: #111827;
-    padding: 2px; /* 原 4px，微縮外框留白 */
+    padding: 2px;
   }}
   .f2-master-wrap {{
     width: 100%;
@@ -2315,67 +2315,62 @@ def render_fundamental_tab_stock(
     table-layout: fixed;
     text-align: center;
   }}
-  /* 【方向：縮小儲存格上下內距與行高，壓縮整體垂直高度】 */
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 2px 3px; /* 原 5px 4px */
+    padding: 2px 3px;
     vertical-align: middle;
-    line-height: 1.12; /* 原 1.25 */
+    line-height: 1.12;
   }}
-  /* 【方向：上半部「股東權益 / 單季淨利」標題與數值字級縮小】 */
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12.5px; /* 原 15px */
+    font-size: 12.5px;
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 13px; /* 原 16px */
+    font-size: 13px;
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 1px; /* 原 2px */
+    letter-spacing: 1px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }} /* 原 13px */
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }} /* 原 12.5px */
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }} /* 原 14px */
-  /* 【方向：【ROE試算區】分隔列縮小】 */
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
-    font-size: 12px; /* 原 14px */
+    font-size: 12px;
     font-weight: 900;
     text-align: left;
-    padding: 2px 8px; /* 原 4px 10px */
+    padding: 2px 8px;
     line-height: 1.15;
     border-top: 2px solid #60a5fa;
     border-bottom: 1px solid #93c5fd;
   }}
   .f2-bottom-grid {{ display: grid; grid-template-columns: 42% 58%; width: 100%; }}
   @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
-  /* 【方向：下半部 ROE 試算與 5 年股利/EPS 區字級同步縮小】 */
-  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 10px; font-weight: 800; }} /* 原 11px */
-  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
-  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }} /* 原 13px */
-  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 11px; font-weight: 700; }} /* 原 13px */
-  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 12px; font-weight: 900; }} /* 原 14.5px */
-  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 10.5px; font-weight: 800; }} /* 原 12px */
-  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; text-decoration: underline; }} /* 原 13px */
+  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 10px; font-weight: 800; }}
+  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; }}
+  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 11px; font-weight: 700; }}
+  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 12px; font-weight: 900; }}
+  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 10.5px; font-weight: 800; }}
+  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; text-decoration: underline; }}
   .f2-banner-right a, .f2-link-blue a {{ color: #1d4ed8; text-decoration: underline; font-weight: 900; }}
   .f2-banner-right a:hover, .f2-link-blue a:hover {{ color: #0e7490; }}
-  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 10.5px; font-weight: 800; }} /* 原 11.5px */
-  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 11.5px; font-weight: 900; }} /* 原 13px */
-  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 10.5px; font-weight: 900; }} /* 原 12px */
-  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 900; }} /* 原 14px */
-  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 10.5px; font-weight: 800; }} /* 原 12px */
-  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
-  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
+  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 10.5px; font-weight: 800; }}
+  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 11.5px; font-weight: 900; }}
+  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 10.5px; font-weight: 900; }}
+  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 900; }}
+  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 10.5px; font-weight: 800; }}
+  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 11px; font-weight: 900; }}
+  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 11px; font-weight: 900; }}
 </style>
 </head>
 <body>
   <div class="f2-master-wrap">
-    <!-- 【位置：上半部 資產負債簡表 / 綜合損益表季表（股東權益與單季淨利）】 -->
     <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
@@ -2442,7 +2437,6 @@ def render_fundamental_tab_stock(
         <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
       </tr>
     </table>
-    <!-- 【位置：【ROE試算區】與下半部左/右雙表】 -->
     <div class="f2-roe-bar">【ROE試算區】</div>
     <div class="f2-bottom-grid">
       <table class="f2-tbl">
@@ -2509,10 +2503,8 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-# 【方向：元件高度由 620 改為 455，減少底部多餘空白，讓畫面更容易在 90% 內完整看到】
         components.html(fig1_roe_html, height=380, scrolling=True)
-        # === [修改結束] ===
-        
+
     with main_right:
         st.markdown(
             f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
