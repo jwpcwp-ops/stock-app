@@ -1488,22 +1488,39 @@ def _clean_num_fubon(text):
 
 import glob
 import re
+from pathlib import Path
 
-FUND_VAL_CSV_CANDIDATES = [
-    "基本面與估價總表.csv",
-    "/股票應用程式/資料/基本面與估價總表.csv",
-    "股票應用程式/資料/基本面與估價總表.csv",
-    "資料/基本面與估價總表.csv",
-]
+FUND_VAL_CSV_REL_PARTS = ("股票應用程式", "資料", "基本面與估價總表.csv")
 
 
 def _resolve_fund_val_csv_path():
-    for p in FUND_VAL_CSV_CANDIDATES:
-        if p and os.path.exists(p):
-            return p
-    for p in glob.glob("**/基本面與估價總表.csv", recursive=True):
-        if os.path.isfile(p):
-            return p
+    repo_root = Path(__file__).resolve().parent
+    candidates = [
+        repo_root.joinpath(*FUND_VAL_CSV_REL_PARTS),
+        repo_root / "基本面與估價總表.csv",
+        repo_root / "資料" / "基本面與估價總表.csv",
+        Path.cwd().joinpath(*FUND_VAL_CSV_REL_PARTS),
+        Path.cwd() / "基本面與估價總表.csv",
+    ]
+    for p in candidates:
+        try:
+            if p.is_file():
+                return str(p)
+        except Exception:
+            continue
+
+    for root_dir in [repo_root, Path.cwd()]:
+        try:
+            for found in root_dir.rglob("基本面與估價總表.csv"):
+                if found.is_file():
+                    return str(found)
+        except Exception:
+            continue
+
+    for pat in ["**/基本面與估價總表.csv", "基本面與估價總表.csv"]:
+        for p in glob.glob(pat, recursive=True):
+            if os.path.isfile(p):
+                return p
     return None
 
 
@@ -1513,7 +1530,53 @@ def _trunc_2dec(val):
     return int(val * 100.0) / 100.0
 
 
-@st.cache_data(ttl=600)
+def _clean_csv_numeric_cell(val, allow_negative=True):
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in {"nan", "none", "null", "n/a", "na", "-", "--", "---", "無", "無資料"}:
+        return None
+    # 處理括號負數、百分比符號、千分位逗號、全形減號
+    is_paren_neg = False
+    if s.startswith("(") and s.endswith(")"):
+        is_paren_neg = True
+        s = s[1:-1].strip()
+    s = (
+        s.replace("%", "")
+        .replace("％", "")
+        .replace(",", "")
+        .replace("，", "")
+        .replace("−", "-")
+        .replace("－", "-")
+        .replace("＋", "+")
+        .strip()
+    )
+    if not s or s in {"-", "+", "--", "N/A"}:
+        return None
+    try:
+        num = float(s)
+        if not np.isfinite(num):
+            return None
+        if is_paren_neg and num > 0:
+            num = -num
+        if not allow_negative and num < 0:
+            return None
+        return float(num)
+    except Exception:
+        return None
+
+
+def _normalize_stock_code_str(val):
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return ""
+    s = str(val).strip()
+    if not s or s.lower() in {"nan", "none", "null"}:
+        return ""
+    s = re.sub(r"\.0+$", "", s).strip()
+    return s
+
+
+@st.cache_data(ttl=600, show_spinner=False)
 def load_fundamental_valuation_csv_map():
     csv_path = _resolve_fund_val_csv_path()
     record_map = {}
@@ -1523,7 +1586,12 @@ def load_fundamental_valuation_csv_map():
     df_v = None
     for enc in ["utf-8-sig", "utf-8", "cp950", "big5"]:
         try:
-            df_v = pd.read_csv(csv_path, encoding=enc, dtype={"代碼": str})
+            df_v = pd.read_csv(
+                csv_path,
+                encoding=enc,
+                dtype=str,
+                keep_default_na=False,
+            )
             if df_v is not None and not df_v.empty:
                 break
         except Exception:
@@ -1532,10 +1600,37 @@ def load_fundamental_valuation_csv_map():
     if df_v is None or df_v.empty:
         return record_map
 
+    # 清理欄名前後空白與換行
+    df_v.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_v.columns]
     norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
-    code_col = next((norm_cols[k] for k in norm_cols if "代碼" in k or "代號" in k), None)
+
+    code_col = next(
+        (norm_cols[k] for k in norm_cols if "代碼" in k or "代號" in k),
+        None,
+    )
     if not code_col:
         return record_map
+
+    pe60_col = next(
+        (norm_cols[k] for k in norm_cols if "近60日平均本益比" in k or "60日本益比" in k),
+        None,
+    )
+    yield_col = next(
+        (norm_cols[k] for k in norm_cols if "最新殖利率" in k or "殖利率" in k),
+        None,
+    )
+    end_date_col = next(
+        (norm_cols[k] for k in norm_cols if "PEPB截止日" in k or "截止日" in k),
+        None,
+    )
+    status_col = next(
+        (norm_cols[k] for k in norm_cols if "資料狀態" in k),
+        None,
+    )
+    upd_time_col = next(
+        (norm_cols[k] for k in norm_cols if "更新時間" in k),
+        None,
+    )
 
     div_cols = []
     eps_cols = []
@@ -1552,16 +1647,19 @@ def load_fundamental_valuation_csv_map():
     eps_cols.sort(key=lambda x: x[0], reverse=True)
 
     for _, row in df_v.iterrows():
-        raw_code = str(row.get(code_col, "")).strip()
-        if not raw_code or raw_code.lower() == "nan":
+        clean_id = _normalize_stock_code_str(row.get(code_col, ""))
+        if not clean_id or clean_id.lower() in {"nan", "none"}:
             continue
-        clean_id = raw_code.replace(".0", "").strip()
+
         cands = [clean_id]
         if clean_id.isdigit():
             cands.extend([clean_id.zfill(4), str(int(clean_id))])
 
-        pe60_raw = _clean_num_fubon(row.get("近60日平均本益比"))
-        pe60 = pe60_raw if pe60_raw > 0 else None
+        pe60_val = _clean_csv_numeric_cell(row.get(pe60_col), allow_negative=False) if pe60_col else None
+        pe60 = pe60_val if (pe60_val is not None and pe60_val > 0) else None
+
+        yld_val = _clean_csv_numeric_cell(row.get(yield_col), allow_negative=False) if yield_col else None
+        yld_pct = yld_val if (yld_val is not None and 0.0 <= yld_val <= 100.0) else None
 
         yr_order = []
         for y_str, _ in (div_cols or eps_cols):
@@ -1574,20 +1672,24 @@ def load_fundamental_valuation_csv_map():
 
         div_map = {}
         for y_str, col_name in div_cols:
-            v_d = _clean_num_fubon(row.get(col_name))
-            trunc_d = _trunc_2dec(v_d)
-            if trunc_d is not None:
-                div_map[y_str] = trunc_d
+            v_d = _clean_csv_numeric_cell(row.get(col_name), allow_negative=False)
+            if v_d is not None:
+                trunc_d = _trunc_2dec(v_d)
+                if trunc_d is not None:
+                    div_map[y_str] = trunc_d
 
         eps_map = {}
         for y_str, col_name in eps_cols:
-            raw_e = str(row.get(col_name, "")).strip()
-            if raw_e and raw_e.lower() not in ("nan", "none", "--", ""):
-                eps_map[y_str] = _clean_num_fubon(raw_e)
+            v_e = _clean_csv_numeric_cell(row.get(col_name), allow_negative=True)
+            if v_e is not None:
+                eps_map[y_str] = v_e
 
         item = {
             "pe_60d": pe60,
-            "pe_end_date": str(row.get("PEPB截止日", "")).strip(),
+            "yield_pct": yld_pct,
+            "pe_end_date": str(row.get(end_date_col, "")).strip() if end_date_col else "",
+            "data_status": str(row.get(status_col, "")).strip() if status_col else "",
+            "update_time": str(row.get(upd_time_col, "")).strip() if upd_time_col else "",
             "yr_cols": yr_order,
             "div_map": div_map,
             "eps_map": eps_map,
@@ -1599,10 +1701,12 @@ def load_fundamental_valuation_csv_map():
 
 
 def get_csv_fundamental_valuation(stock_id):
-    clean_id = str(stock_id).strip().replace(".0", "")
+    clean_id = _normalize_stock_code_str(stock_id)
     if not clean_id or clean_id == "99991":
         return None
     cmap = load_fundamental_valuation_csv_map()
+    if not cmap:
+        return None
     cands = [clean_id]
     if clean_id.isdigit():
         cands.extend([clean_id.zfill(4), str(int(clean_id))])
@@ -1799,6 +1903,10 @@ def render_fundamental_tab_stock(
                     break
 
     close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
+
+    yield_disp = tab4_fund.get("yield_str", "--")
+    if (not yield_disp or yield_disp == "--") and _csv_val is not None and _csv_val.get("yield_pct") is not None:
+        yield_disp = f"{float(_csv_val['yield_pct']):.2f}%"
 
     avg_pe_60d = None
     base_date_str = datetime.today().strftime("%m/%d")
@@ -2062,7 +2170,7 @@ def render_fundamental_tab_stock(
               <td class="rpe-top-lbl">近4季EPS</td>
               <td class="rpe-hi-yellow">{eps4q_disp}</td>
               <td class="rpe-top-lbl">殖利率</td>
-              <td class="rpe-top-val">{tab4_fund.get("yield_str", "--")}</td>
+              <td class="rpe-top-val">{yield_disp}</td>
             </tr>
             <tr>
               <td class="rpe-peach">0.618*</td>
@@ -2121,7 +2229,7 @@ def render_fundamental_tab_stock(
               <td class="rpe-top-lbl">預估未來EPS</td>
               <td class="rpe-hi-yellow">{est_future_eps_card_disp}</td>
               <td class="rpe-top-lbl">殖利率</td>
-              <td class="rpe-top-val">{tab4_fund.get("yield_str", "--")}</td>
+              <td class="rpe-top-val">{yield_disp}</td>
             </tr>
             <tr>
               <td class="rpe-peach">0.618*</td>
@@ -2167,10 +2275,12 @@ def render_fundamental_tab_stock(
         with dual_pe_c2:
             st.markdown(roe_est_pe_html, unsafe_allow_html=True)
 
+        _csv_resolved = _resolve_fund_val_csv_path()
         src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
         fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
+        csv_note_html = "" if _csv_resolved else '　<span style="color:#fbbf24;">（未找到 股票應用程式/資料/基本面與估價總表.csv，已自動改用即時/備援資料）</span>'
         st.markdown(
-            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a></div>',
+            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
             unsafe_allow_html=True,
         )
 
