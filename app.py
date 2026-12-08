@@ -2448,6 +2448,66 @@ def render_fundamental_tab_stock(
   .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
   .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
   .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
+  .roe-bar-flex {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }}
+  .roe-guide-details {{
+    position: relative;
+    display: inline-block;
+  }}
+  .roe-guide-summary {{
+    list-style: none;
+    cursor: pointer;
+    background-color: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #60a5fa;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    user-select: none;
+  }}
+  .roe-guide-summary::-webkit-details-marker {{
+    display: none;
+  }}
+  .roe-guide-summary:hover {{
+    background-color: #bae6fd;
+  }}
+  .roe-guide-panel {{
+    margin-top: 4px;
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #60a5fa;
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.38;
+    text-align: left;
+  }}
+  .roe-guide-item {{
+    margin-bottom: 3px;
+  }}
+  .roe-guide-item:last-child {{
+    margin-bottom: 0;
+  }}
+  .roe-guide-num {{
+    color: #38bdf8;
+    font-weight: 800;
+    margin-right: 2px;
+  }}
+  .roe-guide-k {{
+    color: #fde047;
+    font-weight: 800;
+  }}
+  .roe-guide-v {{
+    color: #f1f5f9;
+  }}
+
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
@@ -2547,7 +2607,27 @@ def render_fundamental_tab_stock(
         <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
       </tr>
     </table>
-    <div class="f2-roe-bar">【ROE試算區】</div>
+    <div class="f2-roe-bar roe-bar-flex">
+      <span>【ROE試算區】</span>
+      <details class="roe-guide-details">
+        <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
+        <div class="roe-guide-panel">
+          <div class="roe-guide-item"><span class="roe-guide-num">1.</span><span class="roe-guide-k">股東權益 (A)：</span><span class="roe-guide-v">資產負債簡表各季母公司股東權益合計原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">2.</span><span class="roe-guide-k">單季淨利 (B)：</span><span class="roe-guide-v">綜合損益表季表各季歸屬母公司淨利（損）原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">3.</span><span class="roe-guide-k">近四季單季淨利合計（分子）：</span><span class="roe-guide-v">目標季起算連續 4 季「單季淨利 (B)」加總。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">4.</span><span class="roe-guide-k">近四季平均股東權益（分母）：</span><span class="roe-guide-v">同期連續 4 季「股東權益 (A)」加總 ÷ 4。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">5.</span><span class="roe-guide-k">近四季 ROE：</span><span class="roe-guide-v">(分子 ÷ 分母) × 100%（取至小數點後兩位）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">6.</span><span class="roe-guide-k">股息：</span><span class="roe-guide-v">各年度合計現金股利原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">7.</span><span class="roe-guide-k">查年度 EPS（稀釋）：</span><span class="roe-guide-v">各年度稀釋 EPS；納入可轉債、員工認股權等潛在股本稀釋影響，較基本 EPS 保守（無潛在股本時多與基本 EPS 相同）；點擊可跳轉連結。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">8.</span><span class="roe-guide-k">盈餘分配率：</span><span class="roe-guide-v">(股息 ÷ 年度 EPS) × 100%（EPS 為負值或 0 通常不計或顯示 `--`）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">9.</span><span class="roe-guide-k">盈餘成長率：</span><span class="roe-guide-v">(最新年度 EPS - 前一年度 EPS) ÷ |前一年度 EPS| × 100%；若算到 150% 等高成長，依規則超過 30% 則以 30% 上限計算。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">10.</span><span class="roe-guide-k">近4季 EPS：</span><span class="roe-guide-v">最新連續 4 季單季 EPS 累計或匯入值，作推算基準；點擊可跳轉連結。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">11.</span><span class="roe-guide-k">盈餘分配率 5年平均：</span><span class="roe-guide-v">近 5 年有效盈餘分配率之平均，觀察長期配息水準。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">12.</span><span class="roe-guide-k">預估未來 EPS：</span><span class="roe-guide-v">近4季 EPS × (1 + EPS 成長率)（若成長率已套用 30% 上限，則以 30% 帶入推算）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">13.</span><span class="roe-guide-k">評價：</span><span class="roe-guide-v">依 EPS 成長率分級判斷（成長率計算上限為 30%）：&gt;= 20% 為「成長型企業」，10%～未滿 20% 為「成熟型企業」，其餘為「未達標準」。</span></div>
+        </div>
+      </details>
+    </div>
     <div class="f2-bottom-grid">
       <table class="f2-tbl">
         <tr>
@@ -2613,7 +2693,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=380, scrolling=True)
+        components.html(fig1_roe_html, height=560, scrolling=True)
 
     with main_right:
         st.markdown(
