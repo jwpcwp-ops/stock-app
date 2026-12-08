@@ -4239,7 +4239,7 @@ with top_cols[4]:
     )
 
 nav_items = [
-    ("📈 K線圖表", "📈 個股籌碼圖表", "top_go_chart", 5),
+    ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
     ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
     ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
     ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
