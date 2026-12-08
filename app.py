@@ -66,8 +66,8 @@ MINUTE_PERIOD_LABELS = {
     "60分鐘",
 }
 
-# 指標組合選單：波段、組合、空頭指標、組合2、組合3
-INDICATOR_BUTTONS = ["波段", "組合", "空頭指標", "組合2", "組合3"]
+# 指標組合選單：波段、組合、組合1、組合2、組合3
+INDICATOR_BUTTONS = ["波段", "組合", "組合1", "組合2", "組合3"]
 
 ALL_STRATEGIES = [
     "主力底部吃貨",
@@ -3937,7 +3937,7 @@ def build_bar_analysis_snapshot(
     ind_tokens, sub2_tokens, sub3_tokens = [], [], []
     if selected_indicator == "組合":
         ind_tokens, sub2_tokens, sub3_tokens = kdj_tokens, macd_tokens, vol_tokens
-    elif selected_indicator == "空頭指標":
+    elif selected_indicator == "組合1":
         ind_tokens, sub2_tokens, sub3_tokens = kdj_tokens, rsi_tokens, wr_tokens
     elif selected_indicator == "組合2":
         ind_tokens, sub2_tokens, sub3_tokens = qt_tokens, chip_tokens, qt_bar_tokens
@@ -4831,7 +4831,7 @@ if app_mode == "📈 個股籌碼圖表":
 
     is_wave_mode = selected_indicator == "波段"
     is_combo_mode = selected_indicator == "組合"
-    is_combo1_mode = selected_indicator == "空頭指標"
+    is_combo1_mode = selected_indicator == "組合1"
     is_combo2_mode = selected_indicator == "組合2"
     is_combo3_mode = selected_indicator == "組合3"
     is_four_pane = (
