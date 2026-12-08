@@ -2374,7 +2374,7 @@ def render_fundamental_tab_stock(
 </html>
 """
 # 【方向：元件高度由 620 改為 455，減少底部多餘空白，讓畫面更容易在 90% 內完整看到】
-        components.html(fig1_roe_html, height=430, scrolling=True)
+        components.html(fig1_roe_html, height=455, scrolling=True)
         # === [修改結束] ===
         
     with main_right:
