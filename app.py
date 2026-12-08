@@ -2154,7 +2154,7 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-_fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
+        _fb_fig1 = _fetch_fubon_fig1_bundle(stock_id)
         _p8 = _fb_fig1.get("periods_8") or []
         _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
         _ni8 = _fb_fig1.get("ni_8") or ([0.0] * 8)
