@@ -2160,11 +2160,18 @@ def render_fundamental_tab_stock(
 <meta charset="utf-8" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    background-color: #ffffff;
+  html, body {{
+    background-color: transparent;
     font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
     color: #111827;
-    padding: 4px;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+  }}
+  .top-90-outer {{
+    width: 90%;
+    margin: 0 auto;
+    background-color: #ffffff;
   }}
   .f2-master-wrap {{
     width: 100%;
@@ -2361,39 +2368,11 @@ def render_fundamental_tab_stock(
       </table>
     </div>
   </div>
-</body>
-</html>
-"""
-        fig1_scaled_html = f"""<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<style>
-  html, body {{
-    margin: 0;
-    padding: 0;
-    background: #ffffff;
-    overflow: hidden;
-  }}
-  .top-90-scale-wrap {{
-    width: 111.1111%;
-    transform: scale(0.9);
-    transform-origin: top left;
-  }}
-</style>
-</head>
-<body>
-  <div class="top-90-scale-wrap">
-    <iframe
-      srcdoc={json.dumps(fig1_roe_html, ensure_ascii=False)}
-      style="width: 100%; height: 620px; border: 0; display: block;"
-      scrolling="no"
-    ></iframe>
   </div>
 </body>
 </html>
 """
-        components.html(fig1_scaled_html, height=566, scrolling=False)
+        components.html(fig1_roe_html, height=560, scrolling=False)
 
 
     with main_right:
@@ -4295,14 +4274,16 @@ if app_mode != "📈 個股籌碼圖表":
         """
         <style>
             html, body, [data-testid="stAppViewContainer"], .main, .block-container,
-            [data-testid="stMainBlockContainer"], section.main {
+            [data-testid="stMainBlockContainer"], section.main,
+            div[data-testid="stAppViewBlockContainer"] {
                 height: auto !important;
                 min-height: 100vh !important;
                 max-height: none !important;
                 overflow-y: auto !important;
-                overflow-x: hidden !important;
+                overflow-x: auto !important;
             }
             .block-container {
+                padding-top: 1.65rem !important;
                 padding-bottom: 2.5rem !important;
             }
         </style>
