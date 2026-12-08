@@ -1486,6 +1486,131 @@ def _clean_num_fubon(text):
     except Exception:
         return 0.0
 
+import glob
+import re
+
+FUND_VAL_CSV_CANDIDATES = [
+    "基本面與估價總表.csv",
+    "/股票應用程式/資料/基本面與估價總表.csv",
+    "股票應用程式/資料/基本面與估價總表.csv",
+    "資料/基本面與估價總表.csv",
+]
+
+
+def _resolve_fund_val_csv_path():
+    for p in FUND_VAL_CSV_CANDIDATES:
+        if p and os.path.exists(p):
+            return p
+    for p in glob.glob("**/基本面與估價總表.csv", recursive=True):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _trunc_2dec(val):
+    if val is None or not np.isfinite(val):
+        return None
+    return int(val * 100.0) / 100.0
+
+
+@st.cache_data(ttl=600)
+def load_fundamental_valuation_csv_map():
+    csv_path = _resolve_fund_val_csv_path()
+    record_map = {}
+    if not csv_path:
+        return record_map
+
+    df_v = None
+    for enc in ["utf-8-sig", "utf-8", "cp950", "big5"]:
+        try:
+            df_v = pd.read_csv(csv_path, encoding=enc, dtype={"代碼": str})
+            if df_v is not None and not df_v.empty:
+                break
+        except Exception:
+            df_v = None
+
+    if df_v is None or df_v.empty:
+        return record_map
+
+    norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
+    code_col = next((norm_cols[k] for k in norm_cols if "代碼" in k or "代號" in k), None)
+    if not code_col:
+        return record_map
+
+    div_cols = []
+    eps_cols = []
+    for c in df_v.columns:
+        cs = str(c).strip()
+        m_div = re.match(r"^股利_Y\d+_(\d{4})$", cs)
+        if m_div:
+            div_cols.append((m_div.group(1), c))
+        m_eps = re.match(r"^稀釋EPS_Y\d+_(\d{4})$", cs)
+        if m_eps:
+            eps_cols.append((m_eps.group(1), c))
+
+    div_cols.sort(key=lambda x: x[0], reverse=True)
+    eps_cols.sort(key=lambda x: x[0], reverse=True)
+
+    for _, row in df_v.iterrows():
+        raw_code = str(row.get(code_col, "")).strip()
+        if not raw_code or raw_code.lower() == "nan":
+            continue
+        clean_id = raw_code.replace(".0", "").strip()
+        cands = [clean_id]
+        if clean_id.isdigit():
+            cands.extend([clean_id.zfill(4), str(int(clean_id))])
+
+        pe60_raw = _clean_num_fubon(row.get("近60日平均本益比"))
+        pe60 = pe60_raw if pe60_raw > 0 else None
+
+        yr_order = []
+        for y_str, _ in (div_cols or eps_cols):
+            if y_str not in yr_order:
+                yr_order.append(y_str)
+        while len(yr_order) < 5:
+            next_y = str(int(yr_order[-1]) - 1) if yr_order else str(datetime.today().year - 1)
+            yr_order.append(next_y)
+        yr_order = yr_order[:5]
+
+        div_map = {}
+        for y_str, col_name in div_cols:
+            v_d = _clean_num_fubon(row.get(col_name))
+            trunc_d = _trunc_2dec(v_d)
+            if trunc_d is not None:
+                div_map[y_str] = trunc_d
+
+        eps_map = {}
+        for y_str, col_name in eps_cols:
+            raw_e = str(row.get(col_name, "")).strip()
+            if raw_e and raw_e.lower() not in ("nan", "none", "--", ""):
+                eps_map[y_str] = _clean_num_fubon(raw_e)
+
+        item = {
+            "pe_60d": pe60,
+            "pe_end_date": str(row.get("PEPB截止日", "")).strip(),
+            "yr_cols": yr_order,
+            "div_map": div_map,
+            "eps_map": eps_map,
+        }
+        for cand in cands:
+            record_map.setdefault(cand, item)
+
+    return record_map
+
+
+def get_csv_fundamental_valuation(stock_id):
+    clean_id = str(stock_id).strip().replace(".0", "")
+    if not clean_id or clean_id == "99991":
+        return None
+    cmap = load_fundamental_valuation_csv_map()
+    cands = [clean_id]
+    if clean_id.isdigit():
+        cands.extend([clean_id.zfill(4), str(int(clean_id))])
+    for cand in cands:
+        if cand in cmap:
+            return cmap[cand]
+    return None
+
 def _fetch_fubon_fig1_bundle(code):
     empty_bundle = {
         "periods_8": [],
@@ -2033,8 +2158,17 @@ def render_fundamental_tab_stock(
         _p8 = _fb_fig1.get("periods_8") or []
         _eq8 = _fb_fig1.get("equity_8") or ([0.0] * 8)
         _ni8 = _fb_fig1.get("ni_8") or ([0.0] * 8)
-        _dmap = _fb_fig1.get("div_map") or {}
-        _epsy = _fb_fig1.get("eps_y_list") or []
+        _dmap = dict(_fb_fig1.get("div_map") or {})
+        _epsy = list(_fb_fig1.get("eps_y_list") or [])
+        if _csv_val is not None:
+            for _y_k, _d_v in (_csv_val.get("div_map") or {}).items():
+                _dmap[_y_k] = _d_v
+            _csv_eps_map = _csv_val.get("eps_map") or {}
+            if _csv_eps_map:
+                _epsy = [
+                    (_y_k, _csv_eps_map[_y_k])
+                    for _y_k in sorted(_csv_eps_map.keys(), reverse=True)
+                ]
 
         def _pad8(arr, fill=0.0):
             out = [_clean_num_fubon(x) for x in (arr or [])[:8]]
