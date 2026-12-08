@@ -2373,10 +2373,10 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        # 【方向：元件高度由 620 改為 455，減少底部多餘空白，讓畫面更容易在 90% 內完整看到】
-       components.html(fig1_roe_html, height=430, scrolling=True)
+# 【方向：元件高度由 620 改為 455，減少底部多餘空白，讓畫面更容易在 90% 內完整看到】
+        components.html(fig1_roe_html, height=430, scrolling=True)
         # === [修改結束] ===
-
+        
     with main_right:
         st.markdown(
             f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
