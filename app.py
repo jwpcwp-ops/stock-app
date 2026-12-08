@@ -2693,7 +2693,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=560, scrolling=True)
+        components.html(fig1_roe_html, height=380, scrolling=True)
 
     with main_right:
         st.markdown(
