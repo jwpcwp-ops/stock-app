@@ -2778,6 +2778,202 @@ def render_fundamental_tab_stock(
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
+        # -----------------------------------------------------
+        # 右側區域新增繪圖：圖1 / 圖2 股息+盈餘分配率 / 圖3 季與稀釋EPS / 圖4 近4季 ROE
+        # -----------------------------------------------------
+        yr_asc = list(reversed(yr_cols))
+        div_asc_vals = []
+        payout_asc_vals = []
+        diluted_eps_asc_vals = []
+        for y_code in yr_asc:
+            d_raw_v = _dmap.get(y_code)
+            d_num_v = _trunc_2dec(_clean_num_fubon(d_raw_v)) if d_raw_v is not None else None
+            div_asc_vals.append(float(d_num_v) if d_num_v is not None else 0.0)
+
+            e_raw_v = _eymap.get(y_code)
+            e_num_v = float(e_raw_v) if e_raw_v is not None else None
+            diluted_eps_asc_vals.append(e_num_v if e_num_v is not None else np.nan)
+
+            if d_num_v is not None and e_num_v is not None and e_num_v > 0:
+                payout_asc_vals.append(round((d_num_v / e_num_v) * 100.0, 2))
+            else:
+                payout_asc_vals.append(np.nan)
+
+        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
+        roe_asc_list = [
+            (rq, float(r_pct))
+            for rq, _, _, r_pct in reversed(roe_rows_calc)
+        ]
+        roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
+        roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
+
+        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
+        ax1_ext.plot(
+            roe_q_labels,
+            roe_q_values,
+            marker="o",
+            markersize=3.5,
+            color="#FF5555",
+            linewidth=1.4,
+            label="近四季ROE(%)",
+        )
+        for xi, yi in enumerate(roe_q_values):
+            ax1_ext.annotate(
+                f"{yi:.2f}%",
+                (xi, yi),
+                textcoords="offset points",
+                xytext=(0, 5),
+                ha="center",
+                fontsize=6.8,
+                color="#FF8888",
+            )
+        ax1_ext.set_title(f"[{stock_id}] 圖1. 擴充分析區總覽（近四季ROE）", color="white", fontsize=8.5, fontweight="bold")
+        ax1_ext.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax1_ext.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        ax1_ext.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        fig1_ext.tight_layout(pad=0.25)
+        with st.expander("📊 圖1. 擴充分析區總覽", expanded=False):
+            st.pyplot(fig1_ext, use_container_width=True)
+        plt.close(fig1_ext)
+
+        # 圖2：股息 + 盈餘分配率
+        fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
+        bars_div = ax2_div.bar(
+            yr_asc,
+            div_asc_vals,
+            width=0.45,
+            color="#38BDF8",
+            alpha=0.88,
+            label="股息(元)",
+        )
+        for b_rect, dv in zip(bars_div, div_asc_vals):
+            ax2_div.annotate(
+                f"{dv:.2f}",
+                (b_rect.get_x() + b_rect.get_width() / 2.0, b_rect.get_height()),
+                textcoords="offset points",
+                xytext=(0, 3),
+                ha="center",
+                fontsize=6.8,
+                color="#7DD3FC",
+            )
+        ax2_pay = ax2_div.twinx()
+        ax2_pay.plot(
+            yr_asc,
+            payout_asc_vals,
+            marker="o",
+            markersize=3.5,
+            color="#FACC15",
+            linewidth=1.35,
+            label="盈餘分配率(%)",
+        )
+        for xi, pv in enumerate(payout_asc_vals):
+            if np.isfinite(pv):
+                ax2_pay.annotate(
+                    f"{pv:.1f}%",
+                    (xi, pv),
+                    textcoords="offset points",
+                    xytext=(0, 5),
+                    ha="center",
+                    fontsize=6.8,
+                    color="#FDE047",
+                )
+        ax2_div.set_title(f"[{stock_id}] 圖2. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
+        ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
+        ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        h1, l1 = ax2_div.get_legend_handles_labels()
+        h2, l2 = ax2_pay.get_legend_handles_labels()
+        ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
+        fig2_div.tight_layout(pad=0.25)
+        with st.expander("📊 圖2. 股息 + 盈餘分配率", expanded=False):
+            st.pyplot(fig2_div, use_container_width=True)
+        plt.close(fig2_div)
+
+        # 圖3：季EPS 與 稀釋EPS 合併曲線圖
+        fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
+        q_eps_x = quarters
+        q_eps_y = [float(v) for v in eps_vals]
+        ax3_eps.plot(
+            q_eps_x,
+            q_eps_y,
+            marker="o",
+            markersize=3.5,
+            color="#00FF66",
+            linewidth=1.35,
+            label="季EPS",
+        )
+        for xi, qv in enumerate(q_eps_y):
+            ax3_eps.annotate(
+                f"{qv:.2f}",
+                (xi, qv),
+                textcoords="offset points",
+                xytext=(0, 4),
+                ha="center",
+                fontsize=6.6,
+                color="#6EE7B7",
+            )
+        # 若年度稀釋 EPS 有資料，將年度稀釋 EPS 映射/疊加在同一張曲線圖對照
+        if any(np.isfinite(v) for v in diluted_eps_asc_vals):
+            diluted_mapped = []
+            for ql in q_eps_x:
+                matched_d = np.nan
+                for y_c, d_v in zip(yr_asc, diluted_eps_asc_vals):
+                    if y_c in str(ql) and np.isfinite(d_v):
+                        matched_d = d_v
+                        break
+                if not np.isfinite(matched_d):
+                    finite_d = [v for v in diluted_eps_asc_vals if np.isfinite(v)]
+                    matched_d = finite_d[-1] if finite_d else np.nan
+                diluted_mapped.append(matched_d)
+            ax3_eps.plot(
+                q_eps_x,
+                diluted_mapped,
+                marker="s",
+                markersize=3.5,
+                linestyle="--",
+                color="#FF66CC",
+                linewidth=1.35,
+                label="稀釋EPS",
+            )
+        ax3_eps.set_title(f"[{stock_id}] 圖3. 季EPS 與 稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        fig3_eps.tight_layout(pad=0.25)
+        with st.expander("📊 圖3. 季EPS 與 稀釋EPS 曲線圖", expanded=False):
+            st.pyplot(fig3_eps, use_container_width=True)
+        plt.close(fig3_eps)
+
+        # 圖4：近4季 ROE 曲線圖
+        fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
+        ax4_roe.plot(
+            roe_q_labels,
+            roe_q_values,
+            marker="o",
+            markersize=3.8,
+            color="#FF4444",
+            linewidth=1.45,
+            label="近四季ROE(%)",
+        )
+        for xi, rv_roe in enumerate(roe_q_values):
+            ax4_roe.annotate(
+                f"{rv_roe:.2f}%",
+                (xi, rv_roe),
+                textcoords="offset points",
+                xytext=(0, 5),
+                ha="center",
+                fontsize=7.0,
+                color="#FF8888",
+            )
+        ax4_roe.set_title(f"[{stock_id}] 圖4. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        fig4_roe.tight_layout(pad=0.25)
+        with st.expander("📊 圖4. 近4季 ROE 曲線圖", expanded=False):
+            st.pyplot(fig4_roe, use_container_width=True)
+        plt.close(fig4_roe)
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
