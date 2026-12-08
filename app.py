@@ -2154,17 +2154,19 @@ def render_fundamental_tab_stock(
         eval_text = "符合標準" if eval_pass else "未達標準"
         eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
 
+        # === [修改開始：上半部/整表縮緊，讓畫面在90%內完整顯示] ===
         fig1_roe_html = f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
+  /* 【方向：外框歸零、整體縮緊】 */
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     background-color: #ffffff;
     font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
     color: #111827;
-    padding: 4px;
+    padding: 2px; /* 原 4px，微縮外框留白 */
   }}
   .f2-master-wrap {{
     width: 100%;
@@ -2177,61 +2179,67 @@ def render_fundamental_tab_stock(
     table-layout: fixed;
     text-align: center;
   }}
+  /* 【方向：縮小儲存格上下內距與行高，壓縮整體垂直高度】 */
   .f2-tbl td, .f2-tbl th {{
     border: 1px solid #93c5fd;
-    padding: 5px 4px;
+    padding: 2px 3px; /* 原 5px 4px */
     vertical-align: middle;
-    line-height: 1.25;
+    line-height: 1.12; /* 原 1.25 */
   }}
+  /* 【方向：上半部「股東權益 / 單季淨利」標題與數值字級縮小】 */
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 15px;
+    font-size: 12.5px; /* 原 15px */
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 16px;
+    font-size: 13px; /* 原 16px */
     font-weight: 900;
     text-decoration: underline;
-    letter-spacing: 2px;
+    letter-spacing: 1px; /* 原 2px */
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }} /* 原 13px */
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }} /* 原 12.5px */
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }} /* 原 14px */
+  /* 【方向：【ROE試算區】分隔列縮小】 */
   .f2-roe-bar {{
     background-color: #ffffff;
     color: #0f172a;
-    font-size: 14px;
+    font-size: 12px; /* 原 14px */
     font-weight: 900;
     text-align: left;
-    padding: 4px 10px;
+    padding: 2px 8px; /* 原 4px 10px */
+    line-height: 1.15;
     border-top: 2px solid #60a5fa;
     border-bottom: 1px solid #93c5fd;
   }}
   .f2-bottom-grid {{ display: grid; grid-template-columns: 42% 58%; width: 100%; }}
   @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
-  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 11px; font-weight: 800; }}
-  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 900; }}
-  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 900; }}
-  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 13px; font-weight: 700; }}
-  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 14.5px; font-weight: 900; }}
-  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 12px; font-weight: 800; }}
-  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 900; text-decoration: underline; }}
+  /* 【方向：下半部 ROE 試算與 5 年股利/EPS 區字級同步縮小】 */
+  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 10px; font-weight: 800; }} /* 原 11px */
+  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
+  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }} /* 原 13px */
+  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 11px; font-weight: 700; }} /* 原 13px */
+  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 12px; font-weight: 900; }} /* 原 14.5px */
+  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 10.5px; font-weight: 800; }} /* 原 12px */
+  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; text-decoration: underline; }} /* 原 13px */
   .f2-banner-right a, .f2-link-blue a {{ color: #1d4ed8; text-decoration: underline; font-weight: 900; }}
   .f2-banner-right a:hover, .f2-link-blue a:hover {{ color: #0e7490; }}
-  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 11.5px; font-weight: 800; }}
-  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 13px; font-weight: 900; }}
-  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 12px; font-weight: 900; }}
-  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 14px; font-weight: 900; }}
-  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 12px; font-weight: 800; }}
-  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 12.5px; font-weight: 900; }}
-  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 12.5px; font-weight: 900; }}
+  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 10.5px; font-weight: 800; }} /* 原 11.5px */
+  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 11.5px; font-weight: 900; }} /* 原 13px */
+  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 10.5px; font-weight: 900; }} /* 原 12px */
+  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 900; }} /* 原 14px */
+  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 10.5px; font-weight: 800; }} /* 原 12px */
+  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
+  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 11px; font-weight: 900; }} /* 原 12.5px */
 </style>
 </head>
 <body>
   <div class="f2-master-wrap">
+    <!-- 【位置：上半部 資產負債簡表 / 綜合損益表季表（股東權益與單季淨利）】 -->
     <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
@@ -2298,6 +2306,7 @@ def render_fundamental_tab_stock(
         <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
       </tr>
     </table>
+    <!-- 【位置：【ROE試算區】與下半部左/右雙表】 -->
     <div class="f2-roe-bar">【ROE試算區】</div>
     <div class="f2-bottom-grid">
       <table class="f2-tbl">
@@ -2364,8 +2373,9 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=620, scrolling=True)
-
+        # 【方向：元件高度由 620 改為 455，減少底部多餘空白，讓畫面更容易在 90% 內完整看到】
+        components.html(fig1_roe_html, height=455, scrolling=True)
+        # === [修改結束] ===
 
     with main_right:
         st.markdown(
