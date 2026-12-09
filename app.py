@@ -2210,7 +2210,16 @@ def render_fundamental_tab_stock(
           </table>
         </div>
         """
-        roe_est_pe_html = f"""
+roe_est_pe_html = f"""
+        <style>
+          .rpe-title {{
+            font-size: 13.5px !important; /* ← 要更小可改 13px，略大可改 14px */
+            white-space: nowrap;
+          }}
+          .rpe-title span {{
+            font-size: 13.5px !important; /* ← 「滾動式」同步或獨立調小 */
+          }}
+        </style>
         <div class="rpe-wrap">
           <div class="rpe-title">
             <div>(估下季)股東權益ROE<span>滾動式</span>預估EPS</div>
