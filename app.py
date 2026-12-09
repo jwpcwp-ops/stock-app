@@ -2780,7 +2780,7 @@ def render_fundamental_tab_stock(
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
         # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖3 季與稀釋EPS / 圖4 近4季 ROE
+        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖4 近4季 ROE
         # -----------------------------------------------------
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
@@ -2882,7 +2882,7 @@ def render_fundamental_tab_stock(
             st.pyplot(fig2_div, use_container_width=True)
         plt.close(fig2_div)
 
-        # 圖3：季EPS 與 稀釋EPS 合併曲線圖
+        # 圖2：季EPS 與 稀釋EPS 合併曲線圖
         fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
         q_eps_x = quarters
         q_eps_y = [float(v) for v in eps_vals]
@@ -2928,12 +2928,12 @@ def render_fundamental_tab_stock(
                 linewidth=1.35,
                 label="稀釋EPS",
             )
-        ax3_eps.set_title(f"[{stock_id}] 圖3. 季EPS 與 稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax3_eps.set_title(f"[{stock_id}] 圖2. 季EPS 與 稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
         ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
         ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
         fig3_eps.tight_layout(pad=0.25)
-        with st.expander("📊 圖3. 季EPS 與 稀釋EPS 曲線圖", expanded=False):
+        with st.expander("📊 圖2. 季EPS 與 稀釋EPS 曲線圖", expanded=False):
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
 
