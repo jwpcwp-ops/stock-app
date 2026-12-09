@@ -2279,9 +2279,10 @@ roe_est_pe_html = f"""
         </div>
         """
         dual_pe_c1, dual_pe_c2 = st.columns(2)
-        with dual_pe_c1:
-            st.markdown(rolling_pe_html, unsafe_allow_html=True)
-        with dual_pe_c2:
+          with dual_pe_c1:
+              st.markdown(rolling_pe_html, unsafe_allow_html=True)
+          with dual_pe_c2:
+              st.markdown(roe_est_pe_html, unsafe_allow_html=True)
             st.markdown(roe_est_pe_html, unsafe_allow_html=True)
 
         _csv_resolved = _resolve_fund_val_csv_path()
