@@ -2828,15 +2828,7 @@ def render_fundamental_tab_stock(
                 fontsize=6.8,
                 color="#FF8888",
             )
-        ax1_ext.set_title(f"[{stock_id}] 圖1. 擴充分析區總覽（近四季ROE）", color="white", fontsize=8.5, fontweight="bold")
-        ax1_ext.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax1_ext.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax1_ext.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
-        fig1_ext.tight_layout(pad=0.25)
-        with st.expander("📊 圖1. 擴充分析區總覽", expanded=False):
-            st.pyplot(fig1_ext, use_container_width=True)
-        plt.close(fig1_ext)
-
+        
         # 圖2：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
