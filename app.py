@@ -2882,61 +2882,43 @@ def render_fundamental_tab_stock(
             st.pyplot(fig2_div, use_container_width=True)
         plt.close(fig2_div)
 
-        # 圖2：季EPS 與 稀釋EPS 合併曲線圖
+        # 圖2：年度稀釋 EPS 曲線圖
         fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
-        q_eps_x = quarters
-        q_eps_y = [float(v) for v in eps_vals]
-        ax3_eps.plot(
-            q_eps_x,
-            q_eps_y,
-            marker="o",
-            markersize=3.5,
-            color="#00FF66",
-            linewidth=1.35,
-            label="季EPS",
-        )
-        for xi, qv in enumerate(q_eps_y):
-            ax3_eps.annotate(
-                f"{qv:.2f}",
-                (xi, qv),
-                textcoords="offset points",
-                xytext=(0, 4),
-                ha="center",
-                fontsize=6.6,
-                color="#6EE7B7",
-            )
-        # 若年度稀釋 EPS 有資料，將年度稀釋 EPS 映射/疊加在同一張曲線圖對照
-        if any(np.isfinite(v) for v in diluted_eps_asc_vals):
-            diluted_mapped = []
-            for ql in q_eps_x:
-                matched_d = np.nan
-                for y_c, d_v in zip(yr_asc, diluted_eps_asc_vals):
-                    if y_c in str(ql) and np.isfinite(d_v):
-                        matched_d = d_v
-                        break
-                if not np.isfinite(matched_d):
-                    finite_d = [v for v in diluted_eps_asc_vals if np.isfinite(v)]
-                    matched_d = finite_d[-1] if finite_d else np.nan
-                diluted_mapped.append(matched_d)
+        d_eps_x = [str(y) for y in yr_asc]
+        d_eps_y = [float(v) if np.isfinite(v) else np.nan for v in diluted_eps_asc_vals]
+
+        if any(np.isfinite(v) for v in d_eps_y):
             ax3_eps.plot(
-                q_eps_x,
-                diluted_mapped,
+                d_eps_x,
+                d_eps_y,
                 marker="s",
                 markersize=3.5,
                 linestyle="--",
                 color="#FF66CC",
                 linewidth=1.35,
-                label="稀釋EPS",
+                label="年度稀釋EPS",
             )
-        ax3_eps.set_title(f"[{stock_id}] 圖2. 季EPS 與 稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+            for xi, dv in enumerate(d_eps_y):
+                if np.isfinite(dv):
+                    ax3_eps.annotate(
+                        f"{dv:.2f}",
+                        (xi, dv),
+                        textcoords="offset points",
+                        xytext=(0, 4),
+                        ha="center",
+                        fontsize=6.6,
+                        color="#FF66CC",
+                    )
+
+        ax3_eps.set_title(f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
         ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
         ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
         fig3_eps.tight_layout(pad=0.25)
-        with st.expander("📊 圖2. 季EPS 與 稀釋EPS 曲線圖", expanded=False):
+        with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
-
+        
         # 圖3：近4季 ROE 曲線圖
         fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
         ax4_roe.plot(
