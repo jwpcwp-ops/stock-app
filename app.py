@@ -2301,25 +2301,20 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-q_8_default = [
+        q_top_default = [
             _p8[i] if i < len(_p8) else fallback_q
-            for i, fallback_q in enumerate([
-                "2026.3Q", "2026.2Q", "2026.1Q", "2025.4Q",
-                "2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q",
-            ])
+            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
         ]
-        eq_8_default = [int(round(_eq8[i])) for i in range(8)]
-        ni_8_default = [int(round(_ni8[i])) for i in range(8)]
+        q_bot_default = [
+            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        ]
 
-        q_8_ths_html = "".join(
-            f"<td class='f2-q-hdr'>{q_lbl}</td>" for q_lbl in q_8_default
-        )
-        eq_8_tds_html = "".join(
-            f"<td class='f2-blue-val'>{eq_val:,}</td>" for eq_val in eq_8_default
-        )
-        ni_8_tds_html = "".join(
-            f"<td class='f2-blue-val'>{ni_val:,}</td>" for ni_val in ni_8_default
-        )
+        eq_top_default = [int(round(_eq8[i])) for i in range(4)]
+        eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
+        ni_top_default = [int(round(_ni8[i])) for i in range(4)]
+        ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
+
         roe_rows_calc = []
         for idx_r in range(5):
             if idx_r + 3 < 8:
@@ -2434,12 +2429,12 @@ q_8_default = [
     border: 1px solid #93c5fd;
     padding: 2px 3px;
     vertical-align: middle;
-    line-height: 1.15;
+    line-height: 1.12;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 900;
   }}
   .f2-banner-right {{
@@ -2450,9 +2445,9 @@ q_8_default = [
     text-decoration: underline;
     letter-spacing: 1px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 10.5px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #0f172a; font-size: 10.5px; font-weight: 800; white-space: nowrap; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11px; font-weight: 800; white-space: nowrap; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
   .roe-bar-flex {{
     display: flex;
     align-items: center;
@@ -2548,28 +2543,68 @@ q_8_default = [
   <div class="f2-master-wrap">
     <table class="f2-tbl">
       <tr>
-        <td class="f2-banner-left" style="width:16%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="8" style="width:84%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+        <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        {q_8_ths_html}
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">股東權益 (A)</td>
-        {eq_8_tds_html}
-      </tr>
-      <tr>
-        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
-        <td class="f2-banner-right" colspan="8"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+        <td class="f2-blue-val">{eq_top_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[3]:,}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        {q_8_ths_html}
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
+        <td class="f2-banner-right" colspan="4"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">單季淨利 (B)</td>
-        {ni_8_tds_html}
+        <td class="f2-blue-val">{ni_top_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
       </tr>
     </table>
     <div class="f2-roe-bar roe-bar-flex">
@@ -2660,7 +2695,6 @@ q_8_default = [
 """
         components.html(fig1_roe_html, height=380, scrolling=True)
 
-
     with main_right:
         st.markdown(
             f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
@@ -2744,176 +2778,6 @@ q_8_default = [
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
-            plt.close(fig)
-        # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
-        # -----------------------------------------------------
-        yr_asc = list(reversed(yr_cols))
-        div_asc_vals = []
-        payout_asc_vals = []
-        diluted_eps_asc_vals = []
-        for y_code in yr_asc:
-            d_raw_v = _dmap.get(y_code)
-            d_num_v = _trunc_2dec(_clean_num_fubon(d_raw_v)) if d_raw_v is not None else None
-            div_asc_vals.append(float(d_num_v) if d_num_v is not None else 0.0)
-
-            e_raw_v = _eymap.get(y_code)
-            e_num_v = float(e_raw_v) if e_raw_v is not None else None
-            diluted_eps_asc_vals.append(e_num_v if e_num_v is not None else np.nan)
-
-            if d_num_v is not None and e_num_v is not None and e_num_v > 0:
-                payout_asc_vals.append(round((d_num_v / e_num_v) * 100.0, 2))
-            else:
-                payout_asc_vals.append(np.nan)
-
-        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
-        roe_asc_list = [
-            (rq, float(r_pct))
-            for rq, _, _, r_pct in reversed(roe_rows_calc)
-        ]
-        roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
-        roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
-
-        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
-        ax1_ext.plot(
-            roe_q_labels,
-            roe_q_values,
-            marker="o",
-            markersize=3.5,
-            color="#FF5555",
-            linewidth=1.4,
-            label="近四季ROE(%)",
-        )
-        for xi, yi in enumerate(roe_q_values):
-            ax1_ext.annotate(
-                f"{yi:.2f}%",
-                (xi, yi),
-                textcoords="offset points",
-                xytext=(0, 5),
-                ha="center",
-                fontsize=6.8,
-                color="#FF8888",
-            )
-        
-        # 圖1：股息 + 盈餘分配率
-        fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
-        bars_div = ax2_div.bar(
-            yr_asc,
-            div_asc_vals,
-            width=0.45,
-            color="#38BDF8",
-            alpha=0.88,
-            label="股息(元)",
-        )
-        for b_rect, dv in zip(bars_div, div_asc_vals):
-            ax2_div.annotate(
-                f"{dv:.2f}",
-                (b_rect.get_x() + b_rect.get_width() / 2.0, b_rect.get_height()),
-                textcoords="offset points",
-                xytext=(0, 3),
-                ha="center",
-                fontsize=6.8,
-                color="#7DD3FC",
-            )
-        ax2_pay = ax2_div.twinx()
-        ax2_pay.plot(
-            yr_asc,
-            payout_asc_vals,
-            marker="o",
-            markersize=3.5,
-            color="#FACC15",
-            linewidth=1.35,
-            label="盈餘分配率(%)",
-        )
-        for xi, pv in enumerate(payout_asc_vals):
-            if np.isfinite(pv):
-                ax2_pay.annotate(
-                    f"{pv:.1f}%",
-                    (xi, pv),
-                    textcoords="offset points",
-                    xytext=(0, 5),
-                    ha="center",
-                    fontsize=6.8,
-                    color="#FDE047",
-                )
-        ax2_div.set_title(f"[{stock_id}] 圖1. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
-        ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
-        ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        h1, l1 = ax2_div.get_legend_handles_labels()
-        h2, l2 = ax2_pay.get_legend_handles_labels()
-        ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
-        fig2_div.tight_layout(pad=0.25)
-        with st.expander("📊 圖1. 股息 + 盈餘分配率", expanded=False):
-            st.pyplot(fig2_div, use_container_width=True)
-        plt.close(fig2_div)
-
-        # 圖2：年度稀釋 EPS 曲線圖
-        fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
-        d_eps_x = [str(y) for y in yr_asc]
-        d_eps_y = [float(v) if np.isfinite(v) else np.nan for v in diluted_eps_asc_vals]
-
-        if any(np.isfinite(v) for v in d_eps_y):
-            ax3_eps.plot(
-                d_eps_x,
-                d_eps_y,
-                marker="s",
-                markersize=3.5,
-                linestyle="--",
-                color="#FF66CC",
-                linewidth=1.35,
-                label="年度稀釋EPS",
-            )
-            for xi, dv in enumerate(d_eps_y):
-                if np.isfinite(dv):
-                    ax3_eps.annotate(
-                        f"{dv:.2f}",
-                        (xi, dv),
-                        textcoords="offset points",
-                        xytext=(0, 4),
-                        ha="center",
-                        fontsize=6.6,
-                        color="#FF66CC",
-                    )
-
-        ax3_eps.set_title(f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
-        ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
-        fig3_eps.tight_layout(pad=0.25)
-        with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
-            st.pyplot(fig3_eps, use_container_width=True)
-        plt.close(fig3_eps)
-        
-        # 圖3：近4季 ROE 曲線圖
-        fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
-        ax4_roe.plot(
-            roe_q_labels,
-            roe_q_values,
-            marker="o",
-            markersize=3.8,
-            color="#FF4444",
-            linewidth=1.45,
-            label="近四季ROE(%)",
-        )
-        for xi, rv_roe in enumerate(roe_q_values):
-            ax4_roe.annotate(
-                f"{rv_roe:.2f}%",
-                (xi, rv_roe),
-                textcoords="offset points",
-                xytext=(0, 5),
-                ha="center",
-                fontsize=7.0,
-                color="#FF8888",
-            )
-        ax4_roe.set_title(f"[{stock_id}] 圖3. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
-        ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
-        fig4_roe.tight_layout(pad=0.25)
-        with st.expander("📊 圖3. 近4季 ROE 曲線圖", expanded=False):
-            st.pyplot(fig4_roe, use_container_width=True)
-        plt.close(fig4_roe)
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
