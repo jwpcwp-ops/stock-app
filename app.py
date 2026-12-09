@@ -2309,7 +2309,7 @@ q_8_default = [
             ])
         ]
         eq_8_default = [int(round(_eq8[i])) for i in range(8)]
-        ni_8_default = [int(round(_ni8[i])) for i in range(8)]        
+        ni_8_default = [int(round(_ni8[i])) for i in range(8)]
 
         q_8_ths_html = "".join(
             f"<td class='f2-q-hdr'>{q_lbl}</td>" for q_lbl in q_8_default
@@ -2320,7 +2320,6 @@ q_8_default = [
         ni_8_tds_html = "".join(
             f"<td class='f2-blue-val'>{ni_val:,}</td>" for ni_val in ni_8_default
         )
-
         roe_rows_calc = []
         for idx_r in range(5):
             if idx_r + 3 < 8:
