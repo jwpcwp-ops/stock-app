@@ -2212,15 +2212,15 @@ def render_fundamental_tab_stock(
         """
 roe_est_pe_html = f"""
         <style>
-          .rpe-roe-small-title .rpe-title {{
+          .rpe-title {{
             font-size: 13.5px !important;
             white-space: nowrap;
           }}
-          .rpe-roe-small-title .rpe-title span {{
+          .rpe-title span {{
             font-size: 13.5px !important;
           }}
         </style>
-        <div class="rpe-wrap rpe-roe-small-title">
+        <div class="rpe-wrap">
           <div class="rpe-title">
             <div>(估下季)股東權益ROE<span>滾動式</span>預估EPS</div>
             <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
@@ -2279,11 +2279,13 @@ roe_est_pe_html = f"""
         </div>
         """
         dual_pe_c1, dual_pe_c2 = st.columns(2)
-          with dual_pe_c1:
-              st.markdown(rolling_pe_html, unsafe_allow_html=True)
-          with dual_pe_c2:
-              st.markdown(roe_est_pe_html, unsafe_allow_html=True)
+        with dual_pe_c1:
+            st.markdown(rolling_pe_html, unsafe_allow_html=True)
+        with dual_pe_c2:
             st.markdown(roe_est_pe_html, unsafe_allow_html=True)
+```[cite: 1]
+
+如果貼上去之後還是報同一行，請直接把你 `app.py` 裡 `roe_est_pe_html = f"""` 前後大約 10 行貼出來，我直接照你現在檔案裡的實際狀況改。
 
         _csv_resolved = _resolve_fund_val_csv_path()
         src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
