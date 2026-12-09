@@ -2780,7 +2780,7 @@ def render_fundamental_tab_stock(
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
         # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖4 近4季 ROE
+        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
         # -----------------------------------------------------
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
@@ -2937,7 +2937,7 @@ def render_fundamental_tab_stock(
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
 
-        # 圖4：近4季 ROE 曲線圖
+        # 圖3：近4季 ROE 曲線圖
         fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
         ax4_roe.plot(
             roe_q_labels,
@@ -2958,12 +2958,12 @@ def render_fundamental_tab_stock(
                 fontsize=7.0,
                 color="#FF8888",
             )
-        ax4_roe.set_title(f"[{stock_id}] 圖4. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax4_roe.set_title(f"[{stock_id}] 圖3. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
         ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
         ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
         fig4_roe.tight_layout(pad=0.25)
-        with st.expander("📊 圖4. 近4季 ROE 曲線圖", expanded=False):
+        with st.expander("📊 圖3. 近4季 ROE 曲線圖", expanded=False):
             st.pyplot(fig4_roe, use_container_width=True)
         plt.close(fig4_roe)
 
