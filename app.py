@@ -2213,7 +2213,7 @@ def render_fundamental_tab_stock(
         roe_est_pe_html = f"""
         <div class="rpe-wrap">
           <div class="rpe-title">
-            <div>(預估下季)股東權益ROE<span>滾動式</span>預估EPS</div>
+            <div>(估下季)股東權益ROE<span>滾動式</span>預估EPS</div>
             <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
           </div>
           <table class="rpe-tbl">
