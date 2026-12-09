@@ -787,9 +787,7 @@ def _code_candidates(val):
 
 
 def _norm_col(c):
-    return "".join(str(c).replace("
-", "").replace("
-", "").split())
+    return "".join(str(c).replace("\n", "").replace("\n", "").split())
 
 
 def _pyramid_link(code_str):
@@ -1875,9 +1873,7 @@ def load_fundamental_valuation_csv_map():
         return record_map
 
     df_v.columns = [
-        str(c).replace("
-", "").replace("
-", "").strip() for c in df_v.columns
+        str(c).replace("\n", "").replace("\n", "").strip() for c in df_v.columns
     ]
     norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
 
