@@ -2608,9 +2608,10 @@ def render_fundamental_tab_stock(
       </tr>
     </table>
     <div class="f2-roe-bar roe-bar-flex">
-      <span>【ROE試算區】</span>
-      <details class="roe-guide-details">
-        <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
+  <span>【ROE試算區】</span>
+  <a href="https://www.youtube.com/watch?v=hy6eHihqUac" target="_blank" rel="noopener noreferrer" class="roe-video-link">🎬 影片教學指導</a>
+  <details class="roe-guide-details">
+    <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
         <div class="roe-guide-panel">
           <div class="roe-guide-item"><span class="roe-guide-num">1.</span><span class="roe-guide-k">股東權益 (A)：</span><span class="roe-guide-v">資產負債簡表各季母公司股東權益合計原始數值。</span></div>
           <div class="roe-guide-item"><span class="roe-guide-num">2.</span><span class="roe-guide-k">單季淨利 (B)：</span><span class="roe-guide-v">綜合損益表季表各季歸屬母公司淨利（損）原始數值。</span></div>
