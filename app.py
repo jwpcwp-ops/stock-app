@@ -2308,8 +2308,8 @@ q_8_default = [
                 "2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q",
             ])
         ]
-        eq_8_default = [int(round(_eq8[i])) for i in range(8)]
-        ni_8_default = [int(round(_ni8[i])) for i in range(8)]
+eq_8_default = [int(round(_eq8[i])) for i in range(8)]
+ni_8_default = [int(round(_ni8[i])) for i in range(8)]        
 
         q_8_ths_html = "".join(
             f"<td class='f2-q-hdr'>{q_lbl}</td>" for q_lbl in q_8_default
