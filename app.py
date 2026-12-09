@@ -2780,7 +2780,7 @@ def render_fundamental_tab_stock(
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
         # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 / 圖2 股息+盈餘分配率 / 圖3 季與稀釋EPS / 圖4 近4季 ROE
+        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖3 季與稀釋EPS / 圖4 近4季 ROE
         # -----------------------------------------------------
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
@@ -2829,7 +2829,7 @@ def render_fundamental_tab_stock(
                 color="#FF8888",
             )
         
-        # 圖2：股息 + 盈餘分配率
+        # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
             yr_asc,
@@ -2870,7 +2870,7 @@ def render_fundamental_tab_stock(
                     fontsize=6.8,
                     color="#FDE047",
                 )
-        ax2_div.set_title(f"[{stock_id}] 圖2. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
+        ax2_div.set_title(f"[{stock_id}] 圖1. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
         ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
         ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
@@ -2878,7 +2878,7 @@ def render_fundamental_tab_stock(
         h2, l2 = ax2_pay.get_legend_handles_labels()
         ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
         fig2_div.tight_layout(pad=0.25)
-        with st.expander("📊 圖2. 股息 + 盈餘分配率", expanded=False):
+        with st.expander("📊 圖1. 股息 + 盈餘分配率", expanded=False):
             st.pyplot(fig2_div, use_container_width=True)
         plt.close(fig2_div)
 
