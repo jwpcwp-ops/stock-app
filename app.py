@@ -2301,19 +2301,25 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-        q_top_default = [
+q_8_default = [
             _p8[i] if i < len(_p8) else fallback_q
-            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
+            for i, fallback_q in enumerate([
+                "2026.3Q", "2026.2Q", "2026.1Q", "2025.4Q",
+                "2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q",
+            ])
         ]
-        q_bot_default = [
-            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
-            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
-        ]
+        eq_8_default = [int(round(_eq8[i])) for i in range(8)]
+        ni_8_default = [int(round(_ni8[i])) for i in range(8)]
 
-        eq_top_default = [int(round(_eq8[i])) for i in range(4)]
-        eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
-        ni_top_default = [int(round(_ni8[i])) for i in range(4)]
-        ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
+        q_8_ths_html = "".join(
+            f"<td class='f2-q-hdr'>{q_lbl}</td>" for q_lbl in q_8_default
+        )
+        eq_8_tds_html = "".join(
+            f"<td class='f2-blue-val'>{eq_val:,}</td>" for eq_val in eq_8_default
+        )
+        ni_8_tds_html = "".join(
+            f"<td class='f2-blue-val'>{ni_val:,}</td>" for ni_val in ni_8_default
+        )
 
         roe_rows_calc = []
         for idx_r in range(5):
@@ -2429,12 +2435,12 @@ def render_fundamental_tab_stock(
     border: 1px solid #93c5fd;
     padding: 2px 3px;
     vertical-align: middle;
-    line-height: 1.12;
+    line-height: 1.15;
   }}
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 900;
   }}
   .f2-banner-right {{
@@ -2445,9 +2451,9 @@ def render_fundamental_tab_stock(
     text-decoration: underline;
     letter-spacing: 1px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 10.5px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #0f172a; font-size: 10.5px; font-weight: 800; white-space: nowrap; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11px; font-weight: 800; white-space: nowrap; }}
   .roe-bar-flex {{
     display: flex;
     align-items: center;
@@ -2543,75 +2549,34 @@ def render_fundamental_tab_stock(
   <div class="f2-master-wrap">
     <table class="f2-tbl">
       <tr>
-        <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+        <td class="f2-banner-left" style="width:16%;">母公司股東權益合計</td>
+        <td class="f2-banner-right" colspan="8" style="width:84%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_top_default[0]}</td>
-        <td class="f2-q-hdr">{q_top_default[1]}</td>
-        <td class="f2-q-hdr">{q_top_default[2]}</td>
-        <td class="f2-q-hdr">{q_top_default[3]}</td>
+        {q_8_ths_html}
       </tr>
       <tr>
         <td class="f2-row-hdr">股東權益 (A)</td>
-        <td class="f2-blue-val">{eq_top_default[0]:,}</td>
-        <td class="f2-blue-val">{eq_top_default[1]:,}</td>
-        <td class="f2-blue-val">{eq_top_default[2]:,}</td>
-        <td class="f2-blue-val">{eq_top_default[3]:,}</td>
-      </tr>
-      <tr>
-        <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_bot_default[0]}</td>
-        <td class="f2-q-hdr">{q_bot_default[1]}</td>
-        <td class="f2-q-hdr">{q_bot_default[2]}</td>
-        <td class="f2-q-hdr">{q_bot_default[3]}</td>
-      </tr>
-      <tr>
-        <td class="f2-row-hdr">股東權益 (A)</td>
-        <td class="f2-blue-val">{eq_bot_default[0]:,}</td>
-        <td class="f2-blue-val">{eq_bot_default[1]:,}</td>
-        <td class="f2-blue-val">{eq_bot_default[2]:,}</td>
-        <td class="f2-blue-val">{eq_bot_default[3]:,}</td>
+        {eq_8_tds_html}
       </tr>
       <tr>
         <td class="f2-banner-left">歸屬母公司淨利（損）</td>
-        <td class="f2-banner-right" colspan="4"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+        <td class="f2-banner-right" colspan="8"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_top_default[0]}</td>
-        <td class="f2-q-hdr">{q_top_default[1]}</td>
-        <td class="f2-q-hdr">{q_top_default[2]}</td>
-        <td class="f2-q-hdr">{q_top_default[3]}</td>
+        {q_8_ths_html}
       </tr>
       <tr>
         <td class="f2-row-hdr">單季淨利 (B)</td>
-        <td class="f2-blue-val">{ni_top_default[0]:,}</td>
-        <td class="f2-blue-val">{ni_top_default[1]:,}</td>
-        <td class="f2-blue-val">{ni_top_default[2]:,}</td>
-        <td class="f2-blue-val">{ni_top_default[3]:,}</td>
-      </tr>
-      <tr>
-        <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_bot_default[0]}</td>
-        <td class="f2-q-hdr">{q_bot_default[1]}</td>
-        <td class="f2-q-hdr">{q_bot_default[2]}</td>
-        <td class="f2-q-hdr">{q_bot_default[3]}</td>
-      </tr>
-      <tr>
-        <td class="f2-row-hdr">單季淨利 (B)</td>
-        <td class="f2-blue-val">{ni_bot_default[0]:,}</td>
-        <td class="f2-blue-val">{ni_bot_default[1]:,}</td>
-        <td class="f2-blue-val">{ni_bot_default[2]:,}</td>
-        <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
+        {ni_8_tds_html}
       </tr>
     </table>
     <div class="f2-roe-bar roe-bar-flex">
-  <span>【ROE試算區】</span>
-  <a href="https://www.youtube.com/watch?v=hy6eHihqUac" target="_blank" rel="noopener noreferrer" class="roe-video-link">🎬 影片教學指導</a>
-  <details class="roe-guide-details">
-    <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
+      <span>【ROE試算區】</span>
+      <details class="roe-guide-details">
+        <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
         <div class="roe-guide-panel">
           <div class="roe-guide-item"><span class="roe-guide-num">1.</span><span class="roe-guide-k">股東權益 (A)：</span><span class="roe-guide-v">資產負債簡表各季母公司股東權益合計原始數值。</span></div>
           <div class="roe-guide-item"><span class="roe-guide-num">2.</span><span class="roe-guide-k">單季淨利 (B)：</span><span class="roe-guide-v">綜合損益表季表各季歸屬母公司淨利（損）原始數值。</span></div>
@@ -2695,6 +2660,7 @@ def render_fundamental_tab_stock(
 </html>
 """
         components.html(fig1_roe_html, height=380, scrolling=True)
+
 
     with main_right:
         st.markdown(
