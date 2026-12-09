@@ -9,6 +9,11 @@ import base64
 from datetime import datetime
 from bs4 import BeautifulSoup
 from io import BytesIO, StringIO
+import json
+import os
+import ssl
+import urllib.request
+import certifi
 import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
@@ -46,7 +51,7 @@ MA_COLOR_MAP = {
     "布林": "#38BDF8",
 }
 
-FEIHU_BAR_STEPS = [25, 50, 90, 150, 200, 250, 300, 500, 900]  # 擴大範圍天數
+FEIHU_BAR_STEPS = [25, 50, 90, 150, 200, 250, 300, 500, 900]#擴大範圍天數
 
 MINUTE_PERIOD_LABELS = {
     "5分",
@@ -547,18 +552,15 @@ else:
 
 plt.rcParams["axes.unicode_minus"] = False
 
-
 def get_bright_effect(stroke_color="#000000", linewidth=2.5):
     return [
         path_effects.withStroke(linewidth=linewidth, foreground=stroke_color),
         path_effects.Normal(),
     ]
 
-
 def _clean_code(val):
     s = str(val).strip().replace(".0", "")
     return s.zfill(4) if s.isdigit() else s
-
 
 def _code_candidates(val):
     clean_id = str(val).strip().replace(".0", "")
@@ -566,16 +568,11 @@ def _code_candidates(val):
     if clean_id.isdigit():
         cands.extend([clean_id.zfill(4), str(int(clean_id))])
     return cands
-
-
 def _norm_col(c):
     return "".join(str(c).replace("\n", "").replace("\r", "").split())
 
-
 def _pyramid_link(code_str):
     return f"https://norway.twsthr.info/StockHolders.aspx?stock={_clean_code(code_str)}"
-
-
 def _parse_pos_float(val):
     if val is None:
         return None
@@ -588,13 +585,11 @@ def _parse_pos_float(val):
     except Exception:
         return None
 
-
 def _build_ssl_context():
     try:
         return ssl.create_default_context(cafile=certifi.where())
     except Exception:
         return ssl.create_default_context()
-
 
 def _fetch_json_url(url, headers=None, timeout=8):
     req = urllib.request.Request(
@@ -609,7 +604,6 @@ def _fetch_json_url(url, headers=None, timeout=8):
         raw_txt = resp.read().decode("utf-8", errors="ignore")
         return json.loads(raw_txt)
 
-
 def _normalize_yf_df_index(df_in):
     if df_in is None or df_in.empty:
         return df_in
@@ -619,7 +613,6 @@ def _normalize_yf_df_index(df_in):
     else:
         out.index = pd.to_datetime(out.index).tz_localize(None)
     return out
-
 
 # ---------------------------------------------------------
 # 4. 股票清單與導航輔助
@@ -643,7 +636,6 @@ def load_stock_list():
         options = default_data["代碼"] + " " + default_data["名稱"]
         return options.tolist(), default_data
 
-
 stock_options, stock_df = load_stock_list()
 ID_TO_NAME = dict(
     zip(
@@ -652,7 +644,6 @@ ID_TO_NAME = dict(
     )
 )
 
-
 def find_stock_index_by_code(code_str):
     candidates = _code_candidates(code_str)
     for i, opt in enumerate(stock_options):
@@ -660,7 +651,6 @@ def find_stock_index_by_code(code_str):
         if opt_code in candidates:
             return i
     return -1
-
 
 def _jump_to_chart_with_code(picked_code, picked_name=""):
     st.session_state.k_pan_offset = 0
@@ -681,7 +671,6 @@ def _jump_to_chart_with_code(picked_code, picked_name=""):
     except Exception:
         pass
     st.rerun()
-
 
 # ---------------------------------------------------------
 # 5. 本地快取、行情抓取與基本面查詢
@@ -704,7 +693,6 @@ def load_local_cache_cached():
             pass
     return cache_dict
 
-
 def extract_tdcc_arrays(cache_item):
     if not cache_item:
         return [], [], []
@@ -718,7 +706,6 @@ def extract_tdcc_arrays(cache_item):
     sheep_h = [float(x) for x in cache_item.get("sheep_holder", [])]
     w_dates = [str(x) for x in cache_item.get("w_dates", [])]
     return big_h, sheep_h, w_dates
-
 
 def get_holder_series_for_stock(stock_id, n_periods, cache_dict=None):
     if cache_dict is None:
@@ -762,7 +749,6 @@ def get_holder_series_for_stock(stock_id, n_periods, cache_dict=None):
     )
     return big_h, sheep_h, w_dates, False
 
-
 def _aggregate_minute_bars(df_src, group_size=2):
     if df_src is None or df_src.empty or group_size <= 1:
         return df_src
@@ -780,7 +766,6 @@ def _aggregate_minute_bars(df_src, group_size=2):
             "Volume": float(chunk["Volume"].fillna(0).sum()),
         })
     return pd.DataFrame(rows).set_index("idx") if rows else pd.DataFrame()
-
 
 def _period_yf_params(period_type, fetch_len):
     period_map = {
@@ -801,7 +786,6 @@ def _period_yf_params(period_type, fetch_len):
     if period_type in period_map:
         return period_map[period_type]
     return ("1d", "5y" if fetch_len > 350 else "3y", 1, fetch_len)
-
 
 @st.cache_data(ttl=300)
 def fetch_raw_history(stock_id, period_type, fetch_len):
@@ -898,7 +882,6 @@ def fetch_raw_history(stock_id, period_type, fetch_len):
         })
     return records
 
-
 def _norm_y_m_d(date_val):
     if not date_val:
         return ""
@@ -919,7 +902,6 @@ def _norm_y_m_d(date_val):
             pass
     return s
 
-
 def _build_asof_table(events):
     rows = []
     for dt_v, num_v in events:
@@ -932,7 +914,6 @@ def _build_asof_table(events):
     rows.sort(key=lambda item: item[0])
     return [item[0] for item in rows], [item[1] for item in rows]
 
-
 def _lookup_asof_value(date_list, val_list, bar_date_str):
     if not date_list or not val_list:
         return None
@@ -944,7 +925,6 @@ def _lookup_asof_value(date_list, val_list, bar_date_str):
         else:
             break
     return chosen if chosen is not None else val_list[0]
-
 
 def _extract_eps_row_from_df(df_stmt):
     if df_stmt is None or not isinstance(df_stmt, pd.DataFrame) or df_stmt.empty:
@@ -985,7 +965,6 @@ def _extract_eps_row_from_df(df_stmt):
     except Exception:
         pass
     return row_s
-
 
 def _fetch_tpex_pe_yield(stock_id):
     clean_id = str(stock_id).strip().replace(".0", "")
@@ -1079,7 +1058,6 @@ def _fetch_tpex_pe_yield(stock_id):
             continue
     return pe_found, yld_found
 
-
 def _fetch_twse_pe_yield(stock_id):
     clean_id = str(stock_id).strip().replace(".0", "")
     if not clean_id or clean_id == "99991":
@@ -1134,9 +1112,14 @@ def _fetch_twse_pe_yield(stock_id):
             continue
     return None, None
 
-
 @st.cache_data(ttl=900)
 def fetch_twse_60d_rolling_pe(stock_id, window=60):
+    """
+    抓取證交所 (TWSE) 每日收盤後公布的本益比資料（BWIBBU 歷日 / BWIBBU_ALL / BWIBBU_d），
+    篩選有效正數本益比（> 0），取最新 window（預設 60）個有效交易日算平均。
+    若有效筆數 < window，不寫死固定數值，回傳資料不足 60 日與財務/虧損缺值提示。
+    加權指數（99991）維持獨立，不納入此邏輯。
+    """
     clean_id = str(stock_id).strip().replace(".0", "")
     res = {
         "rolling_pe": None,
@@ -1485,9 +1468,9 @@ def _series_with_fallback(vals, fallback_vals):
     return [float(v) for v in fallback_vals]
 
 
+
 import urllib3 as _urllib3_fubon
 _urllib3_fubon.disable_warnings(_urllib3_fubon.exceptions.InsecureRequestWarning)
-
 
 def _clean_num_fubon(text):
     if not text:
@@ -1502,7 +1485,6 @@ def _clean_num_fubon(text):
         return float(t)
     except Exception:
         return 0.0
-
 
 import glob
 import re
@@ -1554,6 +1536,7 @@ def _clean_csv_numeric_cell(val, allow_negative=True):
     s = str(val).strip()
     if not s or s.lower() in {"nan", "none", "null", "n/a", "na", "-", "--", "---", "無", "無資料"}:
         return None
+    # 處理括號負數、百分比符號、千分位逗號、全形減號
     is_paren_neg = False
     if s.startswith("(") and s.endswith(")"):
         is_paren_neg = True
@@ -1617,6 +1600,7 @@ def load_fundamental_valuation_csv_map():
     if df_v is None or df_v.empty:
         return record_map
 
+    # 清理欄名前後空白與換行
     df_v.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_v.columns]
     norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
 
@@ -1731,7 +1715,6 @@ def get_csv_fundamental_valuation(stock_id):
             return cmap[cand]
     return None
 
-
 def _fetch_fubon_fig1_bundle(code):
     empty_bundle = {
         "periods_8": [],
@@ -1820,6 +1803,7 @@ def _fetch_fubon_fig1_bundle(code):
 
                 if len(n1_list) >= 7:
                     raw_total = _clean_num_fubon(n1_list[6])
+                    # 無條件捨去至小數點後 2 位（不四捨五入，例如 25.1235 -> 25.12）
                     trunc_total = int(raw_total * 100.0) / 100.0
                     div_map[yr_digits] = trunc_total
                     if yr_digits not in div_years:
@@ -1875,7 +1859,6 @@ def _fetch_fubon_fig1_bundle(code):
         "eps_y_years": eps_y_years,
         "eps_y_list": eps_y_list,
     }
-
 
 def render_fundamental_tab_stock(
     stock_id,
@@ -2295,9 +2278,9 @@ def render_fundamental_tab_stock(
         _csv_resolved = _resolve_fund_val_csv_path()
         src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
         fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
-        csv_note_html = "" if _csv_resolved else ' <span style="color:#fbbf24;">（未找到 股票應用程式/資料/基本面與估價總表.csv，已自動改用即時/備援資料）</span>'
+        csv_note_html = "" if _csv_resolved else '　<span style="color:#fbbf24;">（未找到 股票應用程式/資料/基本面與估價總表.csv，已自動改用即時/備援資料）</span>'
         st.markdown(
-            f'<div class="fubon-src-box">🔗 資料來源：{src_label} <a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
+            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
             unsafe_allow_html=True,
         )
 
@@ -2318,13 +2301,19 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-        fallback_8q = ["2026.3Q", "2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q"]
-        q_8_cols = [
-            _p8[i] if i < len(_p8) else fallback_8q[i]
-            for i in range(8)
+        q_top_default = [
+            _p8[i] if i < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
         ]
-        eq_8_vals = [int(round(_eq8[i])) for i in range(8)]
-        ni_8_vals = [int(round(_ni8[i])) for i in range(8)]
+        q_bot_default = [
+            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        ]
+
+        eq_top_default = [int(round(_eq8[i])) for i in range(4)]
+        eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
+        ni_top_default = [int(round(_ni8[i])) for i in range(4)]
+        ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
 
         roe_rows_calc = []
         for idx_r in range(5):
@@ -2445,20 +2434,20 @@ def render_fundamental_tab_stock(
   .f2-banner-left {{
     background-color: #e0f2fe;
     color: #0f172a;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 900;
   }}
   .f2-banner-right {{
     background-color: #f0f9ff;
     color: #1d4ed8;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 900;
     text-decoration: underline;
     letter-spacing: 1px;
   }}
-  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 10.5px; font-weight: 900; }}
-  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 10.5px; font-weight: 800; }}
-  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 11px; font-weight: 800; }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
   .roe-bar-flex {{
     display: flex;
     align-items: center;
@@ -2554,56 +2543,68 @@ def render_fundamental_tab_stock(
   <div class="f2-master-wrap">
     <table class="f2-tbl">
       <tr>
-        <td class="f2-banner-left" style="width:16%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="8" style="width:84%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+        <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_8_cols[0]}</td>
-        <td class="f2-q-hdr">{q_8_cols[1]}</td>
-        <td class="f2-q-hdr">{q_8_cols[2]}</td>
-        <td class="f2-q-hdr">{q_8_cols[3]}</td>
-        <td class="f2-q-hdr">{q_8_cols[4]}</td>
-        <td class="f2-q-hdr">{q_8_cols[5]}</td>
-        <td class="f2-q-hdr">{q_8_cols[6]}</td>
-        <td class="f2-q-hdr">{q_8_cols[7]}</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">股東權益 (A)</td>
-        <td class="f2-blue-val">{eq_8_vals[0]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[1]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[2]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[3]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[4]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[5]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[6]:,}</td>
-        <td class="f2-blue-val">{eq_8_vals[7]:,}</td>
-      </tr>
-      <tr>
-        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
-        <td class="f2-banner-right" colspan="8"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+        <td class="f2-blue-val">{eq_top_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[3]:,}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
-        <td class="f2-q-hdr">{q_8_cols[0]}</td>
-        <td class="f2-q-hdr">{q_8_cols[1]}</td>
-        <td class="f2-q-hdr">{q_8_cols[2]}</td>
-        <td class="f2-q-hdr">{q_8_cols[3]}</td>
-        <td class="f2-q-hdr">{q_8_cols[4]}</td>
-        <td class="f2-q-hdr">{q_8_cols[5]}</td>
-        <td class="f2-q-hdr">{q_8_cols[6]}</td>
-        <td class="f2-q-hdr">{q_8_cols[7]}</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
+        <td class="f2-banner-right" colspan="4"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
       </tr>
       <tr>
         <td class="f2-row-hdr">單季淨利 (B)</td>
-        <td class="f2-blue-val">{ni_8_vals[0]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[1]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[2]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[3]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[4]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[5]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[6]:,}</td>
-        <td class="f2-blue-val">{ni_8_vals[7]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
       </tr>
     </table>
     <div class="f2-roe-bar roe-bar-flex">
@@ -2693,7 +2694,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-        components.html(fig1_roe_html, height=340, scrolling=True)
+        components.html(fig1_roe_html, height=380, scrolling=True)
 
     with main_right:
         st.markdown(
@@ -2779,7 +2780,9 @@ def render_fundamental_tab_stock(
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
-
+        # -----------------------------------------------------
+        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
+        # -----------------------------------------------------
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
         payout_asc_vals = []
@@ -2798,6 +2801,7 @@ def render_fundamental_tab_stock(
             else:
                 payout_asc_vals.append(np.nan)
 
+        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
         roe_asc_list = [
             (rq, float(r_pct))
             for rq, _, _, r_pct in reversed(roe_rows_calc)
@@ -2825,8 +2829,8 @@ def render_fundamental_tab_stock(
                 fontsize=6.8,
                 color="#FF8888",
             )
-        plt.close(fig1_ext)
-
+        
+        # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
             yr_asc,
@@ -2879,6 +2883,7 @@ def render_fundamental_tab_stock(
             st.pyplot(fig2_div, use_container_width=True)
         plt.close(fig2_div)
 
+        # 圖2：年度稀釋 EPS 曲線圖
         fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
         d_eps_x = [str(y) for y in yr_asc]
         d_eps_y = [float(v) if np.isfinite(v) else np.nan for v in diluted_eps_asc_vals]
@@ -2914,7 +2919,8 @@ def render_fundamental_tab_stock(
         with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
-
+        
+        # 圖3：近4季 ROE 曲線圖
         fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
         ax4_roe.plot(
             roe_q_labels,
@@ -2944,8 +2950,8 @@ def render_fundamental_tab_stock(
             st.pyplot(fig4_roe, use_container_width=True)
         plt.close(fig4_roe)
 
-
 def _parse_eps_from_rows(rows_cells):
+    """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
     quarter_headers = []
     for r_i in range(min(6, len(rows_cells))):
         row_vals = [str(v).strip() for v in rows_cells[r_i]]
@@ -2978,6 +2984,11 @@ def _parse_eps_from_rows(rows_cells):
 
 
 def _fetch_fubon_4q_eps(stock_id):
+    """
+    從富邦證券 (嘉實資訊) 單季損益表抓取最新 4 季 EPS 並加總：
+    網址格式：https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm
+    回傳: (eps_4q_sum, latest_q_eps, q_labels, q_values)
+    """
     clean_id = str(stock_id).strip().replace(".0", "")
     if not clean_id or clean_id == "99991":
         return None, None, [], []
@@ -2995,6 +3006,7 @@ def _fetch_fubon_4q_eps(stock_id):
             raw_bytes = resp.read()
         html_txt = raw_bytes.decode("big5", errors="ignore")
 
+        # 1. 以 StringIO 傳入 pd.read_html，避免將長 HTML 字串誤判為檔名
         try:
             tables = pd.read_html(StringIO(html_txt))
             for tbl in tables:
@@ -3007,6 +3019,7 @@ def _fetch_fubon_4q_eps(stock_id):
         except Exception:
             pass
 
+        # 2. 備援：解析 <div class="table-row"> / <span class="table-cell"> 結構
         soup = BeautifulSoup(html_txt, "html.parser")
         div_rows = soup.select("div.table-row")
         if div_rows:
@@ -3024,9 +3037,13 @@ def _fetch_fubon_4q_eps(stock_id):
         print(f"富邦近4季EPS抓取失敗 ({clean_id}): {e}")
     return None, None, [], []
 
-
 @st.cache_data(ttl=1800)
+
 def _fetch_mops_listed_net_income_t():
+    """
+    嘗試由公開資訊觀測站 (MOPS) 彙總報表查詢上市公司已公布稅後淨利總額（單位：兆元）。
+    若查詢或解析未成功，回傳 (None, "")，由呼叫端保留預設/既有值並顯示提示。
+    """
     import re
     urls = [
         "https://mops.twse.com.tw/mops/web/t163sb04",
@@ -3062,7 +3079,6 @@ def fetch_mops_market_profit_status():
         "status_note": note,
         "checked_at": datetime.today().strftime("%Y/%m/%d"),
     }
-
 
 def fetch_stock_fundamentals(stock_id):
     result = {
@@ -3405,7 +3421,6 @@ def fetch_stock_fundamentals(stock_id):
     })
     return result
 
-
 def build_bar_fundamental_snap(fund_data, bar_date_str, bar_close_val):
     q_eps_v = _lookup_asof_value(
         fund_data.get("q_eps_dates", []),
@@ -3458,7 +3473,6 @@ def build_bar_fundamental_snap(fund_data, bar_date_str, bar_close_val):
         "eps_4q_str": eps_4q_str,
         "yield_str": yield_str,
     }
-
 
 def _compute_qt_series(df_full):
     s_close = df_full["close"].astype(float)
@@ -3518,7 +3532,6 @@ def _compute_qt_series(df_full):
             qt_colors.append("#00FFFF")
 
     return qt_curve, qt_ma, qt_ratio, is_spike, qt_labels, qt_colors
-
 
 def get_continuous_stock_df(stock_id, target_days=250, period_type="日線", pan_offset=0):
     warmup_bars = 260
@@ -3705,7 +3718,6 @@ def get_continuous_stock_df(stock_id, target_days=250, period_type="日線", pan
 
     return df_show, big_holder, sheep_holder, cur_vol, cur_20ma, v_ratio
 
-
 def _trend_token(label, val_txt, is_up, label_color="#FFFF00", up_color="#FF3333", dn_color="#00E64D"):
     arrow = "▲" if is_up else "▼"
     col = up_color if is_up else dn_color
@@ -3714,7 +3726,6 @@ def _trend_token(label, val_txt, is_up, label_color="#FFFF00", up_color="#FF3333
         out.append({"text": label, "color": label_color})
     out.append({"text": f"{val_txt}{arrow}", "color": col})
     return out
-
 
 def build_bar_analysis_snapshot(
     df,
@@ -4257,7 +4268,6 @@ def build_bar_analysis_snapshot(
         "v_rev_str": str(len(df) - idx_r),
     }
 
-
 # ---------------------------------------------------------
 # 6. 策略選股與籌碼過濾輔助函式
 # ---------------------------------------------------------
@@ -4294,8 +4304,13 @@ def _try_read_csv_with_data():
             continue
     return None
 
-
 def _eval_qt_bottom_accum_metrics(df_stock, min_streak=3, min_qt_ratio=1.0):
+    """
+    依附圖 Q/T長條副圖結構計算：
+    1. Q/T長條（qt）高過 5日均線（青色曲線 qt_ma）：qt > qt_ma（且倍數 >= min_qt_ratio）
+    2. Q/T長條 連續 > 昨日達 min_streak 日以上（預設 3 日，如圖最右側連續階梯墊高）
+    3. 5日均線（qt_ma）本身向上走揚（qt_ma[-1] >= qt_ma[-2]）
+    """
     if df_stock is None or len(df_stock) < (min_streak + 1) or "qt" not in df_stock.columns:
         return None
     qt_s = pd.to_numeric(df_stock["qt"], errors="coerce").dropna()
@@ -4485,7 +4500,6 @@ def _filter_chip_candidates(is_golden, th_val):
     results_list.sort(key=lambda x: x["近1週大戶變動"], reverse=is_golden)
     return results_list[:10]
 
-
 # ---------------------------------------------------------
 # 7. Session State 初始化與換股/鍵盤橋接輔助
 # ---------------------------------------------------------
@@ -4494,13 +4508,13 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 150,
+    "k_bars_count": 150,  # 開啟時預設顯示的K線天數
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
     "chip_1w_threshold_val": 0.00,
     "auto_flip_active": False,
-    "auto_flip_interval": 20,
+    "auto_flip_interval": 20,#設定秒數位置
     "k_pan_offset": 0,
     "ma_active_map": {
         "5": False,
@@ -4518,14 +4532,12 @@ for _k, _v in DEFAULTS.items():
     if _k not in st.session_state:
         st.session_state[_k] = _v.copy() if isinstance(_v, dict) else _v
 
-
 def step_feihu_bars(current_bars, direction):
     if direction < 0:
         smaller = [v for v in FEIHU_BAR_STEPS if v < current_bars]
         return smaller[-1] if smaller else FEIHU_BAR_STEPS[0]
     larger = [v for v in FEIHU_BAR_STEPS if v > current_bars]
     return larger[0] if larger else FEIHU_BAR_STEPS[-1]
-
 
 def step_stock_index(delta: int, total_count: int = None):
     n_stocks = len(stock_options) if total_count is None else int(total_count)
@@ -4543,7 +4555,6 @@ def step_stock_index(delta: int, total_count: int = None):
     except Exception:
         pass
     st.rerun()
-
 
 def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_sec: int):
     if total_count <= 1:
@@ -4663,9 +4674,8 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
         width=0,
     )
 
-
 # ---------------------------------------------------------
-# 8. 頂部導航列（含股票選單、PgUp / PgDn、25秒自動翻閱停住按鈕）
+# 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
 top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
 
@@ -4697,7 +4707,8 @@ with top_cols[2]:
         step_stock_index(+1, len(stock_options))
 
 with top_cols[3]:
-    AUTO_FLIP_SECONDS = 25
+    # ★【自動翻閱秒數設定區 - 顯示文字】★ 若要改秒數，請同步修改下方數字與 DEFAULTS["auto_flip_interval"]
+    AUTO_FLIP_SECONDS = 25  # <--- 在這裡改顯示秒數（目前設為 25 秒）
     flip_on = bool(st.session_state.auto_flip_active)
     flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
     if st.button(
@@ -4739,7 +4750,8 @@ for nav_label, target_mode, nav_key, col_idx in nav_items:
             st.session_state.app_mode_state = target_mode
             st.rerun()
 
-st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS
+# ★【自動翻閱秒數設定區 - 實際計時參數】★ 這裡傳入實際翻閱間隔（秒）
+st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS  # <--- 確保實際計時同步為 20 秒
 mount_keyboard_and_auto_flip(
     len(stock_options),
     st.session_state.auto_flip_active,
@@ -4940,1179 +4952,2505 @@ if app_mode == "📈 個股籌碼圖表":
             <div class="qt-guide-box">
                 <div class="qt-guide-title">📌 Q/T（每筆均量）說明（組合 2 曲線版）</div>
                 <div>• <b>Q/T 是什麼</b>：代表「每筆均量」（單筆成交規模）。若資料含成交筆數則以 <code>量 ÷ 筆數</code> 計算；若無成交筆數，則以 <code>成交量 × 量價波幅權重</code> 推估單筆規模，並搭配 <code>QT_MA5</code> 均線與 <code>{QT_SPIKE_RATIO:.2f}x</code> 放大門檻。</div>
-                <div>• <span class="qt-bull-tag">🔴 低檔 Q/T 放大（紅字/紅點）</span>：股價處於相對低檔或季線下且 Q/T 異常放大 → <b>財團大戶可能已進場</b>（留意底部承接與轉折）。</div>
-                <div>• <span class="qt-bear-tag">🟢 高檔 Q/T 放大（綠字/綠點）</span>：股價處於相對高檔且站上季線、Q/T 異常放大 → <b>財團大戶可能已溜走</b>（留意高檔出貨與調節風險）。</div>
-                <div>• <b>操作重點</b>：在「組合 2」中，上方曲線顯示 <b>Q/T 每筆均量與 5 均線</b>，中軸顯示 <b>大戶／羊群籌碼</b>，下方顯示 <b>Q/T 長條與 5 日均線</b>；點擊或滑動圖表上的任一根 K 線，上方資訊列與右側數值欄會同步切換至該根 K 線的數據。</div>
+                <div>• <span class="qt-bull-tag">低檔突然 Q/T 異常放大</span>：股價處於相對低檔或季線下，若 Q/T 突然放大（≥ {QT_SPIKE_RATIO:.2f} 倍均線），<b>可能財團大戶已進場</b>。</div>
+                <div>• <span class="qt-bear-tag">高檔突然 Q/T 異常放大</span>：股價處於相對高檔或季線上高區，若 Q/T 突然放大（≥ {QT_SPIKE_RATIO:.2f} 倍均線），<b>可能財團大戶已溜走</b>。</div>
             </div>
-            """,
+            """
+            ,
             unsafe_allow_html=True,
         )
 
+    k_days_choice = int(st.session_state.k_bars_count)
+    ma_map = st.session_state.ma_active_map
+
+    pan_offset_choice = int(st.session_state.get("k_pan_offset", 0))
     df, big_holder, sheep_holder, cur_vol, cur_20ma, v_ratio = (
         get_continuous_stock_df(
             stock_id,
-            target_days=st.session_state.k_bars_count,
+            target_days=k_days_choice,
             period_type=actual_chart_period,
-            pan_offset=st.session_state.get("k_pan_offset", 0),
+            pan_offset=pan_offset_choice,
         )
     )
 
-    last_idx = max(0, len(df) - 1)
-    bar_snapshots = [
-        build_bar_analysis_snapshot(
+    ma_config = {
+        k: (int(k), ma_map.get(k, k == "60"), MA_COLOR_MAP[k])
+        for k in ["5", "10", "20", "35", "60", "120", "200"]
+    }
+    show_fib = ma_map.get("分割", False)
+    show_boll = ma_map.get("布林", False)
+
+    n_len = len(df)
+    deduct_indices = {
+        p: (n_len - p if 0 <= (n_len - p) < n_len else 0)
+        for p in [5, 35, 65, 120, 200]
+    }
+
+    body_colors = [
+        BAR_UP_COLOR if c >= o else BAR_DOWN_COLOR
+        for o, c in zip(df["open"], df["close"])
+    ]
+    macd_bar_colors = [
+        BAR_UP_COLOR if osc >= 0 else BAR_DOWN_COLOR for osc in df["macd_osc"]
+    ]
+    band_macd_bar_colors = [
+        BAR_UP_COLOR if osc >= 0 else BAR_DOWN_COLOR
+        for osc in df["band_macd_osc"]
+    ]
+
+    plt.style.use("dark_background")
+
+    is_wave_mode = selected_indicator == "波段"
+    is_combo_mode = selected_indicator == "組合"
+    is_combo1_mode = selected_indicator == "組合1"
+    is_combo2_mode = selected_indicator == "組合2"
+    is_combo3_mode = selected_indicator == "組合3"
+    is_four_pane = (
+        is_wave_mode
+        or is_combo_mode
+        or is_combo1_mode
+        or is_combo2_mode
+        or is_combo3_mode
+    )
+    fig = plt.figure(figsize=(12.6, 4.35))
+
+    if is_four_pane:
+        wave_hspace = 0.0 if is_wave_mode else 0.05
+        gs = fig.add_gridspec(
+            4, 1, height_ratios=[3.25, 0.68, 0.68, 0.68], hspace=wave_hspace
+        )
+        ax1 = fig.add_subplot(gs[0])
+        ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
+        ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
+        ax_sub3 = fig.add_subplot(gs[3], sharex=ax1)
+        axes = [ax1, ax_sub1, ax_sub2, ax_sub3]
+    else:
+        gs = fig.add_gridspec(3, 1, height_ratios=[3.60, 1.15, 1.25], hspace=0.08)
+        ax1 = fig.add_subplot(gs[0])
+        ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
+        ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
+        ax_sub3 = None
+        axes = [ax1, ax_sub1, ax_sub2]
+
+    for ax in [fig] + list(axes):
+        ax.set_facecolor(BG_COLOR)
+    fig.patch.set_facecolor(BG_COLOR)
+    x = np.arange(len(df))
+
+    ax1.set_facecolor(PANEL_BG)
+    ax1.vlines(
+        x,
+        df["low"],
+        df["high"],
+        color=body_colors,
+        linewidth=0.75,
+        alpha=1.0,
+        zorder=2,
+    )
+    body_bottom = np.minimum(df["open"].values, df["close"].values)
+    body_height = np.maximum(
+        np.abs(df["close"].values - df["open"].values), 0.01
+    )
+    ax1.bar(
+        x,
+        body_height,
+        bottom=body_bottom,
+        width=0.78,
+        color=body_colors,
+        edgecolor="none",
+        linewidth=0,
+        zorder=3,
+    )
+
+    x_min_bar = -1.0
+    pad_right_bars = max(4, int(len(x) * 0.12))
+    x_max_bar = float(len(x) + pad_right_bars)
+
+    if not df.empty:
+        p_max = float(df["high"].max())
+        p_min = float(df["low"].min())
+        p_range = p_max - p_min if p_max != p_min else 1.0
+        y_top_pad = p_range * 0.22
+        y_bot_pad = p_range * 0.16
+        ax1.set_ylim(p_min - y_bot_pad, p_max + y_top_pad)
+        ax1.set_xlim(x_min_bar, x_max_bar)
+
+        high_idx = int(df["high"].values.argmax())
+        low_idx = int(df["low"].values.argmin())
+        high_val = float(df["high"].iloc[high_idx])
+        low_val = float(df["low"].iloc[low_idx])
+
+        left_safe_x = x_min_bar + max(3.5, len(x) * 0.03)
+        right_safe_x = float(len(x) - 1) - max(3.5, len(x) * 0.03)
+        hi_text_x = float(np.clip(high_idx, left_safe_x, right_safe_x))
+        lo_text_x = float(np.clip(low_idx, left_safe_x, right_safe_x))
+
+        y_hi_upper_limit = p_max + y_top_pad * 0.68
+        if high_val + p_range * 0.03 > y_hi_upper_limit:
+            hi_text_y = max(p_min + p_range * 0.08, high_val - p_range * 0.03)
+            hi_va = "top"
+        else:
+            hi_text_y = min(y_hi_upper_limit, high_val + p_range * 0.018)
+            hi_va = "bottom"
+
+        y_lo_lower_limit = p_min - y_bot_pad * 0.55
+        if low_val - p_range * 0.03 < y_lo_lower_limit:
+            lo_text_y = min(p_max - p_range * 0.08, low_val + p_range * 0.03)
+            lo_va = "bottom"
+        else:
+            lo_text_y = max(y_lo_lower_limit, low_val - p_range * 0.018)
+            lo_va = "top"
+
+        t_hi = ax1.text(
+            hi_text_x,
+            hi_text_y,
+            f"▲高:{high_val:.2f}",
+            color="#FF5555",
+            fontsize=7.8,
+            fontweight="bold",
+            ha="center",
+            va=hi_va,
+            zorder=8,
+        )
+        t_hi.set_path_effects(get_bright_effect("#000000", 2.6))
+
+        t_lo = ax1.text(
+            lo_text_x,
+            lo_text_y,
+            f"▼低:{low_val:.2f}",
+            color="#00FF88",
+            fontsize=7.8,
+            fontweight="bold",
+            ha="center",
+            va=lo_va,
+            zorder=8,
+        )
+        t_lo.set_path_effects(get_bright_effect("#000000", 2.6))
+
+    for count_days, idx_pos in deduct_indices.items():
+        ax1.axvline(
+            x=idx_pos, color="#00FFFF", linestyle="--", linewidth=0.9, alpha=0.4
+        )
+        t_num = ax1.text(
+            idx_pos,
+            df["low"].min(),
+            f"{count_days}",
+            color="#00FFFF",
+            fontsize=8.0,
+            fontweight="bold",
+            ha="center",
+            va="bottom",
+            alpha=1.0,
+        )
+        t_num.set_path_effects(get_bright_effect("#000000", 2.5))
+
+    for _, (period, is_show, color) in ma_config.items():
+        if is_show:
+            ax1.plot(
+                x,
+                df[f"ma_{period}"].ffill().bfill().values,
+                linewidth=MA_LINE_WIDTH,
+                color=color,
+                linestyle="-",
+                alpha=1.0,
+                zorder=4,
+            )
+
+    if show_boll and not df.empty:
+        b_up_arr = df["boll_up"].ffill().bfill().values
+        b_mid_arr = df["boll_mid"].ffill().bfill().values
+        b_dn_arr = df["boll_dn"].ffill().bfill().values
+        ax1.plot(x, b_up_arr, linewidth=0.85, color="#FF66AA", linestyle="--", alpha=0.95, zorder=3)
+        ax1.plot(x, b_mid_arr, linewidth=0.85, color="#38BDF8", linestyle="-", alpha=0.95, zorder=3)
+        ax1.plot(x, b_dn_arr, linewidth=0.85, color="#4ADE80", linestyle="--", alpha=0.95, zorder=3)
+        ax1.fill_between(x, b_dn_arr, b_up_arr, color="#38BDF8", alpha=0.07, zorder=1)
+
+    if show_fib and not df.empty:
+        max_p = float(df["high"].max())
+        min_p = float(df["low"].min())
+        diff_p = max_p - min_p
+        fib_levels = [
+            (0.0, "0%", max_p),
+            (0.382, "38.2%", max_p - diff_p * 0.382),
+            (0.5, "50.0%", max_p - diff_p * 0.5),
+            (0.618, "61.8%", max_p - diff_p * 0.618),
+            (1.0, "100%", min_p),
+        ]
+        x_right_limit = ax1.get_xlim()[1]
+        for _, label_txt, price_val in fib_levels:
+            ax1.axhline(
+                price_val,
+                color="#00FFFF",
+                linestyle=":",
+                linewidth=1.1,
+                alpha=0.95,
+            )
+            t_fib = ax1.text(
+                x_right_limit - 0.8,
+                price_val,
+                f" {price_val:.2f} ({label_txt}) ",
+                color="#FFFFFF",
+                fontsize=8.0,
+                fontweight="bold",
+                va="center",
+                ha="right",
+                backgroundcolor="#111111",
+            )
+            t_fib.set_path_effects(get_bright_effect("#000000", 2.5))
+
+    for i in range(len(df)):
+        if df["is_buy_signal"].iloc[i]:
+            low_p = float(df["low"].iloc[i])
+            ax1.annotate(
+                "↑",
+                xy=(i, low_p),
+                xytext=(i, low_p * 0.985),
+                ha="center",
+                va="top",
+                fontsize=12,
+                fontweight="bold",
+                color="#CC00FF",
+            )
+        if df["is_sell_signal"].iloc[i]:
+            high_p = float(df["high"].iloc[i])
+            ax1.annotate(
+                "↓",
+                xy=(i, high_p),
+                xytext=(i, high_p * 1.015),
+                ha="center",
+                va="bottom",
+                fontsize=12,
+                fontweight="bold",
+                color="#00FFFF",
+            )
+
+    ymin_lim, ymax_lim = ax1.get_ylim()
+    band_height = (ymax_lim - ymin_lim) * 0.045
+    trend_colors = [
+        BAR_UP_COLOR if is_bull else BAR_DOWN_COLOR
+        for is_bull in df["long_trend"]
+    ]
+    ax1.bar(
+        x,
+        np.full(len(x), band_height),
+        bottom=ymin_lim,
+        width=1.0,
+        color=trend_colors,
+        edgecolor="none",
+        linewidth=0,
+        alpha=1.0,
+        zorder=2,
+    )
+
+    if not df.empty:
+        month_start_marks = []
+        seen_ym = set()
+        for idx_m, dt_str in enumerate(df["date"].astype(str)):
+            date_part = dt_str.split(" ")[0]
+            parts = date_part.split("/")
+            if len(parts) >= 2:
+                ym = f"{parts[0]}/{parts[1]}"
+                if ym not in seen_ym:
+                    seen_ym.add(ym)
+                    try:
+                        m_num = str(int(parts[1]))
+                        month_start_marks.append((idx_m, m_num))
+                    except Exception:
+                        pass
+
+        step_m = max(1, int(np.ceil(len(month_start_marks) / 14.0)))
+        for m_i, (m_idx, m_lbl) in enumerate(month_start_marks):
+            if m_i % step_m == 0:
+                t_m = ax1.text(
+                    m_idx,
+                    ymin_lim + band_height * 0.50,
+                    m_lbl,
+                    color="#E2E8F0",
+                    fontsize=6.8,
+                    fontweight="normal",
+                    ha="center",
+                    va="center",
+                    alpha=0.85,
+                    zorder=7,
+                )
+                t_m.set_path_effects(get_bright_effect("#000000", 1.2))
+
+    def _style_axis(ax_obj, show_x=False):
+        ax_obj.yaxis.tick_right()
+        ax_obj.tick_params(axis="y", labelsize=6.5, pad=1.0, colors="#FFFFFF")
+        if show_x:
+            ax_obj.tick_params(
+                axis="x",
+                which="both",
+                bottom=True,
+                top=False,
+                labelbottom=True,
+                labelsize=7.5,
+                colors="#FFFFFF",
+            )
+            for lbl in ax_obj.get_xticklabels():
+                lbl.set_color("#FFFFFF")
+                lbl.set_fontsize(7.5)
+        else:
+            ax_obj.tick_params(
+                axis="x",
+                which="both",
+                bottom=False,
+                top=False,
+                labelbottom=False,
+            )
+        ax_obj.grid(
+            True, which="both", linestyle="--", color=GRID_COLOR, alpha=0.5
+        )
+
+    def _plot_kdj_axis(ax_kdj):
+        ax_kdj.set_facecolor(PANEL_BG)
+        ax_kdj.plot(x, df["kdj_k"], linewidth=IND_LINE_WIDTH, color="#FF00FF", label="K", zorder=3)
+        ax_kdj.plot(x, df["kdj_d"], linewidth=IND_LINE_WIDTH, color="#00FFFF", label="D", zorder=3)
+        ax_kdj.plot(x, df["kdj_j"], linewidth=IND_LINE_WIDTH, color="#FFFFFF", label="J", zorder=3)
+        ax_kdj.axhline(80, color="#FF6666", linestyle="--", linewidth=0.85, alpha=0.75, zorder=2)
+        ax_kdj.axhline(20, color="#00E64D", linestyle="--", linewidth=0.85, alpha=0.75, zorder=2)
+        ax_kdj.axhline(50, color="#666666", linestyle=":", linewidth=0.75, alpha=0.55, zorder=1)
+        kdj_comb = np.concatenate([
+            df["kdj_k"].fillna(50).values,
+            df["kdj_d"].fillna(50).values,
+            df["kdj_j"].fillna(50).values,
+        ])
+        kdj_comb = kdj_comb[np.isfinite(kdj_comb)]
+        if len(kdj_comb) > 0:
+            y_lo = min(0.0, float(np.min(kdj_comb)))
+            y_hi = max(100.0, float(np.max(kdj_comb)))
+            pad_y = max(4.0, (y_hi - y_lo) * 0.08)
+            ax_kdj.set_ylim(y_lo - pad_y, y_hi + pad_y)
+
+    def _plot_rsi_axis(ax_rsi):
+        ax_rsi.set_facecolor(PANEL_BG)
+        ax_rsi.plot(x, df["rsi_6"], linewidth=IND_LINE_WIDTH, color="#FF00FF", label="RSI6", zorder=3)
+        ax_rsi.plot(x, df["rsi_12"], linewidth=IND_LINE_WIDTH, color="#00FFFF", label="RSI12", zorder=3)
+        ax_rsi.axhline(80, color="#FF6666", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
+        ax_rsi.axhline(20, color="#00E64D", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
+        ax_rsi.axhline(50, color="#777777", linestyle=":", linewidth=0.85, zorder=1)
+
+    def _plot_wr_axis(ax_wr):
+        ax_wr.set_facecolor(PANEL_BG)
+        ax_wr.plot(x, df["w_r"], linewidth=IND_LINE_WIDTH, color="#FFFF00", label="W%", zorder=3)
+        ax_wr.axhline(-20, color="#FF6666", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
+        ax_wr.axhline(-80, color="#00E64D", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
+        ax_wr.axhline(-50, color="#777777", linestyle=":", linewidth=0.85, zorder=1)
+
+    def _plot_macd_axis(ax_macd):
+        ax_macd.set_facecolor(PANEL_BG)
+        ax_macd.bar(x, df["macd_osc"], width=0.75, color=macd_bar_colors, edgecolor="none", linewidth=0, alpha=1.0, zorder=2)
+        ax_macd.plot(x, df["macd_dif"], linewidth=0.6, color="#FF00FF", label="DIF", zorder=3)
+        ax_macd.plot(x, df["macd_dem"], linewidth=0.6, color="#00FFFF", label="DEA", zorder=3)
+        ax_macd.axhline(0, color="#777777", linestyle=":", linewidth=1.0)
+
+    def _plot_bias_axis(ax_bias):
+        ax_bias.set_facecolor(PANEL_BG)
+        ax_bias.plot(x, df["bias_val"], linewidth=0.6, color="#FFFF00", label="BIAS(60)", zorder=3)
+        ax_bias.axhline(0, color="#777777", linestyle=":", linewidth=1.0)
+
+    def _plot_qt_axis(ax_qt):
+        ax_qt.set_facecolor(PANEL_BG)
+        qt_vals = df["qt"].ffill().bfill().values
+        qt_ma_vals = df["qt_ma"].ffill().bfill().values
+        ax_qt.plot(
+            x,
+            qt_vals,
+            linewidth=0.95,
+            color="#FFFF00",
+            linestyle="-",
+            label="Q/T",
+            zorder=4,
+        )
+        ax_qt.plot(
+            x,
+            qt_ma_vals,
+            linewidth=0.70,
+            color="#00FFFF",
+            linestyle="--",
+            label="QT_MA5",
+            zorder=3,
+        )
+
+    def _plot_chip_axis(ax_chip):
+        ax_chip.set_facecolor(PANEL_BG)
+        n_bars_now = len(x)
+        b_raw = np.asarray(big_holder, dtype=float)
+        s_raw = np.asarray(sheep_holder, dtype=float)
+        b_plot = (
+            b_raw[-n_bars_now:]
+            if len(b_raw) >= n_bars_now
+            else np.concatenate([
+                b_raw,
+                np.full(
+                    n_bars_now - len(b_raw),
+                    float(b_raw[-1]) if len(b_raw) > 0 else 45.0,
+                ),
+            ])
+        )
+        s_plot = (
+            s_raw[-n_bars_now:]
+            if len(s_raw) >= n_bars_now
+            else np.concatenate([
+                s_raw,
+                np.full(
+                    n_bars_now - len(s_raw),
+                    float(s_raw[-1]) if len(s_raw) > 0 else 45.0,
+                ),
+            ])
+        )
+        ax_chip.plot(x, b_plot, color="#FF3333", linewidth=1.25, linestyle="-", label="大戶(%)", zorder=4)
+        ax_chip.plot(x, s_plot, color="#00E64D", linewidth=1.25, linestyle="-", label="羊群(%)", zorder=5)
+        comb = np.concatenate([b_plot, s_plot])
+        comb = comb[np.isfinite(comb)]
+        if len(comb) > 0:
+            y_lo, y_hi = float(np.min(comb)), float(np.max(comb))
+            pad = max(y_hi - y_lo, 5.0) * 0.18
+            ax_chip.set_ylim(max(0.0, y_lo - pad), y_hi + pad)
+            ax_chip.axhline(float(np.mean(comb)), color="#666666", linestyle=":", linewidth=0.9, zorder=2)
+
+    def _plot_vol_axis(ax_vol):
+        ax_vol.set_facecolor(PANEL_BG)
+        ax_vol.bar(x, df["vol"], width=0.75, color=body_colors, edgecolor="none", linewidth=0, alpha=1.0, zorder=2)
+        ax_vol.plot(x, df["vol_ma5"], linewidth=0.6, color="#FFFF00", label="Vol MA5", alpha=0.95, zorder=3)
+        ax_vol.plot(x, df["vol_ma20"], linewidth=0.6, color="#FF9900", label="Vol MA20", alpha=0.95, zorder=3)
+
+    def _plot_qt_bar_axis(ax_qt_bar):
+        ax_qt_bar.set_facecolor(PANEL_BG)
+        qt_vals = df["qt"].ffill().bfill().values
+        qt_ma_vals = df["qt_ma"].ffill().bfill().values
+        bar_cols = (
+            df["qt_color"].tolist()
+            if "qt_color" in df.columns
+            else ["#4A90E2"] * len(x)
+        )
+        ax_qt_bar.bar(
+            x,
+            qt_vals,
+            width=0.72,
+            color=bar_cols,
+            edgecolor="none",
+            linewidth=0,
+            alpha=0.85,
+            zorder=2,
+        )
+        ax_qt_bar.plot(
+            x,
+            qt_ma_vals,
+            linewidth=0.75,
+            color="#00FFFF",
+            linestyle="-",
+            label="QT 5日均線",
+            alpha=0.95,
+            zorder=3,
+        )
+
+    _style_axis(ax1, show_x=False)
+
+    if is_wave_mode:
+        ax_sub1.set_facecolor(PANEL_BG)
+        ax_sub1.bar(x, df["band_macd_osc"], width=0.75, color=band_macd_bar_colors, edgecolor="none", linewidth=0, alpha=1.0, zorder=2)
+        ax_sub1.plot(x, df["band_macd_dif"], linewidth=0.6, color="#FFFF00", label="DIF", zorder=3)
+        ax_sub1.plot(x, df["band_macd_dem"], linewidth=0.6, color="#FF3333", label="MACD", zorder=3)
+        ax_sub1.axhline(0, color="#777777", linestyle=":", linewidth=1.0)
+        _style_axis(ax_sub1, show_x=False)
+
+        ax_sub2.set_facecolor(PANEL_BG)
+        ax_sub2.plot(x, df["band_bias_val_rev"], linewidth=0.65, color="#00FFFF", label="BIAS(反向)", zorder=3)
+        ax_sub2.axhline(0, color="#777777", linestyle=":", linewidth=1.0)
+        _style_axis(ax_sub2, show_x=False)
+
+        ax_sub3.set_facecolor(PANEL_BG)
+        ax_sub3.plot(x, df["mtm_val"], linewidth=0.65, color="#FFFF00", label="MTM", zorder=3)
+        ax_sub3.plot(x, df["mtm_ma1"], linewidth=0.65, color="#00FF66", label="Avg", zorder=3)
+        ax_sub3.axhline(0, color="#777777", linestyle=":", linewidth=1.0)
+        _style_axis(ax_sub3, show_x=True)
+    elif is_combo_mode:
+        _plot_kdj_axis(ax_sub1)
+        _style_axis(ax_sub1, show_x=False)
+        _plot_macd_axis(ax_sub2)
+        _style_axis(ax_sub2, show_x=False)
+        _plot_vol_axis(ax_sub3)
+        _style_axis(ax_sub3, show_x=True)
+    elif is_combo1_mode:
+        _plot_kdj_axis(ax_sub1)
+        _style_axis(ax_sub1, show_x=False)
+        _plot_rsi_axis(ax_sub2)
+        _style_axis(ax_sub2, show_x=False)
+        _plot_wr_axis(ax_sub3)
+        _style_axis(ax_sub3, show_x=True)
+    elif is_combo2_mode:
+        _plot_qt_axis(ax_sub1)
+        _style_axis(ax_sub1, show_x=False)
+        _plot_chip_axis(ax_sub2)
+        _style_axis(ax_sub2, show_x=False)
+        _plot_qt_bar_axis(ax_sub3)
+        _style_axis(ax_sub3, show_x=True)
+    elif is_combo3_mode:
+        _plot_macd_axis(ax_sub1)
+        _style_axis(ax_sub1, show_x=False)
+        _plot_bias_axis(ax_sub2)
+        _style_axis(ax_sub2, show_x=False)
+        _plot_vol_axis(ax_sub3)
+        _style_axis(ax_sub3, show_x=True)
+    else:
+        ax_sub1.set_facecolor(PANEL_BG)
+        _style_axis(ax_sub1, show_x=False)
+        _plot_vol_axis(ax_sub2)
+        _style_axis(ax_sub2, show_x=True)
+
+    for ax in axes:
+        for spine in ax.spines.values():
+            spine.set_visible(True)
+            spine.set_color("#777777")
+            spine.set_linewidth(1.0 if is_wave_mode else 1.2)
+
+    if is_four_pane:
+        ax1.spines["bottom"].set_visible(False)
+        ax_sub1.spines["bottom"].set_visible(False)
+        ax_sub2.spines["bottom"].set_visible(False)
+
+        right_margin = 0.92 if is_wave_mode else 0.965
+        plt.subplots_adjust(
+            left=0.008, right=right_margin, top=0.992, bottom=0.042, hspace=0.0
+        )
+    else:
+        plt.subplots_adjust(
+            left=0.008, right=0.965, top=0.992, bottom=0.042, hspace=0.08
+        )
+
+    fig.canvas.draw()
+    ax1_bbox = ax1.get_position()
+    ax_sub1_bbox = ax_sub1.get_position()
+    ax_sub2_bbox = ax_sub2.get_position()
+    ax_sub3_bbox = ax_sub3.get_position() if ax_sub3 is not None else None
+
+    ax_x0, ax_x1 = float(ax1_bbox.x0), float(ax1_bbox.x1)
+    ax1_top_frac = float(1.0 - ax1_bbox.y1)
+    ax1_bot_frac = float(1.0 - ax1_bbox.y0)
+    sub1_top_frac = float(1.0 - ax_sub1_bbox.y1)
+    sub2_top_frac = float(1.0 - ax_sub2_bbox.y1)
+    sub3_top_frac = float(1.0 - ax_sub3_bbox.y1) if ax_sub3_bbox is not None else 0.0
+    ax1_y_min, ax1_y_max = ax1.get_ylim()
+    p_min_plot = float(ax1_y_min)
+    p_max_plot = float(ax1_y_max)
+
+    buf = BytesIO()
+    fig.savefig(buf, format="png", dpi=150, facecolor=BG_COLOR, edgecolor="none")
+    plt.close(fig)
+    img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
+    fund_data = fetch_stock_fundamentals(stock_id)
+    payload_rows = []
+    total_bars_cnt = len(df)
+    for idx_r in range(total_bars_cnt):
+        r = df.iloc[idx_r]
+        ma_items_colored = []
+        for ma_name, (period, is_show, color) in ma_config.items():
+            if is_show:
+                v_now = float(r[f"ma_{period}"])
+                v_prev = float(df[f"ma_{period}"].iloc[idx_r - 1]) if idx_r > 0 else v_now
+                arr = "▲" if v_now >= v_prev else "▼"
+                ma_items_colored.append(
+                    {"text": f"{ma_name}:{v_now:.1f}{arr}", "color": color}
+                )
+        if show_boll and "boll_mid" in df.columns:
+            bu_v = float(r["boll_up"])
+            bm_v = float(r["boll_mid"])
+            bd_v = float(r["boll_dn"])
+            ma_items_colored.append({"text": f"布林上:{bu_v:.1f}", "color": "#FF66AA"})
+            ma_items_colored.append({"text": f"中:{bm_v:.1f}", "color": "#38BDF8"})
+            ma_items_colored.append({"text": f"下:{bd_v:.1f}", "color": "#4ADE80"})
+
+        snap = build_bar_analysis_snapshot(
             df,
             big_holder,
             sheep_holder,
-            i,
+            idx_r,
             selected_indicator,
             actual_chart_period,
             stock_id=stock_id,
         )
-        for i in range(len(df))
-    ]
-    latest_snap = bar_snapshots[last_idx] if bar_snapshots else {}
+        snap.update(
+            build_bar_fundamental_snap(
+                fund_data, str(r["date"]), float(r["close"])
+            )
+        )
+        payload_rows.append({
+            "rev_no": total_bars_cnt - idx_r,
+            "date": str(r["date"]),
+            "open": round(float(r["open"]), 2),
+            "high": round(float(r["high"]), 2),
+            "low": round(float(r["low"]), 2),
+            "close": round(float(r["close"]), 2),
+            "vol": int(round(float(r["vol"]))),
+            "ma_items": ma_items_colored,
+            "snap": snap,
+        })
 
-    active_ma_list = [
-        k for k, v in st.session_state.ma_active_map.items() if v
-    ]
-    ma_series_payload = {}
-    for m_key in active_ma_list:
-        if m_key == "分割":
-            seg_len = min(120, len(df))
-            if seg_len >= 2:
-                sub_hi = float(df["high"].tail(seg_len).max())
-                sub_lo = float(df["low"].tail(seg_len).min())
-                ratios = [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0]
-                levels = [
-                    round(sub_lo + (sub_hi - sub_lo) * r, 2) for r in ratios
-                ]
-                ma_series_payload["分割"] = {
-                    "color": MA_COLOR_MAP["分割"],
-                    "levels": levels,
-                    "ratios": ratios,
-                }
-        elif m_key == "布林":
-            if {"boll_mid", "boll_up", "boll_dn"}.issubset(df.columns):
-                ma_series_payload["布林"] = {
-                    "color": MA_COLOR_MAP["布林"],
-                    "mid": [
-                        round(float(x), 2) if pd.notna(x) else None
-                        for x in df["boll_mid"]
-                    ],
-                    "up": [
-                        round(float(x), 2) if pd.notna(x) else None
-                        for x in df["boll_up"]
-                    ],
-                    "dn": [
-                        round(float(x), 2) if pd.notna(x) else None
-                        for x in df["boll_dn"]
-                    ],
-                }
-        else:
-            col_name = f"ma_{m_key}"
-            if col_name in df.columns:
-                ma_series_payload[m_key] = {
-                    "color": MA_COLOR_MAP.get(m_key, "#00FFFF"),
-                    "values": [
-                        round(float(x), 2) if pd.notna(x) else None
-                        for x in df[col_name]
-                    ],
-                }
+    rows_json = json.dumps(payload_rows, ensure_ascii=False)
+    feihu_steps_json = json.dumps(FEIHU_BAR_STEPS)
+    init_snap = payload_rows[-1]["snap"] if payload_rows else {}
+    for _k, _v in fund_data.items():
+        init_snap.setdefault(_k, _v)
 
-    b_arr_plot = (
-        big_holder[-len(df) :]
-        if len(big_holder) >= len(df)
-        else np.resize(big_holder, len(df))
-    )
-    s_arr_plot = (
-        sheep_holder[-len(df) :]
-        if len(sheep_holder) >= len(df)
-        else np.resize(sheep_holder, len(df))
-    )
+    unified_interactive_html = f"""
+    <style>
+      .fx-root {{
+        display: flex;
+        gap: 6px;
+        width: 100%;
+        background: #000000;
+        box-sizing: border-box;
+        font-family: Arial, 'Microsoft JhengHei', sans-serif;
+        color: #ffffff;
+      }}
+      html, body {{
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #000000;
+        overflow: hidden;
+      }}
+      .fx-root {{
+        display: flex;
+        width: 100%;
+        height: 100vh;
+        max-height: 100vh;
+        background: #000000;
+        box-sizing: border-box;
+        font-family: Arial, 'Microsoft JhengHei', sans-serif;
+        color: #ffffff;
+        overflow: hidden;
+      }}
+      #fx-chart-wrap {{
+        position: relative;
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        background: #000000;
+        user-select: none;
+        overflow: hidden;
+        outline: none;
+      }}
+    </style>
 
-    chart_payload = {
-        "dates": [str(x) for x in df["date"]],
-        "open": [round(float(x), 2) for x in df["open"]],
-        "high": [round(float(x), 2) for x in df["high"]],
-        "low": [round(float(x), 2) for x in df["low"]],
-        "close": [round(float(x), 2) for x in df["close"]],
-        "vol": [round(float(x), 1) for x in df["vol"]],
-        "vol_ma5": [round(float(x), 1) for x in df["vol_ma5"]],
-        "vol_ma20": [round(float(x), 1) for x in df["vol_ma20"]],
-        "big": [round(float(x), 2) for x in b_arr_plot],
-        "sheep": [round(float(x), 2) for x in s_arr_plot],
-        "kdj_k": [round(float(x), 2) for x in df["kdj_k"]],
-        "kdj_d": [round(float(x), 2) for x in df["kdj_d"]],
-        "kdj_j": [round(float(x), 2) for x in df["kdj_j"]],
-        "rsi_6": [round(float(x), 2) for x in df["rsi_6"]],
-        "rsi_12": [round(float(x), 2) for x in df["rsi_12"]],
-        "w_r": [round(float(x), 2) for x in df["w_r"]],
-        "macd_dif": [round(float(x), 2) for x in df["macd_dif"]],
-        "macd_dem": [round(float(x), 2) for x in df["macd_dem"]],
-        "macd_osc": [round(float(x), 2) for x in df["macd_osc"]],
-        "bias_val": [round(float(x), 2) for x in df["bias_val"]],
-        "qt": [round(float(x), 2) for x in df["qt"]],
-        "qt_ma": [round(float(x), 2) for x in df["qt_ma"]],
-        "qt_ratio": [round(float(x), 2) for x in df["qt_ratio"]],
-        "qt_spike": [bool(x) for x in df["qt_spike"]],
-        "qt_label": [str(x) for x in df["qt_label"]],
-        "qt_color": [str(x) for x in df["qt_color"]],
-        "band_macd_dif": [round(float(x), 2) for x in df["band_macd_dif"]],
-        "band_macd_dem": [round(float(x), 2) for x in df["band_macd_dem"]],
-        "band_macd_osc": [round(float(x), 2) for x in df["band_macd_osc"]],
-        "band_bias_val_rev": [
-            round(float(x), 2) for x in df["band_bias_val_rev"]
-        ],
-        "mtm_val": [round(float(x), 2) for x in df["mtm_val"]],
-        "mtm_ma1": [round(float(x), 2) for x in df["mtm_ma1"]],
-        "buy_sig": [bool(x) for x in df["is_buy_signal"]],
-        "sell_sig": [bool(x) for x in df["is_sell_signal"]],
-        "ma_series": ma_series_payload,
-        "selected_indicator": selected_indicator,
-        "stock_title": f"[{stock_id}] {stock_name}",
-        "is_index": stock_id == "99991",
-        "period_label": actual_chart_period,
-        "snapshots": bar_snapshots,
-        "latest_snapshot": latest_snap,
-        "ma_line_width": MA_LINE_WIDTH,
-        "ind_line_width": IND_LINE_WIDTH,
-    }
+    <style>
+      .v-hud-box {{
+        position: absolute;
+        top: 22px;
+        left: 6px;
+        background: rgba(10, 13, 18, 0.88);
+        border: 1px solid rgba(0, 255, 255, 0.78);
+        border-radius: 5px;
+        padding: 4px 6px;
+        font-size: 10px;
+        line-height: 1.18;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        user-select: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.82);
+        min-width: 94px;
+        max-width: 112px;
+        z-index: 15;
+        display: block;
+      }}
+      .v-hud-box.v-hud-hidden {{
+        display: none !important;
+      }}
+      .v-hud-date {{
+        font-weight: 800;
+        font-size: 10px;
+        color: #FFFFFF;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        padding-bottom: 2px;
+        margin-bottom: 2px;
+        letter-spacing: 0.1px;
+        text-align: left;
+      }}
+      .v-hud-row {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+      }}
+      .v-hud-label {{
+        color: #CBD5E1;
+        font-size: 9.5px;
+        font-weight: 700;
+      }}
+      .v-hud-val {{
+        font-size: 10px;
+        font-weight: 800;
+        text-align: right;
+        flex: 0 0 auto;
+      }}
+      @media (max-width: 768px) {{
+        .v-hud-box {{
+          padding: 2px 4px;
+          font-size: 8px;
+          line-height: 1.05;
+          min-width: 74px;
+          max-width: 88px;
+          border-radius: 4px;
+        }}
+        .v-hud-date {{
+          font-size: 8px;
+          margin-bottom: 1px;
+          padding-bottom: 1px;
+        }}
+        .v-hud-row {{
+          gap: 2px;
+        }}
+        .v-hud-label,
+        .v-hud-val {{
+          font-size: 8px;
+        }}
+        .v-hud-measure-row {{
+          margin-top: 1px;
+          padding-top: 1px;
+        }}
+      }}
+      .v-hud-measure-row {{
+        margin-top: 2px;
+        padding-top: 2px;
+        border-top: 0.5px dashed rgba(255, 255, 255, 0.22);
+      }}
+      .v-up {{ color: #FF4444; }}
+      .v-down {{ color: #00E64D; }}
+      .v-accent {{ color: #FFD54F; }}
+      .v-cyan {{ color: #00FFFF; }}
+      .v-white {{ color: #FFFFFF; }}
+    </style>
+    <div class="fx-root">
+      <div id="fx-chart-wrap" tabindex="0">
+        <img id="fx-base-img" src="data:image/png;base64,{img_b64}" style="width:100%; height:100%; object-fit:fill; display:block; margin:0;" />
+        <canvas id="fx-cross-canvas" style="position:absolute; top:0; left:0; width:100%; height:100%; cursor:crosshair; touch-action:none;"></canvas>
+        <div class="v-hud-box v-hud-hidden" id="vHudBox">
+          <div class="v-hud-date" id="vhDate">{init_snap.get("v_date_str", "2026/11/27")}</div>
+          <div class="v-hud-row"><span class="v-hud-label">開   盤</span><span class="v-hud-val v-up" id="vhOpen">{init_snap.get("v_open_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">最   高</span><span class="v-hud-val v-up" id="vhHigh">{init_snap.get("v_high_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">最   低</span><span class="v-hud-val v-down" id="vhLow">{init_snap.get("v_low_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">收   盤</span><span class="v-hud-val v-up" id="vhClose">{init_snap.get("v_close_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">漲   跌</span><span class="v-hud-val v-up" id="vhChange">{init_snap.get("v_change_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">振   幅</span><span class="v-hud-val v-accent" id="vhAmp">{init_snap.get("v_amp_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">大   戶</span><span class="v-hud-val v-up" id="vhBig">{init_snap.get("v_big_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">羊   群</span><span class="v-hud-val v-down" id="vhSheep">{init_snap.get("v_sheep_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">波   段</span><span class="v-hud-val v-down" id="vhSwing">{init_snap.get("v_swing_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">均   線</span><span class="v-hud-val v-down" id="vhMa">{init_snap.get("v_ma_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">季   線</span><span class="v-hud-val v-down" id="vhQma">{init_snap.get("v_qma_str", "--")}</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">逆   序</span><span class="v-hud-val v-cyan" id="vhRev">{init_snap.get("v_rev_str", "1")}</span></div>
+          <div class="v-hud-row v-hud-measure-row"><span class="v-hud-label">測   價</span><span class="v-hud-val v-accent" id="vhMeasPrice">--</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">測   差</span><span class="v-hud-val v-up" id="vhMeasDiff">--</span></div>
+          <div class="v-hud-row"><span class="v-hud-label">測   幅</span><span class="v-hud-val v-up" id="vhMeasPct">--</span></div>
+        </div>
+      </div>
 
-    payload_json = json.dumps(chart_payload, ensure_ascii=False).replace(
-        "</", "<\\/"
-    )
+    </div>
 
-    components.html(
-        f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8" />
-          <style>
-            html, body {{
-              margin: 0;
-              padding: 0;
-              width: 100%;
-              height: 100%;
-              background-color: #000000;
-              overflow: hidden;
-              font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
-              user-select: none;
+    <script>
+    (function() {{
+      const rows = {rows_json};
+      const feihuSteps = {feihu_steps_json};
+      const wrap = document.getElementById("fx-chart-wrap");
+      const img = document.getElementById("fx-base-img");
+      const canvas = document.getElementById("fx-cross-canvas");
+      const ctx = canvas.getContext("2d");
+
+      const stockCode = {json.dumps(stock_id)};
+      const stockName = {json.dumps(stock_name)};
+      const isFourPane = {str(is_four_pane).lower()};
+      const totalBars = rows.length;
+      const xMinBar = {x_min_bar};
+      const xMaxBar = {x_max_bar};
+      const axX0 = {ax_x0};
+      const axX1 = {ax_x1};
+      const ax1TopFrac = {ax1_top_frac};
+      const ax1BotFrac = {ax1_bot_frac};
+      const pMinPlot = {p_min_plot};
+      const pMaxPlot = {p_max_plot};
+      const sub1TopFrac = {sub1_top_frac};
+      const FONT_REG = "11.5px Arial, 'Microsoft JhengHei', sans-serif";
+      const FONT_SM = "11px Arial, 'Microsoft JhengHei', sans-serif";
+      const sub2TopFrac = {sub2_top_frac};
+      const sub3TopFrac = {sub3_top_frac};
+
+      let crosshairEnabled = true;
+      let overlayHiddenByClick = false;
+      let rulerArmed = false;
+      let rulerStartIdx = null;
+      let rulerEndIdx = null;
+      let rulerPreviewIdx = null;
+      let lockedAnchorPrice = null;
+      let lockedAnchorIdx = null;
+      let currentHoverPrice = null;
+      let lastPointerClientX = null;
+      let lastPointerClientY = null;
+      let activeBarIdx = null;
+      let activeLineY = null;
+
+      function setEl(id, text, cls) {{
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = text;
+        if (cls) el.className = cls;
+      }}
+
+      function calcRangeStats(idxA, idxB) {{
+        if (idxA === null || idxB === null || totalBars <= 0) return null;
+        const i1 = Math.max(0, Math.min(idxA, idxB));
+        const i2 = Math.min(totalBars - 1, Math.max(idxA, idxB));
+        const r1 = rows[i1];
+        const r2 = rows[i2];
+        if (!r1 || !r2) return null;
+
+        const startClose = Number(r1.close);
+        const endClose = Number(r2.close);
+        const diffPts = endClose - startClose;
+        const diffPct = startClose > 0 ? (diffPts / startClose) * 100 : 0;
+
+        let maxH = -Infinity, minL = Infinity, sumVol = 0;
+        for (let k = i1; k <= i2; k++) {{
+          const h = Number(rows[k].high);
+          const l = Number(rows[k].low);
+          const v = Number(rows[k].vol || 0);
+          if (h > maxH) maxH = h;
+          if (l < minL) minL = l;
+          sumVol += v;
+        }}
+
+        const barCount = i2 - i1 + 1;
+        const ampPct = minL > 0 ? ((maxH - minL) / minL) * 100 : 0;
+        const avgVol = barCount > 0 ? Math.round(sumVol / barCount) : 0;
+
+        return {{
+          i1, i2,
+          startDate: r1.date,
+          endDate: r2.date,
+          barCount,
+          startClose,
+          endClose,
+          diffPts,
+          diffPct,
+          maxH,
+          minL,
+          ampPct,
+          sumVol: Math.round(sumVol),
+          avgVol
+        }};
+      }}
+
+      function updateDynamicSidePanel(r) {{
+        const titleEl = document.getElementById("p-dyn-title");
+        const rowsEl = document.getElementById("p-dyn-rows");
+        if (!titleEl || !rowsEl) return;
+
+        const targetEnd = (rulerEndIdx !== null) ? rulerEndIdx : rulerPreviewIdx;
+        const st = (rulerStartIdx !== null && targetEnd !== null)
+          ? calcRangeStats(rulerStartIdx, targetEnd)
+          : null;
+
+        if (st) {{
+          const isUp = st.diffPts >= 0;
+          const chgCls = isUp ? "t-val-red" : "t-val-green";
+          const sgn = isUp ? "+" : "";
+          const psgn = st.diffPct >= 0 ? "+" : "";
+          const ampSign = isUp ? "+" : "-";
+          titleEl.className = "terminal-title-ruler";
+          titleEl.textContent = `【尺規區間統計 (${{st.barCount}}K)】`;
+          rowsEl.innerHTML =
+            `<div class="t-row"><span class="t-label">起訖:</span><span class="t-val-cyan">${{st.startDate.slice(5)}}~${{st.endDate.slice(5)}}</span></div>` +
+            `<div class="t-row"><span class="t-label">區間漲跌:</span><span class="${{chgCls}}">${{sgn}}${{st.diffPts.toFixed(2)}} (${{psgn}}${{st.diffPct.toFixed(2)}}%)</span></div>` +
+            `<div class="t-row"><span class="t-label">高低/振:</span><span class="${{chgCls}}">${{st.maxH.toFixed(1)}}/${{st.minL.toFixed(1)}} (${{ampSign}}${{st.ampPct.toFixed(1)}}%)</span></div>` +
+            `<div class="t-row"><span class="t-label">累量/均:</span><span class="t-val-cyan">${{st.sumVol.toLocaleString()}} / ${{st.avgVol.toLocaleString()}}</span></div>`;
+        }} else {{
+          const s = (r && r.snap) ? r.snap : {{}};
+          titleEl.className = "terminal-title";
+          titleEl.textContent = "【當日漲跌與籌碼】";
+          rowsEl.innerHTML =
+            `<div class="t-row"><span class="t-label">當日漲跌:</span><span class="${{s.bar_chg_cls || "t-val-white"}}">${{s.bar_chg_str || "--"}}</span></div>` +
+            `<div class="t-row"><span class="t-label">當日振幅:</span><span class="t-val-cyan">${{s.bar_amp_str || "--"}}</span></div>` +
+            `<div class="t-row"><span class="t-label">大戶持股:</span><span class="t-val-red">${{s.big_str || "--"}}</span></div>` +
+            `<div class="t-row"><span class="t-label">羊群持股:</span><span class="t-val-green">${{s.sheep_str || "--"}}</span></div>`;
+        }}
+      }}
+
+      function setVerticalHudVisible(visible) {{
+        const hudEl = document.getElementById("vHudBox");
+        if (!hudEl) return;
+        if (visible) {{
+          hudEl.classList.remove("v-hud-hidden");
+        }} else {{
+          hudEl.classList.add("v-hud-hidden");
+        }}
+      }}
+
+      function positionVerticalHudBox(cursorX, cursorY) {{
+        const hudEl = document.getElementById("vHudBox");
+        if (!hudEl) return;
+        if (overlayHiddenByClick || cursorX === null || cursorX === undefined || !Number.isFinite(cursorX)) {{
+          setVerticalHudVisible(false);
+          return;
+        }}
+        setVerticalHudVisible(true);
+        const b = getImgBounds();
+        const plotLeft = b.left + b.width * axX0 + 4;
+        const plotRight = b.left + b.width * axX1 - 6;
+        const boxW = hudEl.offsetWidth || 96;
+        const headerBaseY = b.top + b.height * (ax1TopFrac + 0.014);
+        const topDockY = Math.round(headerBaseY + 38);
+
+        // 智慧靠邊避讓：手指在左半邊時卡片停右上角，手指在右半邊時停左上角，絕不遮擋手指與K棒
+        const midX = (plotLeft + plotRight) * 0.5;
+        const nextLeft = (cursorX < midX)
+          ? Math.max(plotLeft, plotRight - boxW)
+          : plotLeft;
+
+        hudEl.style.left = `${{Math.round(nextLeft)}}px`;
+        hudEl.style.top = `${{topDockY}}px`;
+      }}
+
+      function updateVerticalHudBox(r, hoverPrice, cursorX, cursorY) {{
+        if (!r || !r.snap) return;
+        const s = r.snap;
+        setEl("vhDate", s.v_date_str || r.date || "", "v-hud-date");
+        setEl("vhOpen", s.v_open_str || "--", "v-hud-val v-up");
+        setEl("vhHigh", s.v_high_str || "--", "v-hud-val v-up");
+        setEl("vhLow", s.v_low_str || "--", "v-hud-val v-down");
+        setEl("vhClose", s.v_close_str || "--", "v-hud-val v-up");
+
+        const chgStr = s.v_change_str || "--";
+        const chgIsNeg = String(chgStr).startsWith("-");
+        setEl("vhChange", chgStr, "v-hud-val " + (chgIsNeg ? "v-down" : "v-up"));
+
+        setEl("vhAmp", s.v_amp_str || "--", "v-hud-val v-accent");
+        setEl("vhBig", s.v_big_str || "--", "v-hud-val v-up");
+        setEl("vhSheep", s.v_sheep_str || "--", "v-hud-val v-down");
+
+        const swingTxt = s.v_swing_str || "--";
+        setEl("vhSwing", swingTxt, "v-hud-val " + (swingTxt.includes("多") ? "v-up" : "v-down"));
+
+        const maTxt = s.v_ma_str || "--";
+        setEl("vhMa", maTxt, "v-hud-val " + (maTxt.includes("多") ? "v-up" : "v-down"));
+
+        const qmaTxt = s.v_qma_str || "--";
+        setEl("vhQma", qmaTxt, "v-hud-val " + (qmaTxt.includes("多") ? "v-up" : "v-down"));
+
+        setEl("vhRev", s.v_rev_str || "1", "v-hud-val v-cyan");
+
+        const basePrice = (lockedAnchorPrice !== null && Number.isFinite(lockedAnchorPrice))
+          ? lockedAnchorPrice
+          : Number(r.close);
+        const targetPrice = (hoverPrice !== null && Number.isFinite(hoverPrice))
+          ? hoverPrice
+          : Number(r.close);
+
+        const diffPts = targetPrice - basePrice;
+        const diffPct = basePrice > 0 ? (diffPts / basePrice) * 100.0 : 0.0;
+        const isMeasUp = diffPts >= 0;
+        const measCls = "v-hud-val " + (isMeasUp ? "v-up" : "v-down");
+        const sgn = isMeasUp ? "+" : "";
+        setEl("vhMeasPrice", targetPrice.toFixed(2), "v-hud-val v-accent");
+        setEl("vhMeasDiff", `${{sgn}}${{diffPts.toFixed(2)}}`, measCls);
+        setEl("vhMeasPct", `${{sgn}}${{diffPct.toFixed(2)}}%`, measCls);
+
+        positionVerticalHudBox(cursorX, cursorY);
+      }}
+
+      function syncAnalysisPanel(r) {{
+        if (!r || !r.snap) return;
+        updateVerticalHudBox(r, currentHoverPrice, lastPointerClientX, lastPointerClientY);
+      }}
+
+      function syncSize() {{
+        const w = wrap.clientWidth;
+        const h = wrap.clientHeight;
+        if (w > 0 && h > 0) {{
+          canvas.width = w;
+          canvas.height = h;
+        }}
+      }}
+
+      function getImgBounds() {{
+        const wRect = wrap.getBoundingClientRect();
+        const iRect = img.getBoundingClientRect();
+        return {{
+          left: iRect.left - wRect.left,
+          top: iRect.top - wRect.top,
+          width: iRect.width,
+          height: iRect.height
+        }};
+      }}
+
+      function clientXToBarIdx(clientX, b) {{
+        const plotLeft = b.left + b.width * axX0;
+        const plotRight = b.left + b.width * axX1;
+        const plotW = Math.max(10, plotRight - plotLeft);
+        const wRect = wrap.getBoundingClientRect();
+        const frac = ((clientX - wRect.left) - plotLeft) / plotW;
+        const barPos = xMinBar + frac * (xMaxBar - xMinBar);
+        return Math.max(0, Math.min(totalBars - 1, Math.round(barPos)));
+      }}
+
+      function barIdxToX(idx, plotLeft, plotW) {{
+        const fracIdx = (idx - xMinBar) / (xMaxBar - xMinBar);
+        return plotLeft + fracIdx * plotW;
+      }}
+
+      function drawOutlinedText(txt, xPos, yPos, color, fontStr, strokeW) {{
+        ctx.save();
+        ctx.font = (fontStr || FONT_REG).replace(/^bold\s+/i, "");
+        ctx.textBaseline = "top";
+        ctx.lineWidth = 1.0;
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+        ctx.strokeText(txt, xPos, yPos);
+        ctx.fillStyle = color;
+        ctx.fillText(txt, xPos, yPos);
+        ctx.restore();
+      }}
+
+      function drawSharpText(txt, xPos, yPos, color, fontStr, align) {{
+        ctx.save();
+        ctx.font = (fontStr || FONT_SM).replace(/^bold\s+/i, "");
+        ctx.textAlign = align || "left";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 1.0;
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+        ctx.strokeText(txt, xPos, yPos);
+        ctx.fillStyle = color;
+        ctx.fillText(txt, xPos, yPos);
+        ctx.restore();
+      }}
+
+      function yToPrice(yPos, b) {{
+        const kTop = b.top + b.height * ax1TopFrac;
+        const kBot = b.top + b.height * ax1BotFrac;
+        if (kBot <= kTop || pMaxPlot <= pMinPlot) return null;
+        if (yPos < kTop || yPos > kBot) return null;
+        const ratio = (yPos - kTop) / (kBot - kTop);
+        return pMaxPlot - ratio * (pMaxPlot - pMinPlot);
+      }}
+
+      function drawHorizontalPriceBadge(priceVal, lineX, lineY, plotLeft, plotRight, b) {{
+        const priceTxt = priceVal.toFixed(2);
+        ctx.save();
+        ctx.font = FONT_SM;
+        ctx.textBaseline = "middle";
+
+        // 1. 右側 Y 軸即時價位牌
+        const badgeW = Math.max(48, ctx.measureText(priceTxt).width + 10);
+        const badgeH = 17;
+        const badgeX = plotRight + 2;
+        const badgeY = Math.max(
+          b.top + b.height * ax1TopFrac,
+          Math.min(b.top + b.height * ax1BotFrac - badgeH, lineY - badgeH / 2)
+        );
+        ctx.fillStyle = "#00ffff";
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.fillStyle = "#000000";
+        ctx.textAlign = "center";
+        ctx.fillText(priceTxt, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+
+        // 2. 水平線旁即時價位標籤
+        const tagTxt = `價 ${{priceTxt}}`;
+        const tagW = ctx.measureText(tagTxt).width + 10;
+        const tagH = 16;
+        let tagX = lineX + 10;
+        if (tagX + tagW > plotRight - 6) {{
+          tagX = Math.max(plotLeft + 6, lineX - tagW - 10);
+        }}
+        let tagY = lineY - tagH - 4;
+        if (tagY < b.top + b.height * ax1TopFrac + 2) {{
+          tagY = lineY + 4;
+        }}
+        ctx.fillStyle = "rgba(10, 14, 22, 0.90)";
+        ctx.strokeStyle = "#00ffff";
+        ctx.lineWidth = 1;
+        ctx.fillRect(tagX, tagY, tagW, tagH);
+        ctx.strokeRect(tagX, tagY, tagW, tagH);
+        ctx.fillStyle = "#ffff00";
+        ctx.textAlign = "left";
+        ctx.fillText(tagTxt, tagX + 5, tagY + tagH / 2 + 0.5);
+        ctx.restore();
+      }}
+
+      function drawVerticalBarCard(barIdx, lineX, lineY, hoverPrice, plotLeft, plotRight, b) {{
+        if (barIdx < 0 || barIdx >= totalBars) return;
+        const r = rows[barIdx];
+        const prevR = barIdx > 0 ? rows[barIdx - 1] : r;
+        const closeVal = Number(r.close);
+        const prevClose = Number(prevR.close);
+        const highVal = Number(r.high);
+        const lowVal = Number(r.low);
+        const diffPts = closeVal - prevClose;
+        const diffPct = prevClose > 0 ? (diffPts / prevClose) * 100 : 0;
+        const ampPct = prevClose > 0 ? ((highVal - lowVal) / prevClose) * 100 : 0;
+        const isUp = diffPts >= 0;
+        const chgCol = isUp ? "#ff4444" : "#00e64d";
+        const sgn = isUp ? "+" : "";
+
+        const s = r.snap || {{}};
+        const line1 = `${{r.date}}  收 ${{closeVal.toFixed(2)}}`;
+        const line2 = `漲跌 ${{sgn}}${{diffPts.toFixed(2)}} (${{sgn}}${{diffPct.toFixed(2)}}%)`;
+        const line3 = `高 ${{highVal.toFixed(2)}}  低 ${{lowVal.toFixed(2)}}  振 ${{ampPct.toFixed(2)}}%`;
+
+        let line4 = `量 ${{Number(r.vol || 0).toLocaleString()}}  大戶 ${{s.big_str || "--"}}`;
+        if (hoverPrice !== null && Number.isFinite(hoverPrice) && closeVal > 0) {{
+          const vsClosePts = hoverPrice - closeVal;
+          const vsClosePct = (vsClosePts / closeVal) * 100;
+          const vSgn = vsClosePts >= 0 ? "+" : "";
+          line4 = `距收盤 ${{vSgn}}${{vsClosePts.toFixed(2)}} (${{vSgn}}${{vsClosePct.toFixed(2)}}%)`;
+        }}
+
+        ctx.save();
+        ctx.font = FONT_SM;
+        const maxW = Math.max(
+          ctx.measureText(line1).width,
+          ctx.measureText(line2).width,
+          ctx.measureText(line3).width,
+          ctx.measureText(line4).width
+        );
+        const cardW = Math.ceil(maxW + 16);
+        const cardH = 74;
+
+        let cardX = lineX + 12;
+        if (cardX + cardW > plotRight - 8) {{
+          cardX = Math.max(plotLeft + 8, lineX - cardW - 12);
+        }}
+
+        const kTop = b.top + b.height * ax1TopFrac + 24;
+        const kBot = b.top + b.height * ax1BotFrac - cardH - 6;
+        let cardY = lineY ? (lineY - cardH / 2) : kTop;
+        if (kBot > kTop) {{
+          cardY = Math.max(kTop, Math.min(kBot, cardY));
+        }} else {{
+          cardY = kTop;
+        }}
+
+        ctx.fillStyle = "rgba(10, 14, 22, 0.90)";
+        ctx.strokeStyle = isUp ? "rgba(255, 68, 68, 0.85)" : "rgba(0, 230, 77, 0.85)";
+        ctx.lineWidth = 1;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+        ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+        drawSharpText(line1, cardX + 8, cardY + 10, "#ffffff", FONT_SM, "left");
+        drawSharpText(line2, cardX + 8, cardY + 27, chgCol, FONT_SM, "left");
+        drawSharpText(line3, cardX + 8, cardY + 44, "#00ffff", FONT_SM, "left");
+        drawSharpText(line4, cardX + 8, cardY + 61, "#ffff00", FONT_SM, "left");
+        ctx.restore();
+      }}
+
+      function drawTokensRow(tokens, startX, yPos, fontStr, baseGap, maxRightX) {{
+        let curX = startX;
+        (tokens || []).forEach((tk) => {{
+          if (!tk || !tk.text) return;
+          const w = ctx.measureText(tk.text).width;
+          if (maxRightX && (curX + w) > maxRightX) return;
+          drawOutlinedText(tk.text, curX, yPos, tk.color, fontStr, 1.4);
+          const isLabel = tk.text.endsWith(":");
+          curX += w + (isLabel ? 8.0 : (baseGap || 12.0));
+        }});
+      }}
+
+      function renderInPlaceOverlay(r, drawLines, lineX, lineY, b) {{
+        syncSize();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!r || b.width <= 0 || b.height <= 0) return;
+
+        const plotLeft = b.left + b.width * axX0;
+        const plotRight = b.left + b.width * axX1;
+        const maxTextRight = plotRight - 10;
+
+        if (crosshairEnabled && drawLines && !overlayHiddenByClick) {{
+          ctx.save();
+          ctx.strokeStyle = "#00ffff";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(lineX, b.top);
+          ctx.lineTo(lineX, b.top + b.height);
+          ctx.moveTo(plotLeft, lineY);
+          ctx.lineTo(plotRight, lineY);
+          ctx.stroke();
+          ctx.restore();
+
+          const hoverPrice = yToPrice(lineY, b);
+          if (hoverPrice !== null && Number.isFinite(hoverPrice)) {{
+            drawHorizontalPriceBadge(hoverPrice, lineX, lineY, plotLeft, plotRight, b);
+          }}
+
+          // 已由右上/左上智慧避讓精簡浮動查價卡 #vHudBox 顯示
+        }}
+
+
+        if (!overlayHiddenByClick && lockedAnchorPrice !== null && Number.isFinite(lockedAnchorPrice) && pMaxPlot > pMinPlot) {{
+          const kTop = b.top + b.height * ax1TopFrac;
+          const kBot = b.top + b.height * ax1BotFrac;
+          if (kBot > kTop) {{
+            const ratio = (pMaxPlot - lockedAnchorPrice) / (pMaxPlot - pMinPlot);
+            const ancY = kTop + ratio * (kBot - kTop);
+            ctx.save();
+            ctx.strokeStyle = "#FFD54F";
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.moveTo(plotLeft, ancY);
+            ctx.lineTo(plotRight, ancY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const ancLbl = `起點 ${{lockedAnchorPrice.toFixed(2)}}`;
+            ctx.font = FONT_SM;
+            const lw = ctx.measureText(ancLbl).width + 10;
+            const lh = 16;
+            const hudApproxRight = plotLeft + 114;
+            const minAncY = (b.top + b.height * (ax1TopFrac + 0.014)) + 38 + 205;
+            const drawAncX = (ancY < minAncY) ? Math.max(plotLeft + 122, hudApproxRight + 8) : (plotLeft + 122);
+            const drawAncY = Math.max(kTop + 2, ancY - lh - 2);
+            ctx.fillStyle = "#FFD54F";
+            ctx.fillRect(drawAncX, drawAncY, lw, lh);
+            ctx.fillStyle = "#000000";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(ancLbl, drawAncX + 5, drawAncY + lh / 2 + 0.5);
+            ctx.restore();
+          }}
+        }}
+
+        const s = r.snap || {{}};
+        const headerX = plotLeft + b.width * 0.010;
+        const headerY = b.top + b.height * (ax1TopFrac + 0.014);
+
+        const isCompactMobile = (b.width < 960 || b.height < 420);
+        const fontHeaderDyn = b.width < 760
+          ? "7.6px Arial, 'Microsoft JhengHei', sans-serif"
+          : (b.width < 1180
+            ? "9.2px Arial, 'Microsoft JhengHei', sans-serif"
+            : "11.2px Arial, 'Microsoft JhengHei', sans-serif");
+        const prefixTitle = `[${{stockCode}}] ${{stockName}}`;
+        drawOutlinedText(prefixTitle, headerX, headerY, "#FFFFFF", fontHeaderDyn, 1.4);
+        let hx = headerX + ctx.measureText(prefixTitle).width + 8.0;
+
+        if (s.header_tokens && s.header_tokens.length > 0) {{
+          s.header_tokens.forEach((ht) => {{
+            if (!ht || !ht.text) return;
+            drawOutlinedText(ht.text, hx, headerY, ht.color, fontHeaderDyn, 1.4);
+            const isTag = ht.text.endsWith(":");
+            const isPipe = ht.text === "｜";
+            hx += ctx.measureText(ht.text).width + (isPipe ? 4.0 : (isTag ? 2.5 : 7.0));
+          }});
+        }} else {{
+          drawOutlinedText(s.header_text || "", hx, headerY, "#FFFFFF", fontHeaderDyn, 1.4);
+          hx += ctx.measureText(s.header_text || "").width + 8.0;
+        }}
+
+        const badgeTxt = s.trend_badge || "";
+        drawOutlinedText(badgeTxt, hx + 4.0, headerY, s.trend_badge_color || "#FF3333", fontHeaderDyn, 1.4);
+        hx += ctx.measureText(badgeTxt).width + 10.0;
+        drawOutlinedText(`逆序:${{r.rev_no}}`, hx, headerY, "#00FFFF", fontHeaderDyn, 1.4);
+
+        if (r.ma_items && r.ma_items.length > 0) {{
+          const maY = headerY + (isCompactMobile ? 12 : 20);
+          let curX = headerX;
+          const fontMa = isCompactMobile
+            ? "8.5px Arial, 'Microsoft JhengHei', sans-serif"
+            : "12px Arial, 'Microsoft JhengHei', sans-serif";
+          r.ma_items.forEach((m) => {{
+            drawOutlinedText(m.text, curX, maY, m.color, fontMa, 1.4);
+            curX += ctx.measureText(m.text).width + 16.0;
+          }});
+        }}
+
+        function drawSoftGlowDot(cx, cy) {{
+          ctx.save();
+          const grad = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, 4.5);
+          grad.addColorStop(0, "rgba(255, 255, 255, 0.85)");
+          grad.addColorStop(0.55, "rgba(226, 232, 240, 0.35)");
+          grad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }}
+
+        const fontSub = b.width < 760
+          ? "8.2px Arial, 'Microsoft JhengHei', sans-serif"
+          : (isCompactMobile
+            ? "9.5px Arial, 'Microsoft JhengHei', sans-serif"
+            : "12px Arial, 'Microsoft JhengHei', sans-serif");
+        const dotX = plotLeft + b.width * 0.004;
+        if (isFourPane) {{
+          const y1 = b.top + b.height * (sub1TopFrac + 0.014);
+          const y2 = b.top + b.height * (sub2TopFrac + 0.014);
+          const y3 = b.top + b.height * (sub3TopFrac + 0.014);
+          drawSoftGlowDot(dotX, y1 + 6);
+          drawSoftGlowDot(dotX, y2 + 6);
+          drawSoftGlowDot(dotX, y3 + 6);
+          drawTokensRow(s.ind_tokens, headerX, y1, fontSub, 12.0, maxTextRight);
+          drawTokensRow(s.sub2_tokens, headerX, y2, fontSub, 12.0, maxTextRight);
+          drawTokensRow(s.sub3_tokens, headerX, y3, fontSub, 12.0, maxTextRight);
+        }} else {{
+          const y1 = b.top + b.height * (sub1TopFrac + 0.016);
+          const y2 = b.top + b.height * (sub2TopFrac + 0.016);
+          drawSoftGlowDot(dotX, y1 + 6);
+          drawSoftGlowDot(dotX, y2 + 6);
+          drawTokensRow(s.ind_tokens, headerX, y1, fontSub, 12.0, maxTextRight);
+          drawTokensRow(s.vol_tokens, headerX, y2, fontSub, 12.0, maxTextRight);
+        }}
+      }}
+
+      function moveCrosshairToBar(idx, keepLineY) {{
+        const b = getImgBounds();
+        if (b.width <= 0 || b.height <= 0 || totalBars <= 0) return;
+
+        const clampedIdx = Math.max(0, Math.min(totalBars - 1, idx));
+        activeBarIdx = clampedIdx;
+        const r = rows[clampedIdx];
+        if (rulerStartIdx !== null && rulerEndIdx === null) rulerPreviewIdx = clampedIdx;
+
+        overlayHiddenByClick = false;
+        crosshairEnabled = true;
+
+        const plotLeft = b.left + b.width * axX0;
+        const plotRight = b.left + b.width * axX1;
+        const plotW = Math.max(10, plotRight - plotLeft);
+        const wRect = wrap.getBoundingClientRect();
+
+        const lineX = barIdxToX(clampedIdx, plotLeft, plotW);
+        let lineY = (keepLineY !== null && keepLineY !== undefined && Number.isFinite(keepLineY))
+          ? keepLineY
+          : activeLineY;
+        if (lineY === null || lineY === undefined || !Number.isFinite(lineY)) {{
+          const kTop = b.top + b.height * ax1TopFrac;
+          const kBot = b.top + b.height * ax1BotFrac;
+          const closeNum = Number(r.close);
+          if (kBot > kTop && pMaxPlot > pMinPlot && Number.isFinite(closeNum)) {{
+            const ratio = (pMaxPlot - closeNum) / (pMaxPlot - pMinPlot);
+            lineY = Math.max(kTop, Math.min(kBot, kTop + ratio * (kBot - kTop)));
+          }} else {{
+            lineY = b.top + b.height * 0.35;
+          }}
+        }}
+        activeLineY = lineY;
+        lastPointerClientX = wRect.left + lineX;
+        lastPointerClientY = wRect.top + lineY;
+
+        const hp = yToPrice(lineY, b);
+        currentHoverPrice = (hp !== null && Number.isFinite(hp)) ? hp : Number(r.close);
+
+        renderInPlaceOverlay(r, true, lineX, lineY, b);
+        syncAnalysisPanel(r);
+        positionVerticalHudBox(lineX, lineY);
+      }}
+
+      function onHover(clientX, clientY) {{
+        lastPointerClientX = clientX;
+        lastPointerClientY = clientY;
+        const b = getImgBounds();
+        if (b.width <= 0 || b.height <= 0 || totalBars <= 0) return;
+
+        const idx = clientXToBarIdx(clientX, b);
+        activeBarIdx = idx;
+        const r = rows[idx];
+        if (rulerStartIdx !== null && rulerEndIdx === null) rulerPreviewIdx = idx;
+
+        if (overlayHiddenByClick) {{
+          currentHoverPrice = null;
+          renderInPlaceOverlay(r, false, 0, 0, b);
+          syncAnalysisPanel(r);
+          setVerticalHudVisible(false);
+          return;
+        }}
+
+        const plotLeft = b.left + b.width * axX0;
+        const plotRight = b.left + b.width * axX1;
+        const plotW = Math.max(10, plotRight - plotLeft);
+        const wRect = wrap.getBoundingClientRect();
+
+        const lineX = barIdxToX(idx, plotLeft, plotW);
+        const lineY = clientY ? (clientY - wRect.top) : (b.top + b.height * 0.35);
+        activeLineY = lineY;
+        const hp = yToPrice(lineY, b);
+        currentHoverPrice = (hp !== null && Number.isFinite(hp)) ? hp : Number(r.close);
+
+        renderInPlaceOverlay(r, crosshairEnabled, lineX, lineY, b);
+        syncAnalysisPanel(r);
+        positionVerticalHudBox(lineX, lineY);
+      }}
+
+      function fitIframeToViewport() {{
+        try {{
+          if (window.frameElement && window.parent) {{
+            const parentH = window.parent.innerHeight || document.documentElement.clientHeight;
+            const rect = window.frameElement.getBoundingClientRect();
+            const availH = Math.max(220, Math.floor(parentH - rect.top - 2));
+            if (Math.abs(window.frameElement.clientHeight - availH) > 2) {{
+              window.frameElement.style.height = availH + "px";
+              window.frameElement.setAttribute("height", String(availH));
             }}
-            #fx-root {{
-              position: relative;
-              width: 100%;
-              height: 100%;
-              display: flex;
-              flex-direction: column;
-              background-color: #000000;
-            }}
-            #fx-topbar {{
-              height: 22px;
-              min-height: 22px;
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              padding: 0 4px 0 6px;
-              background-color: #080a0e;
-              border-bottom: 1px solid #222834;
-              font-size: 10.5px;
-              font-weight: bold;
-              color: #ffffff;
-              gap: 4px;
-              overflow: hidden;
-            }}
-            #fx-bar-info {{
-              white-space: nowrap;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              flex: 1 1 auto;
-              min-width: 0;
-              letter-spacing: 0.1px;
-            }}
-            #fx-topbar-right {{
-              display: flex;
-              align-items: center;
-              gap: 4px;
-              flex: 0 0 auto;
-            }}
-            #fx-trend-badge {{
-              padding: 0 4px;
-              border-radius: 2px;
-              font-size: 9.8px;
-              font-weight: bold;
-              white-space: nowrap;
-            }}
-            #fx-period-badge {{
-              background-color: #162032;
-              color: #00ffff;
-              border: 1px solid #2b4c7e;
-              border-radius: 2px;
-              padding: 0 4px;
-              font-size: 9.5px;
-              white-space: nowrap;
-            }}
-            #fx-main-row {{
-              position: relative;
-              flex: 1 1 auto;
-              min-height: 0;
-              display: flex;
-              flex-direction: row;
-              width: 100%;
-            }}
-            #fx-chart-wrap {{
-              position: relative;
-              flex: 1 1 auto;
-              min-width: 0;
-              height: 100%;
-              cursor: crosshair;
-              outline: none;
-            }}
-            #fx-canvas {{
-              display: block;
-              width: 100%;
-              height: 100%;
-            }}
-            #fx-side-panel {{
-              width: 96px;
-              min-width: 96px;
-              max-width: 96px;
-              height: 100%;
-              background-color: #07090d;
-              border-left: 1px solid #262f3d;
-              display: flex;
-              flex-direction: column;
-              justify-content: space-between;
-              padding: 2px 3px;
-              box-sizing: border-box;
-              font-size: 9.2px;
-              line-height: 1.15;
-              overflow: hidden;
-            }}
-            .fx-kv-row {{
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              border-bottom: 1px solid #141923;
-              padding: 0.5px 1px;
-              gap: 2px;
-            }}
-            .fx-kv-row:last-child {{
-              border-bottom: none;
-            }}
-            .fx-kv-k {{
-              color: #9fb0c7;
-              font-weight: bold;
-              white-space: nowrap;
-              font-size: 8.8px;
-            }}
-            .fx-kv-v {{
-              color: #ffffff;
-              font-weight: bold;
-              white-space: nowrap;
-              text-align: right;
-              font-size: 9.2px;
-            }}
-            @media (max-width: 768px), (max-height: 520px) {{
-              #fx-topbar {{
-                height: 16px;
-                min-height: 16px;
-                font-size: 7.8px;
-                padding: 0 2px 0 3px;
-              }}
-              #fx-trend-badge, #fx-period-badge {{
-                font-size: 7.5px;
-                padding: 0 2px;
-              }}
-              #fx-side-panel {{
-                width: 60px;
-                min-width: 60px;
-                max-width: 60px;
-                padding: 1px 2px;
-                font-size: 7.5px;
-              }}
-              .fx-kv-k {{
-                font-size: 7.2px;
-              }}
-              .fx-kv-v {{
-                font-size: 7.5px;
-              }}
-            }}
-            #fx-crosshair-v {{
-              position: absolute;
-              top: 0;
-              bottom: 0;
-              width: 1px;
-              background-color: rgba(255, 255, 0, 0.72);
-              pointer-events: none;
-              display: none;
-              z-index: 6;
-            }}
-            #fx-crosshair-h {{
-              position: absolute;
-              left: 0;
-              right: 0;
-              height: 1px;
-              background-color: rgba(255, 255, 0, 0.55);
-              pointer-events: none;
-              display: none;
-              z-index: 6;
-            }}
-            #fx-hover-pill {{
-              position: absolute;
-              top: 4px;
-              left: 6px;
-              background-color: rgba(12, 16, 24, 0.90);
-              border: 1px solid #00ffff;
-              border-radius: 3px;
-              padding: 1px 6px;
-              color: #ffff00;
-              font-size: 9.8px;
-              font-weight: bold;
-              pointer-events: none;
-              display: none;
-              z-index: 8;
-              white-space: nowrap;
-            }}
-          </style>
-        </head>
-        <body>
-          <div id="fx-root">
-            <div id="fx-topbar">
-              <div id="fx-bar-info"></div>
-              <div id="fx-topbar-right">
-                <span id="fx-trend-badge"></span>
-                <span id="fx-period-badge"></span>
-              </div>
-            </div>
-            <div id="fx-main-row">
-              <div id="fx-chart-wrap" tabindex="0">
-                <canvas id="fx-canvas"></canvas>
-                <div id="fx-crosshair-v"></div>
-                <div id="fx-crosshair-h"></div>
-                <div id="fx-hover-pill"></div>
-              </div>
-              <div id="fx-side-panel">
-                <div class="fx-kv-row"><span class="fx-kv-k">日期</span><span class="fx-kv-v" id="sp-date">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">開盤</span><span class="fx-kv-v" id="sp-open">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">最高</span><span class="fx-kv-v" id="sp-high">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">最低</span><span class="fx-kv-v" id="sp-low">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">收盤</span><span class="fx-kv-v" id="sp-close">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">漲跌</span><span class="fx-kv-v" id="sp-change">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">振幅</span><span class="fx-kv-v" id="sp-amp">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">大戶</span><span class="fx-kv-v" id="sp-big">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">羊群</span><span class="fx-kv-v" id="sp-sheep">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">波段</span><span class="fx-kv-v" id="sp-swing">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">均線</span><span class="fx-kv-v" id="sp-ma">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">季均</span><span class="fx-kv-v" id="sp-qma">--</span></div>
-                <div class="fx-kv-row"><span class="fx-kv-k">距今</span><span class="fx-kv-v" id="sp-rev">--</span></div>
-              </div>
-            </div>
-          </div>
+          }}
+        }} catch (e) {{}}
+      }}
 
-          <script>
-            (function() {{
-              const D = {payload_json};
-              const n = (D.close || []).length;
-              const canvas = document.getElementById("fx-canvas");
-              const wrap = document.getElementById("fx-chart-wrap");
-              const barInfo = document.getElementById("fx-bar-info");
-              const trendBadge = document.getElementById("fx-trend-badge");
-              const periodBadge = document.getElementById("fx-period-badge");
-              const vLine = document.getElementById("fx-crosshair-v");
-              const hLine = document.getElementById("fx-crosshair-h");
-              const hoverPill = document.getElementById("fx-hover-pill");
-              const ctx = canvas.getContext("2d");
+      function initDefault() {{
+        fitIframeToViewport();
+        setVerticalHudVisible(false);
+        const b = getImgBounds();
+        if (totalBars > 0 && b.width > 0) {{
+          const latest = rows[totalBars - 1];
+          renderInPlaceOverlay(latest, false, 0, 0, b);
+          syncAnalysisPanel(latest);
+        }}
+      }}
 
-              let activeIdx = n > 0 ? n - 1 : 0;
-              let isPointerDown = false;
-              let isDraggingPan = false;
-              let dragStartX = 0;
-              let dragAccumDx = 0;
-              let lastPanCommitTs = 0;
-              let layoutCache = null;
+      img.addEventListener("load", initDefault);
+      window.addEventListener("resize", initDefault);
+      try {{
+        if (window.parent) {{
+          window.parent.addEventListener("resize", initDefault);
+        }}
+      }} catch (e) {{}}
+      setTimeout(initDefault, 50);
+      setTimeout(initDefault, 220);
 
-              function setElText(id, txt, color) {{
-                const el = document.getElementById(id);
-                if (!el) return;
-                el.textContent = txt || "--";
-                if (color) el.style.color = color;
-              }}
+      let leftMouseDownActive = false;
+      let leftMouseStartX = 0;
+      let leftMouseStartY = 0;
+      let leftMouseDragged = false;
+      let leftDragAccumSteps = 0;
 
-              function renderTokensInto(container, tokens) {{
-                container.innerHTML = "";
-                if (!Array.isArray(tokens)) return;
-                tokens.forEach((tk) => {{
-                  const sp = document.createElement("span");
-                  sp.textContent = tk.text || "";
-                  if (tk.color) sp.style.color = tk.color;
-                  if (tk.bold) sp.style.fontWeight = "900";
-                  container.appendChild(sp);
-                }});
-              }}
+      canvas.addEventListener("mousedown", function(e) {{
+        if (e.button !== 0) return;
+        wrap.focus();
+        const b = getImgBounds();
+        const idx = clientXToBarIdx(e.clientX, b);
 
-              function applySnapshot(idx) {{
-                if (!n) return;
-                activeIdx = Math.max(0, Math.min(n - 1, idx));
-                const snaps = D.snapshots || [];
-                const snap = snaps[activeIdx] || D.latest_snapshot || {{}};
+        if (rulerArmed || e.shiftKey) {{
+          if (rulerStartIdx === null || rulerEndIdx !== null) {{
+            rulerStartIdx = idx;
+            rulerEndIdx = null;
+          }} else {{
+            rulerEndIdx = idx;
+          }}
+          rulerPreviewIdx = idx;
+          onHover(e.clientX, e.clientY);
+          return;
+        }}
 
-                if (Array.isArray(snap.header_tokens) && snap.header_tokens.length > 0) {{
-                  renderTokensInto(barInfo, snap.header_tokens);
-                }} else {{
-                  barInfo.textContent = snap.header_text || "";
-                }}
-                trendBadge.textContent = snap.trend_badge || "";
-                trendBadge.style.color = snap.trend_badge_color || "#ffffff";
-                periodBadge.textContent = snap.period_badge || D.period_label || "日線";
+        if (rulerStartIdx !== null && rulerEndIdx !== null) {{
+          rulerStartIdx = null;
+          rulerEndIdx = null;
+          rulerPreviewIdx = null;
+          onHover(e.clientX, e.clientY);
+          return;
+        }}
 
-                const cUp = (parseFloat(snap.v_close_str) >= parseFloat(snap.v_open_str));
-                const priceCol = cUp ? "#FF3333" : "#00E64D";
-                const chgVal = parseFloat(snap.v_change_str);
-                const chgCol = isNaN(chgVal) ? "#ffffff" : (chgVal >= 0 ? "#FF3333" : "#00E64D");
+        leftMouseDownActive = true;
+        leftMouseStartX = e.clientX;
+        leftMouseStartY = e.clientY;
+        leftMouseDragged = false;
+        leftDragAccumSteps = 0;
+      }});
 
-                setElText("sp-date", snap.v_date_str, "#FFFF00");
-                setElText("sp-open", snap.v_open_str, priceCol);
-                setElText("sp-high", snap.v_high_str, "#FF3333");
-                setElText("sp-low", snap.v_low_str, "#00E64D");
-                setElText("sp-close", snap.v_close_str, priceCol);
-                setElText("sp-change", snap.v_change_str, chgCol);
-                setElText("sp-amp", snap.v_amp_str, "#FFFF00");
-                setElText("sp-big", snap.v_big_str, "#FF3333");
-                setElText("sp-sheep", snap.v_sheep_str, "#00E64D");
-                setElText("sp-swing", snap.v_swing_str, snap.v_swing_str === "多方" ? "#FF3333" : "#00E64D");
-                setElText("sp-ma", snap.v_ma_str, snap.v_ma_str === "多方" ? "#FF3333" : "#00E64D");
-                setElText("sp-qma", snap.v_qma_str, snap.v_qma_str === "多方" ? "#FF3333" : "#00E64D");
-                setElText("sp-rev", snap.v_rev_str, "#00FFFF");
-              }}
+      window.addEventListener("mousemove", function(e) {{
+        if (!leftMouseDownActive) return;
+        const dx = e.clientX - leftMouseStartX;
+        const dy = e.clientY - leftMouseStartY;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {{
+          leftMouseDragged = true;
+        }}
+        if (!leftMouseDragged) return;
 
-              function triggerPan(deltaBars) {{
-                const now = Date.now();
-                if (now - lastPanCommitTs < 180) return;
-                lastPanCommitTs = now;
-                const targetText = deltaBars > 0 ? "←平" : "平→";
-                const docs = [document];
-                try {{
-                  if (window.parent && window.parent.document && window.parent.document !== document) {{
-                    docs.push(window.parent.document);
-                  }}
-                }} catch (e) {{}}
-                for (const d of docs) {{
-                  const btns = Array.from(d.querySelectorAll("button"));
-                  const hit = btns.find((b) => (b.innerText || "").trim() === targetText);
-                  if (hit) {{
-                    hit.click();
-                    break;
-                  }}
-                }}
-              }}
+        const b = getImgBounds();
+        const plotW = Math.max(100, b.width * (axX1 - axX0));
+        const pxPerBar = plotW / Math.max(10, totalBars);
+        const stepBars = Math.max(5, Math.round(totalBars / 8));
+        const steps = Math.trunc(dx / (pxPerBar * stepBars));
+        if (steps !== leftDragAccumSteps) {{
+          const diffSteps = steps - leftDragAccumSteps;
+          leftDragAccumSteps = steps;
+          if (diffSteps > 0) {{
+            for (let i = 0; i < diffSteps; i++) triggerPanStep(-1);
+          }} else if (diffSteps < 0) {{
+            for (let i = 0; i < Math.abs(diffSteps); i++) triggerPanStep(+1);
+          }}
+        }}
+      }});
 
-              function computeLayout(w, h) {{
-                const isCompact = (w <= 768) || (h <= 460);
-                const padL = isCompact ? 3 : 6;
-                const padR = isCompact ? 38 : 54;
-                const topPad = isCompact ? 12 : 15;
-                const botPad = isCompact ? 13 : 16;
-                const plotW = Math.max(40, w - padL - padR);
-                const usableH = Math.max(80, h - topPad - botPad);
+      window.addEventListener("mouseup", function(e) {{
+        if (!leftMouseDownActive || e.button !== 0) return;
+        const wasDragged = leftMouseDragged;
+        leftMouseDownActive = false;
+        leftMouseDragged = false;
+        leftDragAccumSteps = 0;
+        if (wasDragged) return;
 
-                const kH = usableH * 0.50;
-                const gap1 = isCompact ? 11 : 13;
-                const sub1H = usableH * 0.165;
-                const gap2 = isCompact ? 11 : 13;
-                const sub2H = usableH * 0.165;
-                const gap3 = isCompact ? 11 : 13;
-                const sub3H = Math.max(22, usableH - kH - sub1H - sub2H - gap1 - gap2 - gap3);
+        const b = getImgBounds();
+        const idx = clientXToBarIdx(e.clientX, b);
+        const wRect = wrap.getBoundingClientRect();
+        const clickY = e.clientY - wRect.top;
+        const clickPrice = yToPrice(clickY, b);
+        if (!overlayHiddenByClick) {{
+          overlayHiddenByClick = true;
+          lockedAnchorPrice = null;
+          lockedAnchorIdx = null;
+          currentHoverPrice = null;
+          renderInPlaceOverlay(rows[idx], false, 0, 0, b);
+          syncAnalysisPanel(rows[idx]);
+          setVerticalHudVisible(false);
+        }} else {{
+          overlayHiddenByClick = false;
+          lockedAnchorPrice = (clickPrice !== null && Number.isFinite(clickPrice)) ? clickPrice : Number(rows[idx].close);
+          lockedAnchorIdx = idx;
+          crosshairEnabled = true;
+          onHover(e.clientX, e.clientY);
+        }}
+      }});
 
-                const kTop = topPad;
-                const sub1Top = kTop + kH + gap1;
-                const sub2Top = sub1Top + sub1H + gap2;
-                const sub3Top = sub2Top + sub2H + gap3;
+      canvas.addEventListener("mousemove", function(e) {{
+        onHover(e.clientX, e.clientY);
+      }});
 
-                return {{
-                  w, h, isCompact, padL, padR, plotW,
-                  kTop, kH,
-                  sub1Top, sub1H,
-                  sub2Top, sub2H,
-                  sub3Top, sub3H,
-                  stepX: plotW / Math.max(1, n),
-                }};
-              }}
+      canvas.addEventListener("mouseleave", function() {{
+        setVerticalHudVisible(false);
+        const b = getImgBounds();
+        if (totalBars > 0 && b.width > 0) {{
+          const latest = rows[totalBars - 1];
+          renderInPlaceOverlay(latest, false, 0, 0, b);
+          syncAnalysisPanel(latest);
+        }}
+      }});
 
-              function idxToX(ly, idx) {{
-                return ly.padL + (idx + 0.5) * ly.stepX;
-              }}
+      let touchMovedFlag = false;
+      let touchStartX = 0;
+      let touchStartY = 0;
 
-              function xToIdx(ly, x) {{
-                const rel = (x - ly.padL) / Math.max(1e-6, ly.stepX);
-                return Math.max(0, Math.min(n - 1, Math.floor(rel)));
-              }}
+      function getTouchPos(e) {{
+        const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+        return t ? {{ x: t.clientX, y: t.clientY }} : null;
+      }}
 
-              function drawRightAxisLabels(items, xRight, yTop, yBot, fontPx) {{
-                if (!items || !items.length) return;
-                ctx.save();
-                ctx.font = `bold ${{fontPx}}px "Microsoft JhengHei", sans-serif`;
-                ctx.textAlign = "left";
-                ctx.textBaseline = "middle";
-                let lastY = -9999;
-                const minGap = fontPx + 2;
-                items.forEach((it) => {{
-                  if (it.val === null || it.val === undefined || isNaN(it.val)) return;
-                  let yy = Math.max(yTop + fontPx * 0.5, Math.min(yBot - fontPx * 0.5, it.y));
-                  if (Math.abs(yy - lastY) < minGap) {{
-                    yy = lastY + minGap;
-                  }}
-                  if (yy > yBot + 4) return;
-                  lastY = yy;
-                  ctx.fillStyle = "#000000";
-                  ctx.fillRect(xRight + 2, yy - fontPx * 0.55, 50, fontPx + 1);
-                  ctx.fillStyle = it.color || "#ffffff";
-                  ctx.fillText(it.label, xRight + 3, yy);
-                }});
-                ctx.restore();
-              }}
+      canvas.addEventListener("touchstart", function(e) {{
+        const pos = getTouchPos(e);
+        if (!pos) return;
+        e.preventDefault();
+        wrap.focus();
+        touchMovedFlag = false;
+        touchStartX = pos.x;
+        touchStartY = pos.y;
 
-              function drawLineSeries(ly, arr, yTop, yH, minV, maxV, color, lw, dash) {{
-                if (!arr || arr.length !== n) return;
-                const span = Math.max(1e-9, maxV - minV);
-                ctx.save();
-                ctx.strokeStyle = color;
-                ctx.lineWidth = lw || 1.0;
-                if (dash) ctx.setLineDash(dash);
-                ctx.beginPath();
-                let started = false;
-                for (let i = 0; i < n; i++) {{
-                  const v = arr[i];
-                  if (v === null || v === undefined || isNaN(v)) {{
-                    started = false;
-                    continue;
-                  }}
-                  const px = idxToX(ly, i);
-                  const py = yTop + yH - ((v - minV) / span) * yH;
-                  if (!started) {{
-                    ctx.moveTo(px, py);
-                    started = true;
-                  }} else {{
-                    ctx.lineTo(px, py);
-                  }}
-                }}
-                ctx.stroke();
-                ctx.restore();
-              }}
+        const b = getImgBounds();
+        const idx = clientXToBarIdx(pos.x, b);
+        const wRect = wrap.getBoundingClientRect();
+        const tapY = pos.y - wRect.top;
+        const tapPrice = yToPrice(tapY, b);
 
-              function drawBarSeries(ly, arr, yTop, yH, minV, maxV, colorFn, zeroBase) {{
-                if (!arr || arr.length !== n) return;
-                const span = Math.max(1e-9, maxV - minV);
-                const baseVal = (zeroBase !== undefined) ? zeroBase : Math.max(0, minV);
-                const yBase = yTop + yH - ((baseVal - minV) / span) * yH;
-                const bw = Math.max(1.2, Math.min(9, ly.stepX * 0.62));
-                ctx.save();
-                for (let i = 0; i < n; i++) {{
-                  const v = arr[i];
-                  if (v === null || v === undefined || isNaN(v)) continue;
-                  const px = idxToX(ly, i);
-                  const py = yTop + yH - ((v - minV) / span) * yH;
-                  const topY = Math.min(py, yBase);
-                  const hBar = Math.max(1, Math.abs(py - yBase));
-                  ctx.fillStyle = colorFn(v, i);
-                  ctx.fillRect(px - bw * 0.5, topY, bw, hBar);
-                }}
-                ctx.restore();
-              }}
+        if (rulerArmed) {{
+          if (rulerStartIdx === null || rulerEndIdx !== null) {{
+            rulerStartIdx = idx;
+            rulerEndIdx = null;
+          }} else {{
+            rulerEndIdx = idx;
+          }}
+          rulerPreviewIdx = idx;
+        }} else if (overlayHiddenByClick) {{
+          overlayHiddenByClick = false;
+          lockedAnchorPrice = (tapPrice !== null && Number.isFinite(tapPrice)) ? tapPrice : Number(rows[idx].close);
+          lockedAnchorIdx = idx;
+        }}
+        crosshairEnabled = true;
+        onHover(pos.x, pos.y);
+      }}, {{ passive: false }});
 
-              function draw() {{
-                const rect = wrap.getBoundingClientRect();
-                const w = Math.max(120, Math.floor(rect.width));
-                const h = Math.max(180, Math.floor(rect.height));
-                const dpr = window.devicePixelRatio || 1;
-                if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {{
-                  canvas.width = Math.floor(w * dpr);
-                  canvas.height = Math.floor(h * dpr);
-                }}
-                ctx.save();
-                ctx.scale(dpr, dpr);
-                ctx.fillStyle = "#000000";
-                ctx.fillRect(0, 0, w, h);
+      canvas.addEventListener("touchmove", function(e) {{
+        const pos = getTouchPos(e);
+        if (!pos) return;
+        e.preventDefault();
+        if (Math.abs(pos.x - touchStartX) > 4 || Math.abs(pos.y - touchStartY) > 4) {{
+          touchMovedFlag = true;
+        }}
+        overlayHiddenByClick = false;
+        crosshairEnabled = true;
+        onHover(pos.x, pos.y);
+      }}, {{ passive: false }});
 
-                if (!n) {{
-                  ctx.restore();
-                  return;
-                }}
+      canvas.addEventListener("touchend", function(e) {{
+        const pos = getTouchPos(e);
+        if (!pos) return;
+        if (!touchMovedFlag && !rulerArmed) {{
+          // 純輕點（未左右拖曳）可切換顯示/隱藏查價卡
+          const b = getImgBounds();
+          const idx = clientXToBarIdx(pos.x, b);
+          if (!overlayHiddenByClick && lockedAnchorIdx !== null && lockedAnchorIdx === idx) {{
+            overlayHiddenByClick = true;
+            lockedAnchorPrice = null;
+            lockedAnchorIdx = null;
+            currentHoverPrice = null;
+            renderInPlaceOverlay(rows[idx], false, 0, 0, b);
+            syncAnalysisPanel(rows[idx]);
+            setVerticalHudVisible(false);
+            return;
+          }}
+          lockedAnchorIdx = idx;
+        }}
+        onHover(pos.x, pos.y);
+      }}, {{ passive: true }});
 
-                const ly = computeLayout(w, h);
-                layoutCache = ly;
-                const fPx = ly.isCompact ? 7.8 : 9.2;
-                const titlePx = ly.isCompact ? 8.2 : 9.6;
+      function triggerFeihuStep(dir) {{
+        const curBars = totalBars;
+        let nextBars = curBars;
+        if (dir < 0) {{
+          const smaller = feihuSteps.filter((v) => v < curBars);
+          nextBars = smaller.length > 0 ? smaller[smaller.length - 1] : feihuSteps[0];
+        }} else {{
+          const larger = feihuSteps.filter((v) => v > curBars);
+          nextBars = larger.length > 0 ? larger[0] : feihuSteps[feihuSteps.length - 1];
+        }}
+        if (nextBars === curBars) return;
 
-                [ly.kTop, ly.sub1Top, ly.sub2Top, ly.sub3Top].forEach((tp, idxP) => {{
-                  const ph = [ly.kH, ly.sub1H, ly.sub2H, ly.sub3H][idxP];
-                  ctx.strokeStyle = "#262d3a";
-                  ctx.lineWidth = 0.8;
-                  ctx.strokeRect(ly.padL, tp, ly.plotW, ph);
-                  ctx.beginPath();
-                  ctx.moveTo(ly.padL, tp + ph * 0.5);
-                  ctx.lineTo(ly.padL + ly.plotW, tp + ph * 0.5);
-                  ctx.strokeStyle = "#1a202c";
-                  ctx.stroke();
-                }});
+        const targetBtnText = dir < 0 ? "↓縮" : "↑擴";
+        try {{
+          const parentDoc = window.parent && window.parent.document;
+          if (parentDoc) {{
+            const btns = Array.from(parentDoc.querySelectorAll("button"));
+            const matchBtn = btns.find((b) => (b.innerText || "").trim() === targetBtnText);
+            if (matchBtn) matchBtn.click();
+          }}
+        }} catch (err) {{
+          console.log("跳動觸發:", err);
+        }}
+      }}
 
-                let pMin = Infinity, pMax = -Infinity;
-                for (let i = 0; i < n; i++) {{
-                  if (D.low[i] < pMin) pMin = D.low[i];
-                  if (D.high[i] > pMax) pMax = D.high[i];
-                }}
-                const maS = D.ma_series || {{}};
-                Object.keys(maS).forEach((mk) => {{
-                  const obj = maS[mk];
-                  if (mk === "分割" && obj.levels) {{
-                    obj.levels.forEach((lv) => {{
-                      if (lv < pMin) pMin = lv;
-                      if (lv > pMax) pMax = lv;
-                    }});
-                  }} else if (mk === "布林") {{
-                    (obj.up || []).forEach((v) => {{ if (v !== null && !isNaN(v) && v > pMax) pMax = v; }});
-                    (obj.dn || []).forEach((v) => {{ if (v !== null && !isNaN(v) && v < pMin) pMin = v; }});
-                  }} else if (obj.values) {{
-                    obj.values.forEach((v) => {{
-                      if (v !== null && !isNaN(v)) {{
-                        if (v < pMin) pMin = v;
-                        if (v > pMax) pMax = v;
-                      }}
-                    }});
-                  }}
-                }});
-                if (!isFinite(pMin) || !isFinite(pMax) || pMax <= pMin) {{
-                  pMin = 0; pMax = 100;
-                }}
-                const pPad = (pMax - pMin) * 0.05;
-                pMin -= pPad;
-                pMax += pPad;
-                const pSpan = pMax - pMin;
-                const priceToY = (val) => ly.kTop + ly.kH - ((val - pMin) / pSpan) * ly.kH;
+      let isPanDragging = false;
+      let panDragStartX = 0;
+      let panLastStepDelta = 0;
 
-                const candleW = Math.max(1.5, Math.min(10, ly.stepX * 0.65));
-                const wickW = Math.max(0.8, Math.min(2.0, ly.stepX * 0.16));
-                for (let i = 0; i < n; i++) {{
-                  const o = D.open[i], hi = D.high[i], lo = D.low[i], c = D.close[i];
-                  const isRed = c >= o;
-                  const col = isRed ? "#FF3333" : "#00E64D";
-                  const px = idxToX(ly, i);
-                  const yHi = priceToY(hi);
-                  const yLo = priceToY(lo);
-                  const yO = priceToY(o);
-                  const yC = priceToY(c);
+      function triggerPanStep(dir) {{
+        const targetBtnText = dir < 0 ? "←平" : "平→";
+        try {{
+          const parentDoc = window.parent && window.parent.document;
+          if (parentDoc) {{
+            const btns = Array.from(parentDoc.querySelectorAll("button"));
+            const matchBtn = btns.find((b) => (b.innerText || "").trim() === targetBtnText);
+            if (matchBtn) matchBtn.click();
+          }}
+        }} catch (err) {{
+          console.log("平移觸發:", err);
+        }}
+      }}
 
-                  ctx.strokeStyle = col;
-                  ctx.lineWidth = wickW;
-                  ctx.beginPath();
-                  ctx.moveTo(px, yHi);
-                  ctx.lineTo(px, yLo);
-                  ctx.stroke();
+      canvas.addEventListener("mousedown", function(e) {{
+        if (e.button === 1 || (e.button === 0 && (e.altKey || e.ctrlKey || e.metaKey))) {{
+          e.preventDefault();
+          isPanDragging = true;
+          panDragStartX = e.clientX;
+          panLastStepDelta = 0;
+        }}
+      }}, true);
 
-                  const bodyTop = Math.min(yO, yC);
-                  const bodyH = Math.max(1.2, Math.abs(yC - yO));
-                  if (isRed) {{
-                    ctx.fillStyle = col;
-                    ctx.fillRect(px - candleW * 0.5, bodyTop, candleW, bodyH);
-                  }} else {{
-                    ctx.fillStyle = "#000000";
-                    ctx.fillRect(px - candleW * 0.5, bodyTop, candleW, bodyH);
-                    ctx.strokeStyle = col;
-                    ctx.lineWidth = Math.max(1.0, wickW);
-                    ctx.strokeRect(px - candleW * 0.5, bodyTop, candleW, bodyH);
-                  }}
+      window.addEventListener("mousemove", function(e) {{
+        if (!isPanDragging) return;
+        const b = getImgBounds();
+        const plotW = Math.max(100, b.width * (axX1 - axX0));
+        const pxPerBar = plotW / Math.max(10, totalBars);
+        const dx = e.clientX - panDragStartX;
+        const stepBars = Math.max(5, Math.round(totalBars / 8));
+        const steps = Math.trunc(dx / (pxPerBar * stepBars));
+        if (steps !== panLastStepDelta) {{
+          const diffSteps = steps - panLastStepDelta;
+          panLastStepDelta = steps;
+          if (diffSteps > 0) {{
+            for (let i = 0; i < diffSteps; i++) triggerPanStep(-1);
+          }} else if (diffSteps < 0) {{
+            for (let i = 0; i < Math.abs(diffSteps); i++) triggerPanStep(+1);
+          }}
+        }}
+      }});
 
-                  if (D.buy_sig && D.buy_sig[i]) {{
-                    ctx.fillStyle = "#FFFF00";
-                    ctx.font = `bold ${{ly.isCompact ? 8 : 10}}px sans-serif`;
-                    ctx.textAlign = "center";
-                    ctx.fillText("▲", px, Math.min(h - 4, yLo + (ly.isCompact ? 7 : 9)));
-                  }} else if (D.sell_sig && D.sell_sig[i]) {{
-                    ctx.fillStyle = "#00FFFF";
-                    ctx.font = `bold ${{ly.isCompact ? 8 : 10}}px sans-serif`;
-                    ctx.textAlign = "center";
-                    ctx.fillText("▼", px, Math.max(ly.kTop + 6, yHi - (ly.isCompact ? 5 : 7)));
-                  }}
-                }}
+      window.addEventListener("mouseup", function() {{
+        isPanDragging = false;
+        panLastStepDelta = 0;
+      }});
 
-                const kAxisItems = [];
-                Object.keys(maS).forEach((mk) => {{
-                  const obj = maS[mk];
-                  if (mk === "分割" && obj.levels) {{
-                    obj.levels.forEach((lv, rIdx) => {{
-                      const yy = priceToY(lv);
-                      ctx.save();
-                      ctx.strokeStyle = obj.color || "#00FFFF";
-                      ctx.lineWidth = 0.8;
-                      ctx.setLineDash([4, 3]);
-                      ctx.beginPath();
-                      ctx.moveTo(ly.padL, yy);
-                      ctx.lineTo(ly.padL + ly.plotW, yy);
-                      ctx.stroke();
-                      ctx.restore();
-                      kAxisItems.push({{ val: lv, y: yy, label: lv.toFixed(1), color: obj.color || "#00FFFF" }});
-                    }});
-                  }} else if (mk === "布林") {{
-                    drawLineSeries(ly, obj.mid, ly.kTop, ly.kH, pMin, pMax, obj.color || "#38BDF8", 0.9, null);
-                    drawLineSeries(ly, obj.up, ly.kTop, ly.kH, pMin, pMax, obj.color || "#38BDF8", 0.75, [3, 2]);
-                    drawLineSeries(ly, obj.dn, ly.kTop, ly.kH, pMin, pMax, obj.color || "#38BDF8", 0.75, [3, 2]);
-                  }} else if (obj.values) {{
-                    drawLineSeries(ly, obj.values, ly.kTop, ly.kH, pMin, pMax, obj.color || "#00FFFF", 0.95, null);
-                    const lastVal = obj.values[n - 1];
-                    if (lastVal !== null && lastVal !== undefined && !isNaN(lastVal)) {{
-                      kAxisItems.push({{ val: lastVal, y: priceToY(lastVal), label: lastVal.toFixed(1), color: obj.color || "#00FFFF" }});
-                    }}
-                  }}
-                }});
-                const lastC = D.close[n - 1];
-                const cCol = lastC >= D.open[n - 1] ? "#FF3333" : "#00E64D";
-                kAxisItems.push({{ val: lastC, y: priceToY(lastC), label: lastC.toFixed(2), color: cCol }});
-                drawRightAxisLabels(kAxisItems, ly.padL + ly.plotW, ly.kTop, ly.kTop + ly.kH, fPx);
-
-                const snapNow = (D.snapshots && D.snapshots[activeIdx]) || D.latest_snapshot || {{}};
-                const drawSubTitle = (yTop, tokens) => {{
-                  if (!tokens || !tokens.length) return;
-                  ctx.save();
-                  ctx.font = `bold ${{titlePx}}px "Microsoft JhengHei", sans-serif`;
-                  ctx.textAlign = "left";
-                  ctx.textBaseline = "bottom";
-                  let cx = ly.padL + 2;
-                  const cy = yTop - 1;
-                  tokens.forEach((tk) => {{
-                    const txt = tk.text || "";
-                    if (!txt) return;
-                    ctx.fillStyle = tk.color || "#ffffff";
-                    ctx.fillText(txt, cx, cy);
-                    cx += ctx.measureText(txt).width;
-                  }});
-                  ctx.restore();
-                }};
-
-                const indMode = D.selected_indicator || "組合";
-                drawSubTitle(ly.sub1Top, snapNow.ind_tokens);
-                drawSubTitle(ly.sub2Top, snapNow.sub2_tokens);
-                drawSubTitle(ly.sub3Top, snapNow.sub3_tokens);
-
-                if (indMode === "組合2") {{
-                  let qMin = Infinity, qMax = -Infinity;
-                  (D.qt || []).forEach((v, i) => {{
-                    if (!isNaN(v)) {{ if (v < qMin) qMin = v; if (v > qMax) qMax = v; }}
-                    const qm = D.qt_ma && D.qt_ma[i];
-                    if (qm !== undefined && !isNaN(qm)) {{ if (qm < qMin) qMin = qm; if (qm > qMax) qMax = qm; }}
-                  }});
-                  if (!isFinite(qMin) || !isFinite(qMax) || qMax <= qMin) {{ qMin = 0; qMax = 100; }}
-                  drawLineSeries(ly, D.qt, ly.sub1Top, ly.sub1H, qMin, qMax, "#FFFF00", 1.1, null);
-                  drawLineSeries(ly, D.qt_ma, ly.sub1Top, ly.sub1H, qMin, qMax, "#00FFFF", 0.9, [3, 2]);
-                  for (let i = 0; i < n; i++) {{
-                    if (D.qt_spike && D.qt_spike[i] && !isNaN(D.qt[i])) {{
-                      const px = idxToX(ly, i);
-                      const py = ly.sub1Top + ly.sub1H - ((D.qt[i] - qMin) / Math.max(1e-9, qMax - qMin)) * ly.sub1H;
-                      ctx.fillStyle = (D.qt_color && D.qt_color[i]) || "#FF3333";
-                      ctx.beginPath();
-                      ctx.arc(px, py, 2.4, 0, Math.PI * 2);
-                      ctx.fill();
-                    }}
-                  }}
-                  drawRightAxisLabels([
-                    {{ val: qMax, y: ly.sub1Top + 4, label: Math.round(qMax).toString(), color: "#FFFF00" }},
-                    {{ val: qMin, y: ly.sub1Top + ly.sub1H - 4, label: Math.round(qMin).toString(), color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub1Top, ly.sub1Top + ly.sub1H, fPx);
-
-                  let cMin = Infinity, cMax = -Infinity;
-                  (D.big || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < cMin) cMin = v; if (v > cMax) cMax = v; }} }});
-                  (D.sheep || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < cMin) cMin = v; if (v > cMax) cMax = v; }} }});
-                  if (!isFinite(cMin) || !isFinite(cMax) || cMax <= cMin) {{ cMin = 0; cMax = 100; }}
-                  drawLineSeries(ly, D.big, ly.sub2Top, ly.sub2H, cMin, cMax, "#FF3333", 1.15, null);
-                  drawLineSeries(ly, D.sheep, ly.sub2Top, ly.sub2H, cMin, cMax, "#00E64D", 1.15, null);
-                  drawRightAxisLabels([
-                    {{ val: cMax, y: ly.sub2Top + 4, label: cMax.toFixed(1) + "%", color: "#FF3333" }},
-                    {{ val: cMin, y: ly.sub2Top + ly.sub2H - 4, label: cMin.toFixed(1) + "%", color: "#00E64D" }},
-                  ], ly.padL + ly.plotW, ly.sub2Top, ly.sub2Top + ly.sub2H, fPx);
-
-                  drawBarSeries(ly, D.qt, ly.sub3Top, ly.sub3H, qMin, qMax, (_, i) => (D.qt_color && D.qt_color[i]) || "#00FFFF", qMin);
-                  drawLineSeries(ly, D.qt_ma, ly.sub3Top, ly.sub3H, qMin, qMax, "#00FFFF", 0.9, null);
-                  drawRightAxisLabels([
-                    {{ val: qMax, y: ly.sub3Top + 4, label: Math.round(qMax).toString(), color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub3Top, ly.sub3Top + ly.sub3H, fPx);
-                }} else if (indMode === "組合1") {{
-                  drawLineSeries(ly, D.kdj_k, ly.sub1Top, ly.sub1H, 0, 100, "#FF00FF", 1.05, null);
-                  drawLineSeries(ly, D.kdj_d, ly.sub1Top, ly.sub1H, 0, 100, "#00FFFF", 1.0, null);
-                  drawLineSeries(ly, D.kdj_j, ly.sub1Top, ly.sub1H, -20, 120, "#FFFF00", 0.85, [2, 2]);
-                  drawRightAxisLabels([
-                    {{ val: 80, y: ly.sub1Top + ly.sub1H * 0.2, label: "80", color: "#FF00FF" }},
-                    {{ val: 20, y: ly.sub1Top + ly.sub1H * 0.8, label: "20", color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub1Top, ly.sub1Top + ly.sub1H, fPx);
-
-                  drawLineSeries(ly, D.rsi_6, ly.sub2Top, ly.sub2H, 0, 100, "#FF00FF", 1.05, null);
-                  drawLineSeries(ly, D.rsi_12, ly.sub2Top, ly.sub2H, 0, 100, "#00FFFF", 1.0, null);
-                  drawRightAxisLabels([
-                    {{ val: 80, y: ly.sub2Top + ly.sub2H * 0.2, label: "80", color: "#FF00FF" }},
-                    {{ val: 20, y: ly.sub2Top + ly.sub2H * 0.8, label: "20", color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub2Top, ly.sub2Top + ly.sub2H, fPx);
-
-                  drawLineSeries(ly, D.w_r, ly.sub3Top, ly.sub3H, -100, 0, "#FFFF00", 1.05, null);
-                  drawRightAxisLabels([
-                    {{ val: -20, y: ly.sub3Top + ly.sub3H * 0.2, label: "-20", color: "#00E64D" }},
-                    {{ val: -80, y: ly.sub3Top + ly.sub3H * 0.8, label: "-80", color: "#FF3333" }},
-                  ], ly.padL + ly.plotW, ly.sub3Top, ly.sub3Top + ly.sub3H, fPx);
-                }} else if (indMode === "組合3") {{
-                  let mMin = Infinity, mMax = -Infinity;
-                  ["macd_dif", "macd_dem", "macd_osc"].forEach((k) => {{
-                    (D[k] || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < mMin) mMin = v; if (v > mMax) mMax = v; }} }});
-                  }});
-                  if (!isFinite(mMin) || !isFinite(mMax) || mMax <= mMin) {{ mMin = -1; mMax = 1; }}
-                  drawBarSeries(ly, D.macd_osc, ly.sub1Top, ly.sub1H, mMin, mMax, (v) => v >= 0 ? "#FF3333" : "#00E64D", 0);
-                  drawLineSeries(ly, D.macd_dif, ly.sub1Top, ly.sub1H, mMin, mMax, "#FF00FF", 1.0, null);
-                  drawLineSeries(ly, D.macd_dem, ly.sub1Top, ly.sub1H, mMin, mMax, "#00FFFF", 1.0, null);
-
-                  let bMin = Infinity, bMax = -Infinity;
-                  (D.bias_val || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < bMin) bMin = v; if (v > bMax) bMax = v; }} }});
-                  if (!isFinite(bMin) || !isFinite(bMax) || bMax <= bMin) {{ bMin = -10; bMax = 10; }}
-                  drawLineSeries(ly, D.bias_val, ly.sub2Top, ly.sub2H, bMin, bMax, "#FFFF00", 1.05, null);
-
-                  let vMax = 1;
-                  (D.vol || []).forEach((v) => {{ if (!isNaN(v) && v > vMax) vMax = v; }});
-                  drawBarSeries(ly, D.vol, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, (_, i) => D.close[i] >= D.open[i] ? "#FF3333" : "#00E64D", 0);
-                  drawLineSeries(ly, D.vol_ma5, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, "#FFFF00", 0.85, null);
-                  drawLineSeries(ly, D.vol_ma20, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, "#FF9900", 0.85, null);
-                }} else if (indMode === "波段") {{
-                  let bmMin = Infinity, bmMax = -Infinity;
-                  ["band_macd_dif", "band_macd_dem", "band_macd_osc"].forEach((k) => {{
-                    (D[k] || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < bmMin) bmMin = v; if (v > bmMax) bmMax = v; }} }});
-                  }});
-                  if (!isFinite(bmMin) || !isFinite(bmMax) || bmMax <= bmMin) {{ bmMin = -1; bmMax = 1; }}
-                  drawBarSeries(ly, D.band_macd_osc, ly.sub1Top, ly.sub1H, bmMin, bmMax, (v) => v >= 0 ? "#FF3333" : "#00E64D", 0);
-                  drawLineSeries(ly, D.band_macd_dif, ly.sub1Top, ly.sub1H, bmMin, bmMax, "#FFFF00", 1.0, null);
-                  drawLineSeries(ly, D.band_macd_dem, ly.sub1Top, ly.sub1H, bmMin, bmMax, "#FF3333", 1.0, null);
-
-                  let bbMin = Infinity, bbMax = -Infinity;
-                  (D.band_bias_val_rev || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < bbMin) bbMin = v; if (v > bbMax) bbMax = v; }} }});
-                  if (!isFinite(bbMin) || !isFinite(bbMax) || bbMax <= bbMin) {{ bbMin = -10; bbMax = 10; }}
-                  drawLineSeries(ly, D.band_bias_val_rev, ly.sub2Top, ly.sub2H, bbMin, bbMax, "#00FFFF", 1.05, null);
-
-                  let mtMin = Infinity, mtMax = -Infinity;
-                  ["mtm_val", "mtm_ma1"].forEach((k) => {{
-                    (D[k] || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < mtMin) mtMin = v; if (v > mtMax) mtMax = v; }} }});
-                  }});
-                  if (!isFinite(mtMin) || !isFinite(mtMax) || mtMax <= mtMin) {{ mtMin = -5; mtMax = 5; }}
-                  drawLineSeries(ly, D.mtm_val, ly.sub3Top, ly.sub3H, mtMin, mtMax, "#FFFF00", 1.05, null);
-                  drawLineSeries(ly, D.mtm_ma1, ly.sub3Top, ly.sub3H, mtMin, mtMax, "#00FF66", 0.9, null);
-                }} else {{
-                  drawLineSeries(ly, D.kdj_k, ly.sub1Top, ly.sub1H, 0, 100, "#FF00FF", 1.05, null);
-                  drawLineSeries(ly, D.kdj_d, ly.sub1Top, ly.sub1H, 0, 100, "#00FFFF", 1.0, null);
-                  drawLineSeries(ly, D.kdj_j, ly.sub1Top, ly.sub1H, -20, 120, "#FFFF00", 0.85, [2, 2]);
-                  drawRightAxisLabels([
-                    {{ val: 80, y: ly.sub1Top + ly.sub1H * 0.2, label: "80", color: "#FF00FF" }},
-                    {{ val: 20, y: ly.sub1Top + ly.sub1H * 0.8, label: "20", color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub1Top, ly.sub1Top + ly.sub1H, fPx);
-
-                  let mMin = Infinity, mMax = -Infinity;
-                  ["macd_dif", "macd_dem", "macd_osc"].forEach((k) => {{
-                    (D[k] || []).forEach((v) => {{ if (!isNaN(v)) {{ if (v < mMin) mMin = v; if (v > mMax) mMax = v; }} }});
-                  }});
-                  if (!isFinite(mMin) || !isFinite(mMax) || mMax <= mMin) {{ mMin = -1; mMax = 1; }}
-                  drawBarSeries(ly, D.macd_osc, ly.sub2Top, ly.sub2H, mMin, mMax, (v) => v >= 0 ? "#FF3333" : "#00E64D", 0);
-                  drawLineSeries(ly, D.macd_dif, ly.sub2Top, ly.sub2H, mMin, mMax, "#FF00FF", 1.0, null);
-                  drawLineSeries(ly, D.macd_dem, ly.sub2Top, ly.sub2H, mMin, mMax, "#00FFFF", 1.0, null);
-                  drawRightAxisLabels([
-                    {{ val: mMax, y: ly.sub2Top + 4, label: mMax.toFixed(1), color: "#FF3333" }},
-                    {{ val: mMin, y: ly.sub2Top + ly.sub2H - 4, label: mMin.toFixed(1), color: "#00E64D" }},
-                  ], ly.padL + ly.plotW, ly.sub2Top, ly.sub2Top + ly.sub2H, fPx);
-
-                  let vMax = 1;
-                  (D.vol || []).forEach((v) => {{ if (!isNaN(v) && v > vMax) vMax = v; }});
-                  drawBarSeries(ly, D.vol, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, (_, i) => D.close[i] >= D.open[i] ? "#FF3333" : "#00E64D", 0);
-                  drawLineSeries(ly, D.vol_ma5, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, "#FFFF00", 0.85, null);
-                  drawLineSeries(ly, D.vol_ma20, ly.sub3Top, ly.sub3H, 0, vMax * 1.05, "#FF9900", 0.85, null);
-                  drawRightAxisLabels([
-                    {{ val: vMax, y: ly.sub3Top + 4, label: Math.round(vMax).toString(), color: "#00FFFF" }},
-                  ], ly.padL + ly.plotW, ly.sub3Top, ly.sub3Top + ly.sub3H, fPx);
-                }}
-
-                ctx.save();
-                ctx.font = `bold ${{fPx}}px "Microsoft JhengHei", sans-serif`;
-                ctx.fillStyle = "#9fb0c7";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "top";
-                const tickStep = Math.max(1, Math.floor(n / 6));
-                const dateY = ly.sub3Top + ly.sub3H + 2;
-                for (let i = 0; i < n; i += tickStep) {{
-                  const px = idxToX(ly, i);
-                  const dStr = String(D.dates[i] || "").split(" ")[0];
-                  const shortD = dStr.length >= 5 ? dStr.slice(-5) : dStr;
-                  ctx.fillText(shortD, px, dateY);
-                }}
-                ctx.restore();
-
-                const ax = idxToX(ly, activeIdx);
-                ctx.save();
-                ctx.strokeStyle = "rgba(255, 255, 0, 0.35)";
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(ax, ly.kTop);
-                ctx.lineTo(ax, ly.sub3Top + ly.sub3H);
-                ctx.stroke();
-                ctx.restore();
-
-                ctx.restore();
-              }}
-
-              function updateHoverFromClient(clientX, clientY) {{
-                if (!layoutCache || !n) return;
-                const rect = wrap.getBoundingClientRect();
-                const x = clientX - rect.left;
-                const y = clientY - rect.top;
-                if (x < layoutCache.padL || x > layoutCache.padL + layoutCache.plotW) {{
-                  vLine.style.display = "none";
-                  hLine.style.display = "none";
-                  hoverPill.style.display = "none";
-                  return;
-                }}
-                const hitIdx = xToIdx(layoutCache, x);
-                const snapX = idxToX(layoutCache, hitIdx);
-                vLine.style.left = `${{snapX}}px`;
-                vLine.style.display = "block";
-                hLine.style.top = `${{Math.max(0, Math.min(rect.height, y))}}px`;
-                hLine.style.display = "block";
-
-                const dStr = D.dates[hitIdx] || "";
-                const cVal = D.close[hitIdx];
-                const vVal = D.vol[hitIdx];
-                hoverPill.textContent = `${{dStr}}｜收:${{cVal}}｜量:${{Math.round(vVal)}}`;
-                hoverPill.style.display = "block";
-
-                if (hitIdx !== activeIdx) {{
-                  applySnapshot(hitIdx);
-                  draw();
-                }}
-              }}
-
-              wrap.addEventListener("pointerdown", (e) => {{
-                isPointerDown = true;
-                isDraggingPan = false;
-                dragStartX = e.clientX;
-                dragAccumDx = 0;
-                wrap.focus({{ preventScroll: true }});
-                updateHoverFromClient(e.clientX, e.clientY);
-              }});
-
-              window.addEventListener("pointermove", (e) => {{
-                if (isPointerDown) {{
-                  const dx = e.clientX - dragStartX;
-                  dragStartX = e.clientX;
-                  dragAccumDx += dx;
-                  if (Math.abs(dragAccumDx) >= 18) {{
-                    isDraggingPan = true;
-                    const deltaBars = dragAccumDx > 0 ? 5 : -5;
-                    dragAccumDx = 0;
-                    triggerPan(deltaBars);
-                  }}
-                }}
-                const rect = wrap.getBoundingClientRect();
-                if (
-                  e.clientX >= rect.left &&
-                  e.clientX <= rect.right &&
-                  e.clientY >= rect.top &&
-                  e.clientY <= rect.bottom
-                ) {{
-                  updateHoverFromClient(e.clientX, e.clientY);
-                }}
-              }});
-
-              window.addEventListener("pointerup", () => {{
-                isPointerDown = false;
-                isDraggingPan = false;
-                dragAccumDx = 0;
-              }});
-
-              wrap.addEventListener("pointerleave", () => {{
-                if (!isPointerDown) {{
-                  vLine.style.display = "none";
-                  hLine.style.display = "none";
-                  hoverPill.style.display = "none";
-                }}
-              }});
-
-              wrap.addEventListener("keydown", (e) => {{
-                if (!n) return;
-                if (e.key === "ArrowLeft") {{
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (e.shiftKey) {{
-                    triggerPan(5);
-                  }} else {{
-                    applySnapshot(Math.max(0, activeIdx - 1));
-                    draw();
-                  }}
-                }} else if (e.key === "ArrowRight") {{
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (e.shiftKey) {{
-                    triggerPan(-5);
-                  }} else {{
-                    applySnapshot(Math.min(n - 1, activeIdx + 1));
-                    draw();
-                  }}
-                }} else if (e.key === "Home") {{
-                  e.preventDefault();
-                  e.stopPropagation();
-                  applySnapshot(0);
-                  draw();
-                }} else if (e.key === "End") {{
-                  e.preventDefault();
-                  e.stopPropagation();
-                  applySnapshot(n - 1);
-                  draw();
-                }}
-              }});
-
-              applySnapshot(n - 1);
-              draw();
-              const ro = new ResizeObserver(() => draw());
-              ro.observe(wrap);
-              window.addEventListener("resize", draw);
-            }})();
-          </script>
-        </body>
-        </html>
-        """,
-        height=540,
-        scrolling=False,
-    )
+      wrap.addEventListener("keydown", function(e) {{
+        if (e.key === "Escape") {{
+          rulerStartIdx = null;
+          rulerEndIdx = null;
+          rulerPreviewIdx = null;
+          lockedAnchorPrice = null;
+          lockedAnchorIdx = null;
+          currentHoverPrice = null;
+          activeBarIdx = null;
+          activeLineY = null;
+          initDefault();
+        }} else if (e.key === "ArrowUp") {{
+          e.preventDefault();
+          triggerFeihuStep(+1);
+        }} else if (e.key === "ArrowDown") {{
+          e.preventDefault();
+          triggerFeihuStep(-1);
+        }} else if (e.key === "ArrowLeft" && e.shiftKey) {{
+          e.preventDefault();
+          triggerPanStep(-1);
+        }} else if (e.key === "ArrowRight" && e.shiftKey) {{
+          e.preventDefault();
+          triggerPanStep(+1);
+        }} else if (e.key === "ArrowLeft" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {{
+          e.preventDefault();
+          e.stopPropagation();
+          const baseIdx = (activeBarIdx !== null && Number.isFinite(activeBarIdx))
+            ? activeBarIdx
+            : (totalBars - 1);
+          moveCrosshairToBar(baseIdx - 1, activeLineY);
+        }} else if (e.key === "ArrowRight" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {{
+          e.preventDefault();
+          e.stopPropagation();
+          const baseIdx = (activeBarIdx !== null && Number.isFinite(activeBarIdx))
+            ? activeBarIdx
+            : (totalBars - 1);
+          moveCrosshairToBar(baseIdx + 1, activeLineY);
+        }}
+      }});
+    }})();
+    </script>
+    """
+    components.html(unified_interactive_html, height=618, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
 # =========================================================
 elif app_mode == "⚡ 9大策略選股":
-    st.markdown(
-        '<p class="sub-header-14">⚡ 9大策略選股與大戶籌碼快速篩選（20日均量比 + 近1週大戶變動）</p>',
-        unsafe_allow_html=True,
-    )
-    _, _, _, cur_vol_s, cur_20ma_s, v_ratio_s = get_continuous_stock_df(
-        stock_id, target_days=150
-    )
-
-    strat_cols = st.columns(3)
-    for idx_s, s_name in enumerate(ALL_STRATEGIES):
-        with strat_cols[idx_s % 3]:
-            is_sel = st.session_state.selected_synth_strat == s_name
-            btn_lbl = f"✅ {s_name}" if is_sel else s_name
-            if st.button(
-                btn_lbl, key=f"btn_strat_{idx_s}", use_container_width=True
-            ):
-                st.session_state.selected_synth_strat = s_name
+    strat_cols = st.columns(len(ALL_STRATEGIES))
+    for idx, strat_name in enumerate(ALL_STRATEGIES):
+        with strat_cols[idx]:
+            is_active = st.session_state.selected_synth_strat == strat_name
+            btn_label = f"🔥 {strat_name}" if is_active else strat_name
+            if st.button(btn_label, key=f"strat_btn_{idx}", use_container_width=True):
+                st.session_state.selected_synth_strat = strat_name
                 st.rerun()
 
-    st.markdown(
-        f"<div style='color:#00ffff; font-size:13px; margin:8px 0;'>"
-        f"目前選定策略：<b>{st.session_state.selected_synth_strat}</b>"
-        f"｜目前股票 [{stock_id}] {stock_name} 近20日均量比：<b>{v_ratio_s:.2f}x</b>"
-        f"（今日量 {int(cur_vol_s):,} / 20均量 {int(cur_20ma_s):,}）</div>",
-        unsafe_allow_html=True,
+    selected_strat = st.session_state.selected_synth_strat
+
+    vol_mult_options = [500 * (2**i) for i in range(6)]
+    val_up_options = [1.4, 1.8]
+
+    dw_choice_cur = st.session_state.get("dw_choice_select", "日")
+    min_dw_vol_cur = st.session_state.get("dw_vol_mult", 500)
+    min_dw_val_cur = st.session_state.get("dw_val_up_sel", 1.4)
+
+    is_dw_active = (min_dw_vol_cur != 500) or (
+        abs(float(min_dw_val_cur) - 1.4) > 1e-6
+    )
+    tag_cls = "gold-tag-active" if is_dw_active else "gold-tag-idle"
+
+    if os.path.exists(OUTPUT_CSV):
+        try:
+            df_res = pd.read_csv(OUTPUT_CSV, dtype={"代碼": str})
+        except Exception:
+            df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
+    else:
+        df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
+
+    raw_strat_df = (
+        df_res[df_res["策略名稱"] == selected_strat].copy()
+        if not df_res.empty and "策略名稱" in df_res.columns
+        else pd.DataFrame(columns=["策略名稱", "代碼"])
     )
 
-    c_th, c_g, c_b = st.columns([1.2, 1.0, 1.0])
-    with c_th:
-        th_val = st.number_input(
-            "近1週大戶變動門檻 (%)",
-            min_value=0.0,
-            max_value=20.0,
-            value=float(st.session_state.chip_1w_threshold_val),
-            step=0.1,
-            key="strat_1w_th_input",
+    has_raw_candidates = not (
+        raw_strat_df.empty
+        or (
+            len(raw_strat_df) == 1
+            and raw_strat_df.iloc[0]["代碼"] in ["無", "無符合股票"]
         )
-        st.session_state.chip_1w_threshold_val = float(th_val)
-    with c_g:
-        if st.button("🟢 篩選大戶增（前10）", key="btn_chip_golden", use_container_width=True):
-            st.session_state.screened_results = _filter_chip_candidates(True, float(th_val))
-            st.rerun()
-    with c_b:
-        if st.button("🔴 篩選大戶減（前10）", key="btn_chip_bad", use_container_width=True):
-            st.session_state.screened_results = _filter_chip_candidates(False, float(th_val))
-            st.rerun()
+    )
 
-    res_rows = st.session_state.get("screened_results") or []
-    if res_rows:
-        df_res = pd.DataFrame(res_rows)
-        st.dataframe(
-            df_res,
+    period_arg = "週線" if dw_choice_cur == "周" else "日線"
+    col_v_name = f"最新{dw_choice_cur}量(張)"
+    col_val_name = f"{dw_choice_cur}量比"
+    is_bottom_qt_strat = (selected_strat == "主力底部吃貨")
+    qt_ratio_min_cur = float(st.session_state.get("qt_bottom_ratio_min", 1.0))
+
+    if not has_raw_candidates:
+        filtered_df = pd.DataFrame(columns=["策略名稱", "代碼"])
+        status_msg = f"【{selected_strat}】尚無符合"
+    else:
+        filtered_df = raw_strat_df.copy()
+        if "代碼" in filtered_df.columns:
+            filtered_df["名稱"] = (
+                filtered_df["代碼"]
+                .astype(str)
+                .str.zfill(4)
+                .map(ID_TO_NAME)
+                .fillna("")
+            )
+            metrics_rows = []
+            for _, r_item in filtered_df.iterrows():
+                raw_c = str(r_item["代碼"]).strip()
+                if raw_c in ["", "無", "無符合股票"]:
+                    base_m = {col_v_name: None, col_val_name: None}
+                    if is_bottom_qt_strat:
+                        base_m.update({
+                            "最新Q/T": None,
+                            "QT5日均線": None,
+                            "Q/T倍數": None,
+                            "Q/T連增日": None,
+                            "_qt_ok": False,
+                        })
+                    metrics_rows.append(base_m)
+                    continue
+                c_code = raw_c.zfill(4) if raw_c.isdigit() else raw_c
+                try:
+                    df_c, _, _, c_v, _, v_rat = get_continuous_stock_df(
+                        c_code, target_days=30, period_type=period_arg
+                    )
+                    m_dict = {
+                        col_v_name: int(round(float(c_v))),
+                        col_val_name: round(float(v_rat), 2),
+                    }
+                    if is_bottom_qt_strat:
+                        qt_info = _eval_qt_bottom_accum_metrics(df_c, min_streak=3, min_qt_ratio=qt_ratio_min_cur)
+                        if qt_info:
+                            m_dict.update({
+                                "最新Q/T": qt_info["qt_now"],
+                                "QT5日均線": qt_info["qt_ma_now"],
+                                "Q/T倍數": qt_info["qt_ratio"],
+                                "Q/T連增日": qt_info["qt_streak"],
+                                "_qt_ok": qt_info["passed"],
+                            })
+                        else:
+                            m_dict.update({
+                                "最新Q/T": None,
+                                "QT5日均線": None,
+                                "Q/T倍數": None,
+                                "Q/T連增日": 0,
+                                "_qt_ok": False,
+                            })
+                    metrics_rows.append(m_dict)
+                except Exception:
+                    err_m = {col_v_name: None, col_val_name: None}
+                    if is_bottom_qt_strat:
+                        err_m.update({
+                            "最新Q/T": None,
+                            "QT5日均線": None,
+                            "Q/T倍數": None,
+                            "Q/T連增日": 0,
+                            "_qt_ok": False,
+                        })
+                    metrics_rows.append(err_m)
+
+            if metrics_rows:
+                filtered_df = pd.concat(
+                    [
+                        filtered_df.reset_index(drop=True),
+                        pd.DataFrame(metrics_rows).reset_index(drop=True),
+                    ],
+                    axis=1,
+                )
+                keep_mask = pd.Series([True] * len(filtered_df))
+                if col_v_name in filtered_df.columns:
+                    keep_mask = keep_mask & (
+                        filtered_df[col_v_name].fillna(0) > min_dw_vol_cur
+                    )
+                if col_val_name in filtered_df.columns:
+                    keep_mask = keep_mask & (
+                        filtered_df[col_val_name].fillna(0.0)
+                        > float(min_dw_val_cur)
+                    )
+                if is_bottom_qt_strat and "_qt_ok" in filtered_df.columns:
+                    keep_mask = keep_mask & filtered_df["_qt_ok"].fillna(False)
+
+                filtered_df = filtered_df[keep_mask].reset_index(drop=True)
+                if "_qt_ok" in filtered_df.columns:
+                    filtered_df = filtered_df.drop(columns=["_qt_ok"])
+
+        qt_suffix = "｜QT>均線且連3日↑" if is_bottom_qt_strat else ""
+        status_msg = (
+            f"【{selected_strat}｜{dw_choice_cur}{qt_suffix}】{len(filtered_df)}檔"
+            if not filtered_df.empty
+            else (
+                f"【{selected_strat}｜{dw_choice_cur}{qt_suffix}】0檔"
+                if has_raw_candidates
+                else f"【{selected_strat}】尚無符合"
+            )
+        )
+
+    f_cols = st.columns(10 if is_bottom_qt_strat else 8, gap="small")
+
+    with f_cols[0]:
+        st.markdown(
+            f'<span class="gold-row-anchor"></span><div class="gold-status-text">{status_msg}</div>',
+            unsafe_allow_html=True,
+        )
+    with f_cols[1]:
+        st.markdown(
+            '<div class="gold-tag-box gold-dw-label">日/周</div>',
+            unsafe_allow_html=True,
+        )
+    with f_cols[2]:
+        st.selectbox(
+            "日周",
+            ["日", "周"],
+            index=0,
+            key="dw_choice_select",
+            label_visibility="collapsed",
+        )
+    with f_cols[3]:
+        st.markdown(
+            f'<div class="gold-tag-box {tag_cls}">成交量&gt;</div>',
+            unsafe_allow_html=True,
+        )
+    with f_cols[4]:
+        st.selectbox(
+            "成交量倍數",
+            vol_mult_options,
+            index=0,
+            key="dw_vol_mult",
+            label_visibility="collapsed",
+        )
+    with f_cols[5]:
+        st.markdown(
+            f'<div class="gold-tag-box {tag_cls}">值&gt;</div>',
+            unsafe_allow_html=True,
+        )
+    with f_cols[6]:
+        st.selectbox(
+            "值門檻",
+            val_up_options,
+            index=0,
+            key="dw_val_up_sel",
+            label_visibility="collapsed",
+        )
+    if is_bottom_qt_strat:
+        with f_cols[7]:
+            st.markdown(
+                '<div class="gold-tag-box gold-tag-active">QT倍數≥</div>',
+                unsafe_allow_html=True,
+            )
+        with f_cols[8]:
+            st.selectbox(
+                "QT倍數門檻",
+                [1.0, 1.2, 1.45, 1.5],
+                index=0,
+                key="qt_bottom_ratio_min",
+                label_visibility="collapsed",
+            )
+        with f_cols[9]:
+            if st.button("🔄 重整", key="btn_refresh_dw_vol"):
+                fetch_raw_history.clear()
+                st.rerun()
+    else:
+        with f_cols[7]:
+            if st.button("🔄 重整", key="btn_refresh_dw_vol"):
+                fetch_raw_history.clear()
+                st.rerun()
+
+    if has_raw_candidates and not filtered_df.empty:
+        event = st.dataframe(
+            filtered_df,
             use_container_width=True,
             hide_index=True,
-            column_config={
-                "神秘金字塔": st.column_config.LinkColumn("神秘金字塔", display_text="開啟查詢")
-            },
+            on_select="rerun",
+            selection_mode="single-row",
         )
-        pick_codes = [f"{r['代碼']} {r['名稱']}" for r in res_rows]
-        picked_one = st.selectbox("點選候選股直接跳轉 K 線圖：", pick_codes, key="strat_jump_pick")
-        if st.button("📈 跳轉至選定股票 K 線圖", key="btn_strat_jump_go"):
-            p_parts = picked_one.split(maxsplit=1)
-            _jump_to_chart_with_code(p_parts[0], p_parts[1] if len(p_parts) > 1 else "")
-    else:
-        st.info("尚未執行大戶籌碼篩選，或目前門檻下無符合股票；請點擊上方「篩選大戶增（前10）」或「篩選大戶減（前10）」。")
+        selected_rows = event.selection.rows if hasattr(event, "selection") else []
+        if selected_rows:
+            row_idx = selected_rows[0]
+            raw_code = str(filtered_df.iloc[row_idx]["代碼"]).strip()
+            target_name = (
+                str(filtered_df.iloc[row_idx]["名稱"])
+                if "名稱" in filtered_df.columns
+                else ""
+            )
+            matched_idx = find_stock_index_by_code(raw_code)
+            if (
+                matched_idx != -1
+                and st.session_state.selected_index != matched_idx
+            ):
+                st.session_state.selected_index = matched_idx
+                st.session_state.stock_select_version += 1
+
+            display_code = raw_code.zfill(4) if raw_code.isdigit() else raw_code
+            st.markdown("---")
+            st.markdown(
+                f"👉 您目前選中：**`{display_code}` {target_name}**，請選擇要直達的功能區："
+            )
+
+            nav_col1, nav_col2, nav_col3 = st.columns(3)
+            with nav_col1:
+                if st.button(
+                    "📈 1. 直達個股籌碼圖表",
+                    key="go_chart_from_strat",
+                    use_container_width=True,
+                ):
+                    if matched_idx != -1:
+                        st.session_state.selected_index = matched_idx
+                        st.session_state.stock_select_version += 1
+                    st.session_state.app_mode_state = "📈 個股籌碼圖表"
+                    st.rerun()
+            with nav_col2:
+                if st.button(
+                    "📊 2. 直達基本面與圖表",
+                    key="go_fund_from_strat",
+                    use_container_width=True,
+                ):
+                    if matched_idx != -1:
+                        st.session_state.selected_index = matched_idx
+                        st.session_state.stock_select_version += 1
+                    st.session_state.app_mode_state = "📊 基本面與圖表"
+                    st.rerun()
+            with nav_col3:
+                if st.button(
+                    "⚡ 3. 留在9大策略選股",
+                    key="stay_strat",
+                    use_container_width=True,
+                ):
+                    st.rerun()
 
 # =========================================================
-# 分頁三：📋 大戶總表
+# 分頁三：📋 大戶總表 (含大戶與羊群秒速籌碼選股 + 籌碼增幅榜)
 # =========================================================
 elif app_mode == "📋 大戶總表":
     st.markdown(
-        '<p class="sub-header-14">📋 大戶持股總表與集保籌碼查詢</p>',
+        '<p class="sub-header-14">⚡ 大戶與羊群秒速籌碼選股（CSV 無資料時自動改抓快取/總表，取前 10 檔）</p>',
         unsafe_allow_html=True,
     )
-    cache_map = load_local_cache_cached()
-    b_h, s_h, w_dt, hit_real = get_holder_series_for_stock(stock_id, 12, cache_dict=cache_map)
-    rows_12w = []
-    for idx_w in range(len(b_h)):
-        d_txt = w_dt[idx_w] if idx_w < len(w_dt) else f"第{idx_w+1}期"
-        bv = float(b_h[idx_w])
-        sv = float(s_h[idx_w]) if idx_w < len(s_h) else 0.0
-        b_chg = (bv - float(b_h[idx_w - 1])) if idx_w > 0 else 0.0
-        s_chg = (sv - float(s_h[idx_w - 1])) if (idx_w > 0 and idx_w < len(s_h)) else 0.0
-        rows_12w.append({
-            "日期": d_txt,
-            "大戶持股%": round(bv, 2),
-            "大戶週變動": round(b_chg, 2),
-            "散戶持股%": round(sv, 2),
-            "散戶週變動": round(s_chg, 2),
-        })
-    df_12w = pd.DataFrame(list(reversed(rows_12w)))
-    st.markdown(
-        f"<div style='color:#00ffff; font-size:13px; margin-bottom:6px;'>"
-        f"股票：<b>[{stock_id}] {stock_name}</b>｜資料來源：<b>{'本地集保快取 (羊群籌碼_fetch_cache.jsonl)' if hit_real else '模擬基準序列'}</b>"
-        f"｜<a href='{_pyramid_link(stock_id)}' target='_blank' style='color:#ffff00;'>前往神秘金字塔查詢</a></div>",
-        unsafe_allow_html=True,
-    )
-    st.dataframe(df_12w, use_container_width=True, hide_index=True)
 
-    df_csv_all = _try_read_csv_with_data()
-    if df_csv_all is not None and not df_csv_all.empty:
-        st.markdown('<p class="sub-header-14">📂 自選股羊群籌碼最新訊號總覽</p>', unsafe_allow_html=True)
-        st.dataframe(df_csv_all.head(100), use_container_width=True, hide_index=True)
+    col_s1, col_s2, col_s3, col_s4 = st.columns([1.4, 1.3, 1.3, 1.1])
+    with col_s1:
+        cross_type = st.radio(
+            "選擇型態",
+            ["🚀 黃金交叉 (大戶增)", "⚠️ 死亡交叉 (大戶減)"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="chip_cross_type",
+        )
+    with col_s2:
+        thresh_input = st.number_input(
+            "近1週大戶變動 (>=)",
+            min_value=-20.0,
+            max_value=50.0,
+            value=float(st.session_state.chip_1w_threshold_val),
+            step=0.05,
+            format="%.2f",
+            key="chip_1w_thresh_input",
+        )
+        st.session_state.chip_1w_threshold_val = float(thresh_input)
+    with col_s3:
+        run_btn = st.button(
+            "🚀 執行籌碼過濾（前10檔）",
+            type="primary",
+            use_container_width=True,
+            key="btn_run_chip_screen",
+        )
+    with col_s4:
+        if st.button(
+            "📌 重設基準 0.00",
+            use_container_width=True,
+            key="btn_sync_csv_thresh",
+        ):
+            st.session_state.chip_1w_threshold_val = 0.00
+            st.rerun()
+
+    st.caption(
+        f"📌 基準 `>= {st.session_state.chip_1w_threshold_val:.2f}`（最多取前 10 檔；若 `{SIGNAL_CSV_PATH}` 為「無資料」，會自動改抓快取或 Excel 總表計算）"
+    )
+
+    if run_btn:
+        is_golden = "黃金交叉" in cross_type
+        th_val = float(st.session_state.chip_1w_threshold_val)
+        st.session_state.screened_results = _filter_chip_candidates(
+            is_golden, th_val
+        )
+        if not st.session_state.screened_results:
+            st.warning(
+                f"目前 `近1週大戶變動 >= {th_val:.2f}` 無符合標的（若 `{SIGNAL_CSV_PATH}` 顯示「無資料」，請先執行集保抓取腳本更新 CSV 或快取）。"
+            )
+
+    if st.session_state.screened_results:
+        df_chip_res = pd.DataFrame(st.session_state.screened_results)
+        st.markdown(
+            f'<div style="color:#4ADE80; font-size:13px; font-weight:bold; margin:4px 0 4px 0;">'
+            f'✅ 共選出前 {len(df_chip_res)} 檔（點股票列直達「個股籌碼圖表」，或點右側「神秘金字塔」看趨勢圖）：</div>',
+            unsafe_allow_html=True,
+        )
+        chip_tbl_h = min(38 + len(df_chip_res) * 35, 260)
+        chip_event = st.dataframe(
+            df_chip_res,
+            column_config={
+                "神秘金字塔": st.column_config.LinkColumn(
+                    "🔗 神秘金字塔", display_text="📈 神秘金字塔"
+                )
+            },
+            height=chip_tbl_h,
+            use_container_width=True,
+            hide_index=True,
+            on_select="rerun",
+            selection_mode="single-row",
+            key="df_chip_screen_table",
+        )
+        chip_selected_rows = (
+            chip_event.selection.rows if hasattr(chip_event, "selection") else []
+        )
+        if chip_selected_rows:
+            c_idx = chip_selected_rows[0]
+            _jump_to_chart_with_code(
+                str(df_chip_res.iloc[c_idx]["代碼"]).strip(),
+                str(df_chip_res.iloc[c_idx]["名稱"]).strip()
+                if "名稱" in df_chip_res.columns
+                else "",
+            )
+
+    st.markdown("<hr style='margin: 8px 0; border-color: #334155;'>", unsafe_allow_html=True)
+
+    # 緊跟在執行籌碼過濾之後顯示「籌碼增幅榜」（不可刪除）
+    if os.path.exists(EXCEL_FILENAME):
+        try:
+            df_meta = pd.read_excel(
+                EXCEL_FILENAME, sheet_name="大戶增幅前15名", nrows=1, header=None
+            )
+            week_info = (
+                str(df_meta.iloc[0, 0])
+                if not pd.isna(df_meta.iloc[0, 0])
+                else "最新單週"
+            )
+            date_info = (
+                str(df_meta.iloc[0, 4])
+                if df_meta.shape[1] > 4 and not pd.isna(df_meta.iloc[0, 4])
+                else ""
+            )
+
+            df_top15 = pd.read_excel(
+                EXCEL_FILENAME, sheet_name="大戶增幅前15名", header=1
+            )
+            df_display = pd.DataFrame()
+            df_display["代碼"] = df_top15["代碼"].apply(
+                lambda x: str(x).strip().zfill(4)
+            )
+            df_display["名稱"] = df_top15["名稱"].astype(str).str.strip()
+            if "大戶持有率_差異(%)" in df_top15.columns:
+                df_display["大戶增幅(%)"] = df_top15["大戶持有率_差異(%)"].apply(
+                    lambda x: f"+{float(x):.2f}%" if pd.notna(x) else ""
+                )
+            df_display["趨勢圖連結"] = df_top15["代碼"].apply(
+                lambda x: _pyramid_link(str(x).strip().zfill(4))
+            )
+
+            c_title, c_btn = st.columns([3, 1])
+            with c_title:
+                _title_parts = ["📋 籌碼增幅榜"]
+                if week_info and str(week_info).strip():
+                    _title_parts.append(str(week_info).strip())
+                if date_info and str(date_info).strip():
+                    _dt_str = str(date_info).strip()
+                    if not _dt_str.startswith("收盤價日期"):
+                        _dt_str = f"收盤價日期:{_dt_str}"
+                    _title_parts.append(_dt_str)
+                st.markdown(
+                    f'<p class="sub-header-14">{" ｜ ".join(_title_parts)}</p>',
+                    unsafe_allow_html=True,
+                )
+            with c_btn:
+                with open(EXCEL_FILENAME, "rb") as file:
+                    st.download_button(
+                        "📥 下載 Excel",
+                        data=file,
+                        file_name=EXCEL_FILENAME,
+                        use_container_width=True,
+                        key="btn_download_chip_excel",
+                    )
+
+            col_l, col_r = st.columns(2)
+            link_cfg = {
+                "趨勢圖連結": st.column_config.LinkColumn(
+                    "🔗 連結", display_text="📈 金字塔"
+                )
+            }
+            with col_l:
+                st.dataframe(
+                    df_display.iloc[:8],
+                    column_config=link_cfg,
+                    use_container_width=True,
+                    hide_index=True,
+                    key="df_top15_left",
+                )
+            with col_r:
+                st.dataframe(
+                    df_display.iloc[8:],
+                    column_config=link_cfg,
+                    use_container_width=True,
+                    hide_index=True,
+                    key="df_top15_right",
+                )
+        except Exception as e:
+            st.error(f"讀取總表格式發生錯誤：{e}")
+    else:
+        st.warning(
+            f"找不到總表檔案 (`{EXCEL_FILENAME}`)，請確認背景自動更新排程已順利執行。"
+        )
 
 # =========================================================
 # 分頁四：📊 基本面與圖表
 # =========================================================
 elif app_mode == "📊 基本面與圖表":
-    if stock_id == "99991":
-        mops_st = fetch_mops_market_profit_status()
-        st.markdown(
-            '<p class="sub-header-14">📊 加權指數（99991）獨立市場面狀態</p>',
-            unsafe_allow_html=True,
-        )
-        st.info(
-            f"加權指數 99991 維持獨立運作，不套用個股本益比／股東權益 ROE 估值公式。"
-            f"｜MOPS 狀態：{mops_st.get('status_note', '')}（檢查日期：{mops_st.get('checked_at', '')}）"
-        )
+    _is_market_index = (_clean_code(stock_id) == "99991")
+
+    if _is_market_index:
+        # -----------------------------------------------------
+        # 99991 加權指數：台股大盤企業價值估值線（五級估值 + 即時換算）
+        # -----------------------------------------------------
+        if "mkt_base_cap_t" not in st.session_state:
+            st.session_state.mkt_base_cap_t = 157.0
+        if "mkt_base_idx_pts" not in st.session_state:
+            st.session_state.mkt_base_idx_pts = 48000.0
+        if "mkt_est_profit_t" not in st.session_state:
+            st.session_state.mkt_est_profit_t = 7.8
+
+        _idx_hist = fetch_raw_history("99991", "日線", 5)
+        _cur_idx_pts = None
+        _cur_idx_date = datetime.today().strftime("%Y/%m/%d")
+        if _idx_hist:
+            try:
+                _cur_idx_pts = float(_idx_hist[-1]["close"])
+                _cur_idx_date = str(_idx_hist[-1].get("date", _cur_idx_date)).split(" ")[0]
+            except Exception:
+                _cur_idx_pts = None
+
+        _m_left, _m_right = st.columns([1.25, 1.0])
+
+        with _m_left:
+            _c1, _c2, _c3, _c4 = st.columns([1.0, 1.0, 1.0, 0.8])
+            with _c1:
+                _cap_in = st.number_input(
+                    "基準市值(兆)",
+                    min_value=10.0,
+                    max_value=500.0,
+                    value=float(st.session_state.mkt_base_cap_t),
+                    step=1.0,
+                    format="%.1f",
+                    key="inp_mkt_base_cap",
+                )
+                st.session_state.mkt_base_cap_t = float(_cap_in)
+            with _c2:
+                _pts_in = st.number_input(
+                    "基準點位",
+                    min_value=5000.0,
+                    max_value=150000.0,
+                    value=float(st.session_state.mkt_base_idx_pts),
+                    step=500.0,
+                    format="%.0f",
+                    key="inp_mkt_base_pts",
+                )
+                st.session_state.mkt_base_idx_pts = float(_pts_in)
+            with _c3:
+                _pr_in = st.number_input(
+                    "全年淨利預估(兆)",
+                    min_value=0.5,
+                    max_value=50.0,
+                    value=float(st.session_state.mkt_est_profit_t),
+                    step=0.1,
+                    format="%.1f",
+                    key="inp_mkt_est_profit",
+                )
+                st.session_state.mkt_est_profit_t = float(_pr_in)
+            with _c4:
+                st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
+                if st.button("🔄 重整", key="btn_refresh_mkt_pe", use_container_width=True):
+                    fetch_raw_history.clear()
+                    fetch_mops_market_profit_status.clear()
+                    st.rerun()
+
+            _mops_info = fetch_mops_market_profit_status()
+            if _mops_info.get("profit_t") is not None:
+                st.session_state.mkt_est_profit_t = float(_mops_info["profit_t"])
+                st.caption(f"🌐 公開資訊觀測站（MOPS）已更新：{st.session_state.mkt_est_profit_t:.2f} 兆元（{_mops_info.get('checked_at', '')}）")
+            else:
+                st.caption(f"ℹ️ 公開資訊觀測站（MOPS）已公布稅後淨利可至 MOPS「彙總報表」查核；目前使用設定值 {st.session_state.mkt_est_profit_t:.1f} 兆元（{_mops_info.get('status_note', '')}）")
+
+            _base_cap = float(st.session_state.mkt_base_cap_t)
+            _base_pts = float(st.session_state.mkt_base_idx_pts)
+            _est_pr = float(st.session_state.mkt_est_profit_t)
+
+            _ref_pts = _cur_idx_pts if (_cur_idx_pts and _cur_idx_pts > 0) else _base_pts
+            _cur_cap = _base_cap * (_ref_pts / _base_pts) if _base_pts > 0 else _base_cap
+            _cur_pe = (_cur_cap / _est_pr) if _est_pr > 0 else 0.0
+
+            if _cur_pe < 12.5:
+                _zone_name = "特價區 (10x)"
+            elif _cur_pe < 17.5:
+                _zone_name = "便宜區 (15x)"
+            elif _cur_pe < 22.5:
+                _zone_name = "合理區 (20x)"
+            elif _cur_pe < 27.5:
+                _zone_name = "昂貴區 (25x)"
+            else:
+                _zone_name = "瘋狂區 (30x)"
+
+            _pe_mults = [10.0, 15.0, 20.0, 25.0, 30.0]
+            _cap_cells = [f"{int(round(_est_pr * m))}" for m in _pe_mults]
+            _exact_pts_cells = [
+                f"{int(round(_base_pts * ((_est_pr * m) / _base_cap))):,}" if _base_cap > 0 else "--"
+                for m in _pe_mults
+            ]
+            _approx_pts_cells = [
+                f"{int(round((_base_pts * ((_est_pr * m) / _base_cap)) / 10.0) * 10):,}" if _base_cap > 0 else "--"
+                for m in _pe_mults
+            ]
+
+            _mkt_pe_html = f"""
+            <style>
+              .mkt-wrap {{
+                background-color: #f8fafc;
+                border: 1px solid #94a3b8;
+                border-radius: 6px;
+                padding: 8px 10px;
+                font-family: 'Microsoft JhengHei', Arial, sans-serif;
+                color: #0f172a;
+                margin-top: 4px;
+                margin-bottom: 6px;
+              }}
+              .mkt-title {{
+                font-size: 17px;
+                font-weight: 900;
+                color: #0e7490;
+                margin-bottom: 6px;
+                letter-spacing: 0.4px;
+              }}
+              .mkt-title span {{
+                color: #ec4899;
+              }}
+              .mkt-tbl {{
+                width: 100%;
+                border-collapse: collapse;
+                text-align: center;
+                table-layout: fixed;
+                font-size: 13px;
+                font-weight: 700;
+              }}
+              .mkt-tbl td {{
+                border: 1px solid #cbd5e1;
+                padding: 5px 4px;
+                white-space: nowrap;
+              }}
+              .mkt-top-lbl {{
+                background-color: #ffffff;
+                color: #1e293b;
+              }}
+              .mkt-top-val {{
+                background-color: #ffffff;
+                color: #0369a1;
+                font-weight: 800;
+              }}
+              .mkt-hi-yellow {{
+                background-color: #ffff00 !important;
+                color: #000000 !important;
+                font-weight: 900 !important;
+              }}
+              .mkt-peach {{
+                background-color: #fde8d7;
+                color: #7c2d12;
+              }}
+              .mkt-white {{
+                background-color: #ffffff;
+                color: #0f172a;
+                font-size: 13.5px;
+                font-weight: 800;
+              }}
+            </style>
+            <div class="mkt-wrap">
+              <div class="mkt-title">台股大盤企業價值估值線｜<span>預估本益比推算</span></div>
+              <table class="mkt-tbl">
+                <tr>
+                  <td class="mkt-top-lbl">指數</td>
+                  <td class="mkt-top-val">[{stock_id}] {stock_name}</td>
+                  <td class="mkt-top-lbl">日期</td>
+                  <td class="mkt-hi-yellow" colspan="2">{_cur_idx_date}</td>
+                </tr>
+                <tr>
+                  <td class="mkt-top-lbl">現點/推估市值</td>
+                  <td class="mkt-top-val">{_ref_pts:,.0f} / {_cur_cap:.1f}兆</td>
+                  <td class="mkt-top-lbl">預估P/E</td>
+                  <td class="mkt-hi-yellow">{_cur_pe:.2f}倍</td>
+                  <td class="mkt-top-val">{_zone_name}</td>
+                </tr>
+                <tr>
+                  <td class="mkt-peach">10.0x</td>
+                  <td class="mkt-peach">15.0x</td>
+                  <td class="mkt-peach">20.0x</td>
+                  <td class="mkt-peach">25.0x</td>
+                  <td class="mkt-peach">30.0x</td>
+                </tr>
+                <tr>
+                  <td class="mkt-peach">特價</td>
+                  <td class="mkt-peach">便宜</td>
+                  <td class="mkt-peach">合理</td>
+                  <td class="mkt-peach">昂貴</td>
+                  <td class="mkt-peach">瘋狂</td>
+                </tr>
+                <tr>
+                  <td class="mkt-white">{_cap_cells[0]}兆</td>
+                  <td class="mkt-white">{_cap_cells[1]}兆</td>
+                  <td class="mkt-hi-yellow">{_cap_cells[2]}兆</td>
+                  <td class="mkt-white">{_cap_cells[3]}兆</td>
+                  <td class="mkt-white">{_cap_cells[4]}兆</td>
+                </tr>
+                <tr>
+                  <td class="mkt-peach">精確點位</td>
+                  <td class="mkt-peach">精確點位</td>
+                  <td class="mkt-peach">精確點位</td>
+                  <td class="mkt-peach">精確點位</td>
+                  <td class="mkt-peach">精確點位</td>
+                </tr>
+                <tr>
+                  <td class="mkt-white">{_exact_pts_cells[0]}</td>
+                  <td class="mkt-white">{_exact_pts_cells[1]}</td>
+                  <td class="mkt-hi-yellow">{_exact_pts_cells[2]}</td>
+                  <td class="mkt-white">{_exact_pts_cells[3]}</td>
+                  <td class="mkt-white">{_exact_pts_cells[4]}</td>
+                </tr>
+                <tr>
+                  <td class="mkt-top-lbl">概數點位</td>
+                  <td class="mkt-top-val">{_approx_pts_cells[0]}</td>
+                  <td class="mkt-top-val">{_approx_pts_cells[1]}</td>
+                  <td class="mkt-top-val">{_approx_pts_cells[2]}</td>
+                  <td class="mkt-top-val">{_approx_pts_cells[3]}</td>
+                </tr>
+              </table>
+            </div>
+            """
+            st.markdown(_mkt_pe_html, unsafe_allow_html=True)
+
+        with _m_right:
+            st.markdown(
+                f'<p class="sub-header-14" style="margin-top:0px !important;">📊 大盤估值說明與查詢管道 ｜ [{stock_id}] {stock_name}</p>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                """
+                * **上市股票總市值（預設 157 兆元）**：隨指數漲跌變動，可至 **TWSE 證交所**「交易資訊 > 統計報表 > 市值週報」或 **財經M平方** 查詢。
+                * **全年稅後淨利（預設 7.8 兆元）**：屬券商投顧法人預估值；已公布實際獲利可至 **公開資訊觀測站（MOPS）**「彙總報表」或 **金管會** 每季營運情形新聞稿查核。
+                * **五級估值公式**：`對應總市值 = 預估全年淨利 × 倍數`；`對應指數 = 基準點位 × (對應總市值 ÷ 基準市值)`，每 5 倍本益比約等距遞增（預設約 11,923 點）。
+                """
+            )
     else:
-        tab4_fund = fetch_stock_fundamentals(stock_id)
-        hist_60_t4 = fetch_raw_history(stock_id, "日線", 60)
-        fb_eps4q_t4, _, fb_q_lbls_t4, fb_q_vals_t4 = _fetch_fubon_4q_eps(stock_id)
+        _tab4_fund = fetch_stock_fundamentals(stock_id)
+        _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
+        _hist_60 = fetch_raw_history(stock_id, "日線", 60)
         render_fundamental_tab_stock(
             stock_id=stock_id,
             stock_name=stock_name,
-            tab4_fund=tab4_fund,
-            fb_eps4q=fb_eps4q_t4,
-            fb_q_labels=fb_q_lbls_t4,
-            fb_q_vals=fb_q_vals_t4,
-            hist_60=hist_60_t4,
+            tab4_fund=_tab4_fund,
+            fb_eps4q=_fb_eps4q,
+            fb_q_labels=_fb_q_labels,
+            fb_q_vals=_fb_q_vals,
+            hist_60=_hist_60,
         )
