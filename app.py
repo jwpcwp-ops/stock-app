@@ -2283,9 +2283,6 @@ roe_est_pe_html = f"""
             st.markdown(rolling_pe_html, unsafe_allow_html=True)
         with dual_pe_c2:
             st.markdown(roe_est_pe_html, unsafe_allow_html=True)
-```[cite: 1]
-
-如果貼上去之後還是報同一行，請直接把你 `app.py` 裡 `roe_est_pe_html = f"""` 前後大約 10 行貼出來，我直接照你現在檔案裡的實際狀況改。
 
         _csv_resolved = _resolve_fund_val_csv_path()
         src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
