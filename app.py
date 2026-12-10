@@ -132,29 +132,21 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* 手機直向/橫向精簡單屏自適應（保留完整功能與加權獨立運作） */
+        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
         @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
                 padding-top: 0.02rem !important;
-                padding-bottom: 0.0rem !important;
-                padding-left: 0.08rem !important;
-                padding-right: 0.08rem !important;
-            }
-            header[data-testid="stHeader"] {
-                min-height: 1.55rem !important;
-                height: 1.55rem !important;
-            }
-            .block-container {
-                padding-top: 1.25rem !important;
+                padding-left: 0.10rem !important;
+                padding-right: 0.10rem !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
                 gap: 1px !important;
                 margin-bottom: 1px !important;
-                min-height: 16px !important;
+                min-height: 17px !important;
             }
             [data-testid="stHorizontalBlock"] > div[data-testid="column"],
             [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -163,30 +155,26 @@ st.markdown(
             }
             .stButton button,
             div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 16px !important;
-                min-height: 16px !important;
-                line-height: 14px !important;
-                font-size: 7px !important;
+                height: 17px !important;
+                min-height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
                 padding: 0px 1px !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 16px !important;
-                height: 16px !important;
-                font-size: 7.5px !important;
+                min-height: 17px !important;
+                height: 17px !important;
+                font-size: 8px !important;
                 padding-left: 2px !important;
-                padding-right: 1px !important;
-            }
-            [data-testid="stSelectbox"] div[data-baseweb="select"] svg {
-                width: 11px !important;
-                height: 11px !important;
+                padding-right: 2px !important;
             }
             div[data-testid="stPills"],
             div[data-testid="stPills"] button {
-                min-height: 16px !important;
-                height: 16px !important;
-                line-height: 14px !important;
-                font-size: 7px !important;
+                min-height: 17px !important;
+                height: 17px !important;
+                line-height: 15px !important;
+                font-size: 7.5px !important;
                 padding: 0px 1px !important;
                 gap: 1px !important;
             }
@@ -2166,7 +2154,7 @@ def render_fundamental_tab_stock(
         </style>
         <div class="rpe-wrap">
           <div class="rpe-title">
-            <div>近4季EPS*<span>滾動式</span>本益比(已知)</div>
+            <div>近4季EPS*<span>滾動式</span>本益比</div>
             <div class="rpe-badge">{tier_info["tier"]}｜距便宜 {gap_str}</div>
           </div>
           <table class="rpe-tbl">
@@ -2225,7 +2213,7 @@ def render_fundamental_tab_stock(
         roe_est_pe_html = f"""
         <div class="rpe-wrap">
           <div class="rpe-title">
-            <div>股東權益ROE<span>滾動式</span>預估EPS(下一季)</div>
+            <div>股東權益ROE<span>滾動式</span>預估EPS</div>
             <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
           </div>
           <table class="rpe-tbl">
@@ -4520,7 +4508,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 80,  # 手機版一開啟預設顯示 80 根K線
+    "k_bars_count": 150,  # 開啟時預設顯示的K線天數
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -4689,7 +4677,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([1.68, 0.36, 0.36, 0.72, 0.72, 0.82, 0.82, 0.82, 0.82])
+top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
@@ -4750,10 +4738,10 @@ with top_cols[4]:
     )
 
 nav_items = [
-    ("K線", "📈 個股籌碼圖表", "top_go_chart", 5),
-    ("策略", "⚡ 9大策略選股", "top_go_strat", 6),
-    ("大戶", "📋 大戶總表", "top_go_table", 7),
-    ("基本", "📊 基本面與圖表", "top_go_fund", 8),
+    ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
+    ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
+    ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
+    ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
 ]
 for nav_label, target_mode, nav_key, col_idx in nav_items:
     with top_cols[col_idx]:
@@ -4796,79 +4784,61 @@ if app_mode != "📈 個股籌碼圖表":
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
 if app_mode == "📈 個股籌碼圖表":
-    third_row_cols = st.columns([1.15, 0.88, 1.17])
+    third_row_cols = st.columns([1.02, 0.92, 1.26])
 
     with third_row_cols[0]:
         ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
-        ma_dd_cols = st.columns([0.55, 0.45], gap="small")
-        with ma_dd_cols[0]:
-            active_ma_list = [k for k in ma_items if st.session_state.ma_active_map.get(k, False)]
-            summary_label = "均線:" + (",".join(active_ma_list) if active_ma_list else "無")
-            ma_mode_choice = st.selectbox(
-                "均線下拉選單",
-                [
-                    summary_label,
-                    "預設60MA",
-                    "短均5/10/20",
-                    "中長均35/60/120/200",
-                    "全部均線(5~200)",
-                    "全關均線",
-                    "切換 5MA",
-                    "切換 10MA",
-                    "切換 20MA",
-                    "切換 35MA",
-                    "切換 60MA",
-                    "切換 120MA",
-                    "切換 200MA",
-                    "切換 分割",
-                    "切換 布林",
-                ],
-                index=0,
-                label_visibility="collapsed",
-                key="ma_dropdown_menu",
-            )
-            if ma_mode_choice != summary_label:
-                if ma_mode_choice == "預設60MA":
-                    for k in ma_items:
-                        st.session_state.ma_active_map[k] = (k == "60")
-                elif ma_mode_choice == "短均5/10/20":
-                    for k in ma_items:
-                        st.session_state.ma_active_map[k] = k in {"5", "10", "20"}
-                elif ma_mode_choice == "中長均35/60/120/200":
-                    for k in ma_items:
-                        st.session_state.ma_active_map[k] = k in {"35", "60", "120", "200"}
-                elif ma_mode_choice == "全部均線(5~200)":
-                    for k in ma_items:
-                        st.session_state.ma_active_map[k] = k in {"5", "10", "20", "35", "60", "120", "200"}
-                elif ma_mode_choice == "全關均線":
-                    for k in ma_items:
-                        st.session_state.ma_active_map[k] = False
-                elif ma_mode_choice.startswith("切換 "):
-                    target_k = ma_mode_choice.replace("切換 ", "", 1).strip()
-                    if target_k in st.session_state.ma_active_map:
-                        st.session_state.ma_active_map[target_k] = (
-                            not st.session_state.ma_active_map.get(target_k, False)
-                        )
-                st.rerun()
-
-        with ma_dd_cols[1]:
-            single_ma_pick = st.selectbox(
-                "單一均線開關",
-                ["單線開關"] + [
-                    f"{k} ({'開' if st.session_state.ma_active_map.get(k, False) else '關'})"
-                    for k in ma_items
-                ],
-                index=0,
-                label_visibility="collapsed",
-                key="ma_single_toggle_dd",
-            )
-            if single_ma_pick != "單一均線開關":
-                picked_k = single_ma_pick.split(" ")[0].strip()
-                if picked_k in st.session_state.ma_active_map:
-                    st.session_state.ma_active_map[picked_k] = (
-                        not st.session_state.ma_active_map.get(picked_k, False)
+        ma_btn_cols = st.columns(len(ma_items), gap="small")
+        for idx_m, m_key in enumerate(ma_items):
+            with ma_btn_cols[idx_m]:
+                if st.button(
+                    m_key, key=f"ma_toggle_{m_key}", use_container_width=True
+                ):
+                    st.session_state.ma_active_map[m_key] = (
+                        not st.session_state.ma_active_map.get(m_key, False)
                     )
                     st.rerun()
+
+        active_css_rules = []
+        for m_key in ma_items:
+            active_flag = st.session_state.ma_active_map.get(m_key, False)
+            line_col = MA_COLOR_MAP.get(m_key, "#00FFFF")
+            btn_sel = (
+                f"div.st-key-ma_toggle_{m_key} button,"
+                f" div[data-testid='stHorizontalBlock'] div.st-key-ma_toggle_{m_key}"
+                " button"
+            )
+            if active_flag:
+                active_css_rules.append(
+                    f"""
+                    {btn_sel} {{
+                        background-color: {line_col} !important;
+                        color: #000000 !important;
+                        border: 1px solid #ffffff !important;
+                        font-weight: bold !important;
+                        box-shadow: 0 0 4px {line_col} !important;
+                        padding: 1px 1px !important;
+                        font-size: 8.5px !important;
+                    }}
+                    """
+                )
+            else:
+                active_css_rules.append(
+                    f"""
+                    {btn_sel} {{
+                        background-color: #181c22 !important;
+                        color: #b8c4d0 !important;
+                        border: 1px solid #3d4a5a !important;
+                        font-weight: bold !important;
+                        box-shadow: none !important;
+                        padding: 1px 1px !important;
+                        font-size: 8.5px !important;
+                    }}
+                    """
+                )
+        st.markdown(
+            f"<style>{''.join(active_css_rules)}</style>", unsafe_allow_html=True
+        )
 
     with third_row_cols[1]:
         default_ind_val = (
@@ -4895,7 +4865,7 @@ if app_mode == "📈 個股籌碼圖表":
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
         pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-        row_bar_cols = st.columns([0.42, 0.42, 0.42, 0.40, 0.40, 0.40, 0.40, 0.48, 0.56, 0.78])
+        row_bar_cols = st.columns([0.44, 0.44, 0.44, 0.42, 0.42, 0.42, 0.42, 0.52, 0.68, 0.86])
         for p_idx, p_val in enumerate([120, 250, 500]):
             with row_bar_cols[p_idx]:
                 is_cur = st.session_state.k_bars_count == p_val
@@ -4954,7 +4924,7 @@ if app_mode == "📈 個股籌碼圖表":
 
         with row_bar_cols[8]:
             qt_guide_on = bool(st.session_state.show_qt_guide)
-            qt_btn_lbl = "關說明" if qt_guide_on else "Q/T解"
+            qt_btn_lbl = "💡 關閉說明" if qt_guide_on else "💡 Q/T 說明"
             if st.button(qt_btn_lbl, key="btn_toggle_qt_guide", use_container_width=True):
                 st.session_state.show_qt_guide = not qt_guide_on
                 st.rerun()
@@ -4968,11 +4938,11 @@ if app_mode == "📈 個股籌碼圖表":
                 )
 
         with row_bar_cols[9]:
-            pan_badge = f"-{pan_cur}" if pan_cur > 0 else ""
+            pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
             st.markdown(
-                f"<div style='width:100%; color:#00FFFF; font-size:8.5px; font-weight:bold;"
-                f" text-align:right; padding-right:2px; line-height:17px; height:17px;"
-                f" white-space:nowrap; overflow:hidden; box-sizing:border-box;'>{st.session_state.k_bars_count}K{pan_badge}</div>",
+                f"<div style='width:100%; color:#00FFFF; font-size:9.8px; font-weight:bold;"
+                f" text-align:right; padding-right:4px; line-height:21px; height:21px;"
+                f" white-space:nowrap; overflow:visible; box-sizing:border-box;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
                 unsafe_allow_html=True,
             )
 
@@ -5675,16 +5645,16 @@ if app_mode == "📈 個股籌碼圖表":
         left: 6px;
         background: rgba(10, 13, 18, 0.88);
         border: 1px solid rgba(0, 255, 255, 0.78);
-        border-radius: 6px;
-        padding: 6px 10px;
-        font-size: 13px;
-        line-height: 1.28;
+        border-radius: 5px;
+        padding: 4px 6px;
+        font-size: 10px;
+        line-height: 1.18;
         font-variant-numeric: tabular-nums;
         pointer-events: none;
         user-select: none;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.82);
-        min-width: 134px;
-        max-width: 166px;
+        min-width: 94px;
+        max-width: 112px;
         z-index: 15;
         display: block;
       }}
@@ -5693,28 +5663,28 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       .v-hud-date {{
         font-weight: 800;
-        font-size: 13px;
+        font-size: 10px;
         color: #FFFFFF;
         border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-        padding-bottom: 3px;
-        margin-bottom: 3px;
-        letter-spacing: 0.2px;
+        padding-bottom: 2px;
+        margin-bottom: 2px;
+        letter-spacing: 0.1px;
         text-align: left;
       }}
       .v-hud-row {{
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 6px;
+        gap: 3px;
         white-space: nowrap;
       }}
       .v-hud-label {{
         color: #CBD5E1;
-        font-size: 12px;
+        font-size: 9.5px;
         font-weight: 700;
       }}
       .v-hud-val {{
-        font-size: 13px;
+        font-size: 10px;
         font-weight: 800;
         text-align: right;
         flex: 0 0 auto;
@@ -5930,7 +5900,7 @@ if app_mode == "📈 個股籌碼圖表":
         const b = getImgBounds();
         const plotLeft = b.left + b.width * axX0 + 4;
         const plotRight = b.left + b.width * axX1 - 6;
-        const boxW = hudEl.offsetWidth || 148;
+        const boxW = hudEl.offsetWidth || 96;
         const headerBaseY = b.top + b.height * (ax1TopFrac + 0.014);
         const topDockY = Math.round(headerBaseY + 38);
 
@@ -6422,7 +6392,7 @@ if app_mode == "📈 個股籌碼圖表":
           if (window.frameElement && window.parent) {{
             const parentH = window.parent.innerHeight || document.documentElement.clientHeight;
             const rect = window.frameElement.getBoundingClientRect();
-            const availH = Math.max(190, Math.floor(parentH - rect.top - 1));
+            const availH = Math.max(220, Math.floor(parentH - rect.top - 2));
             if (Math.abs(window.frameElement.clientHeight - availH) > 2) {{
               window.frameElement.style.height = availH + "px";
               window.frameElement.setAttribute("height", String(availH));
@@ -6753,7 +6723,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    components.html(unified_interactive_html, height=520, scrolling=False)
+    components.html(unified_interactive_html, height=618, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
