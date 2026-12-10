@@ -2154,7 +2154,7 @@ def render_fundamental_tab_stock(
         </style>
         <div class="rpe-wrap">
           <div class="rpe-title">
-            <div>近4季EPS*<span>滾動式</span>本益比(已知)</div>
+            <div>近4季EPS*<span>滾動式</span>本益比</div>
             <div class="rpe-badge">{tier_info["tier"]}｜距便宜 {gap_str}</div>
           </div>
           <table class="rpe-tbl">
@@ -2213,7 +2213,7 @@ def render_fundamental_tab_stock(
         roe_est_pe_html = f"""
         <div class="rpe-wrap">
           <div class="rpe-title">
-            <div>股東權益ROE<span>滾動式</span>預估EPS(下季)</div>
+            <div>股東權益ROE<span>滾動式</span>預估EPS</div>
             <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
           </div>
           <table class="rpe-tbl">
@@ -4508,7 +4508,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 100,  # 開啟時預設顯示的K線天數
+    "k_bars_count": 150,  # 開啟時預設顯示的K線天數
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -5645,16 +5645,16 @@ if app_mode == "📈 個股籌碼圖表":
         left: 6px;
         background: rgba(10, 13, 18, 0.88);
         border: 1px solid rgba(0, 255, 255, 0.78);
-        border-radius: 5px;
-        padding: 4px 6px;
-        font-size: 10px;
-        line-height: 1.18;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 13px;
+        line-height: 1.28;
         font-variant-numeric: tabular-nums;
         pointer-events: none;
         user-select: none;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.82);
-        min-width: 94px;
-        max-width: 112px;
+        min-width: 134px;
+        max-width: 166px;
         z-index: 15;
         display: block;
       }}
@@ -5663,28 +5663,28 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       .v-hud-date {{
         font-weight: 800;
-        font-size: 10px;
+        font-size: 13px;
         color: #FFFFFF;
         border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-        padding-bottom: 2px;
-        margin-bottom: 2px;
-        letter-spacing: 0.1px;
+        padding-bottom: 3px;
+        margin-bottom: 3px;
+        letter-spacing: 0.2px;
         text-align: left;
       }}
       .v-hud-row {{
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 3px;
+        gap: 6px;
         white-space: nowrap;
       }}
       .v-hud-label {{
         color: #CBD5E1;
-        font-size: 9.5px;
+        font-size: 12px;
         font-weight: 700;
       }}
       .v-hud-val {{
-        font-size: 10px;
+        font-size: 13px;
         font-weight: 800;
         text-align: right;
         flex: 0 0 auto;
@@ -5900,7 +5900,7 @@ if app_mode == "📈 個股籌碼圖表":
         const b = getImgBounds();
         const plotLeft = b.left + b.width * axX0 + 4;
         const plotRight = b.left + b.width * axX1 - 6;
-        const boxW = hudEl.offsetWidth || 96;
+        const boxW = hudEl.offsetWidth || 148;
         const headerBaseY = b.top + b.height * (ax1TopFrac + 0.014);
         const topDockY = Math.round(headerBaseY + 38);
 
