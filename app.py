@@ -132,21 +132,29 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
+        /* 手機直向/橫向精簡單屏自適應（保留完整功能與加權獨立運作） */
         @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
                 padding-top: 0.02rem !important;
-                padding-left: 0.10rem !important;
-                padding-right: 0.10rem !important;
+                padding-bottom: 0.0rem !important;
+                padding-left: 0.08rem !important;
+                padding-right: 0.08rem !important;
+            }
+            header[data-testid="stHeader"] {
+                min-height: 1.55rem !important;
+                height: 1.55rem !important;
+            }
+            .block-container {
+                padding-top: 1.25rem !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
                 gap: 1px !important;
                 margin-bottom: 1px !important;
-                min-height: 17px !important;
+                min-height: 16px !important;
             }
             [data-testid="stHorizontalBlock"] > div[data-testid="column"],
             [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
@@ -155,26 +163,30 @@ st.markdown(
             }
             .stButton button,
             div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 17px !important;
-                min-height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
+                height: 16px !important;
+                min-height: 16px !important;
+                line-height: 14px !important;
+                font-size: 7px !important;
                 padding: 0px 1px !important;
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 17px !important;
-                height: 17px !important;
-                font-size: 8px !important;
+                min-height: 16px !important;
+                height: 16px !important;
+                font-size: 7.5px !important;
                 padding-left: 2px !important;
-                padding-right: 2px !important;
+                padding-right: 1px !important;
+            }
+            [data-testid="stSelectbox"] div[data-baseweb="select"] svg {
+                width: 11px !important;
+                height: 11px !important;
             }
             div[data-testid="stPills"],
             div[data-testid="stPills"] button {
-                min-height: 17px !important;
-                height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
+                min-height: 16px !important;
+                height: 16px !important;
+                line-height: 14px !important;
+                font-size: 7px !important;
                 padding: 0px 1px !important;
                 gap: 1px !important;
             }
@@ -4677,7 +4689,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+top_cols = st.columns([1.68, 0.36, 0.36, 0.72, 0.72, 0.82, 0.82, 0.82, 0.82])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
@@ -4738,10 +4750,10 @@ with top_cols[4]:
     )
 
 nav_items = [
-    ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
-    ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
-    ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
-    ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
+    ("K線", "📈 個股籌碼圖表", "top_go_chart", 5),
+    ("策略", "⚡ 9大策略選股", "top_go_strat", 6),
+    ("大戶", "📋 大戶總表", "top_go_table", 7),
+    ("基本", "📊 基本面與圖表", "top_go_fund", 8),
 ]
 for nav_label, target_mode, nav_key, col_idx in nav_items:
     with top_cols[col_idx]:
@@ -4784,7 +4796,7 @@ if app_mode != "📈 個股籌碼圖表":
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
 if app_mode == "📈 個股籌碼圖表":
-    third_row_cols = st.columns([1.02, 0.92, 1.26])
+    third_row_cols = st.columns([1.15, 0.88, 1.17])
 
     with third_row_cols[0]:
         ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
@@ -4865,7 +4877,7 @@ if app_mode == "📈 個股籌碼圖表":
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
         pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-        row_bar_cols = st.columns([0.44, 0.44, 0.44, 0.42, 0.42, 0.42, 0.42, 0.52, 0.68, 0.86])
+        row_bar_cols = st.columns([0.42, 0.42, 0.42, 0.40, 0.40, 0.40, 0.40, 0.48, 0.56, 0.78])
         for p_idx, p_val in enumerate([120, 250, 500]):
             with row_bar_cols[p_idx]:
                 is_cur = st.session_state.k_bars_count == p_val
@@ -4924,7 +4936,7 @@ if app_mode == "📈 個股籌碼圖表":
 
         with row_bar_cols[8]:
             qt_guide_on = bool(st.session_state.show_qt_guide)
-            qt_btn_lbl = "💡 關閉說明" if qt_guide_on else "💡 Q/T 說明"
+            qt_btn_lbl = "關說明" if qt_guide_on else "Q/T解"
             if st.button(qt_btn_lbl, key="btn_toggle_qt_guide", use_container_width=True):
                 st.session_state.show_qt_guide = not qt_guide_on
                 st.rerun()
@@ -4938,11 +4950,11 @@ if app_mode == "📈 個股籌碼圖表":
                 )
 
         with row_bar_cols[9]:
-            pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
+            pan_badge = f"-{pan_cur}" if pan_cur > 0 else ""
             st.markdown(
-                f"<div style='width:100%; color:#00FFFF; font-size:9.8px; font-weight:bold;"
-                f" text-align:right; padding-right:4px; line-height:21px; height:21px;"
-                f" white-space:nowrap; overflow:visible; box-sizing:border-box;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
+                f"<div style='width:100%; color:#00FFFF; font-size:8.5px; font-weight:bold;"
+                f" text-align:right; padding-right:2px; line-height:17px; height:17px;"
+                f" white-space:nowrap; overflow:hidden; box-sizing:border-box;'>{st.session_state.k_bars_count}K{pan_badge}</div>",
                 unsafe_allow_html=True,
             )
 
@@ -6392,7 +6404,7 @@ if app_mode == "📈 個股籌碼圖表":
           if (window.frameElement && window.parent) {{
             const parentH = window.parent.innerHeight || document.documentElement.clientHeight;
             const rect = window.frameElement.getBoundingClientRect();
-            const availH = Math.max(220, Math.floor(parentH - rect.top - 2));
+            const availH = Math.max(190, Math.floor(parentH - rect.top - 1));
             if (Math.abs(window.frameElement.clientHeight - availH) > 2) {{
               window.frameElement.style.height = availH + "px";
               window.frameElement.setAttribute("height", String(availH));
@@ -6723,7 +6735,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    components.html(unified_interactive_html, height=618, scrolling=False)
+    components.html(unified_interactive_html, height=520, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
