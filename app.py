@@ -4520,7 +4520,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 150,  # 開啟時預設顯示的K線天數
+    "k_bars_count": 80,  # 手機版一開啟預設顯示 80 根K線
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -4800,57 +4800,75 @@ if app_mode == "📈 個股籌碼圖表":
 
     with third_row_cols[0]:
         ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
-        ma_btn_cols = st.columns(len(ma_items), gap="small")
-        for idx_m, m_key in enumerate(ma_items):
-            with ma_btn_cols[idx_m]:
-                if st.button(
-                    m_key, key=f"ma_toggle_{m_key}", use_container_width=True
-                ):
-                    st.session_state.ma_active_map[m_key] = (
-                        not st.session_state.ma_active_map.get(m_key, False)
+        ma_dd_cols = st.columns([0.55, 0.45], gap="small")
+        with ma_dd_cols[0]:
+            active_ma_list = [k for k in ma_items if st.session_state.ma_active_map.get(k, False)]
+            summary_label = "均線:" + (",".join(active_ma_list) if active_ma_list else "無")
+            ma_mode_choice = st.selectbox(
+                "均線下拉選單",
+                [
+                    summary_label,
+                    "預設60MA",
+                    "短均5/10/20",
+                    "中長均35/60/120/200",
+                    "全部均線(5~200)",
+                    "全關均線",
+                    "切換 5MA",
+                    "切換 10MA",
+                    "切換 20MA",
+                    "切換 35MA",
+                    "切換 60MA",
+                    "切換 120MA",
+                    "切換 200MA",
+                    "切換 分割",
+                    "切換 布林",
+                ],
+                index=0,
+                label_visibility="collapsed",
+                key="ma_dropdown_menu",
+            )
+            if ma_mode_choice != summary_label:
+                if ma_mode_choice == "預設60MA":
+                    for k in ma_items:
+                        st.session_state.ma_active_map[k] = (k == "60")
+                elif ma_mode_choice == "短均5/10/20":
+                    for k in ma_items:
+                        st.session_state.ma_active_map[k] = k in {"5", "10", "20"}
+                elif ma_mode_choice == "中長均35/60/120/200":
+                    for k in ma_items:
+                        st.session_state.ma_active_map[k] = k in {"35", "60", "120", "200"}
+                elif ma_mode_choice == "全部均線(5~200)":
+                    for k in ma_items:
+                        st.session_state.ma_active_map[k] = k in {"5", "10", "20", "35", "60", "120", "200"}
+                elif ma_mode_choice == "全關均線":
+                    for k in ma_items:
+                        st.session_state.ma_active_map[k] = False
+                elif ma_mode_choice.startswith("切換 "):
+                    target_k = ma_mode_choice.replace("切換 ", "", 1).strip()
+                    if target_k in st.session_state.ma_active_map:
+                        st.session_state.ma_active_map[target_k] = (
+                            not st.session_state.ma_active_map.get(target_k, False)
+                        )
+                st.rerun()
+
+        with ma_dd_cols[1]:
+            single_ma_pick = st.selectbox(
+                "單一均線開關",
+                ["單線開關"] + [
+                    f"{k} ({'開' if st.session_state.ma_active_map.get(k, False) else '關'})"
+                    for k in ma_items
+                ],
+                index=0,
+                label_visibility="collapsed",
+                key="ma_single_toggle_dd",
+            )
+            if single_ma_pick != "單一均線開關":
+                picked_k = single_ma_pick.split(" ")[0].strip()
+                if picked_k in st.session_state.ma_active_map:
+                    st.session_state.ma_active_map[picked_k] = (
+                        not st.session_state.ma_active_map.get(picked_k, False)
                     )
                     st.rerun()
-
-        active_css_rules = []
-        for m_key in ma_items:
-            active_flag = st.session_state.ma_active_map.get(m_key, False)
-            line_col = MA_COLOR_MAP.get(m_key, "#00FFFF")
-            btn_sel = (
-                f"div.st-key-ma_toggle_{m_key} button,"
-                f" div[data-testid='stHorizontalBlock'] div.st-key-ma_toggle_{m_key}"
-                " button"
-            )
-            if active_flag:
-                active_css_rules.append(
-                    f"""
-                    {btn_sel} {{
-                        background-color: {line_col} !important;
-                        color: #000000 !important;
-                        border: 1px solid #ffffff !important;
-                        font-weight: bold !important;
-                        box-shadow: 0 0 4px {line_col} !important;
-                        padding: 1px 1px !important;
-                        font-size: 8.5px !important;
-                    }}
-                    """
-                )
-            else:
-                active_css_rules.append(
-                    f"""
-                    {btn_sel} {{
-                        background-color: #181c22 !important;
-                        color: #b8c4d0 !important;
-                        border: 1px solid #3d4a5a !important;
-                        font-weight: bold !important;
-                        box-shadow: none !important;
-                        padding: 1px 1px !important;
-                        font-size: 8.5px !important;
-                    }}
-                    """
-                )
-        st.markdown(
-            f"<style>{''.join(active_css_rules)}</style>", unsafe_allow_html=True
-        )
 
     with third_row_cols[1]:
         default_ind_val = (
