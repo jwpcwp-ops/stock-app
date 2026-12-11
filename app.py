@@ -132,53 +132,7 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
-        @media (max-width: 1024px), (max-height: 560px) {
-            html, body, [data-testid="stAppViewContainer"], .main, .block-container {
-                height: 100dvh !important;
-                max-height: 100dvh !important;
-                overflow: hidden !important;
-                padding-top: 0.02rem !important;
-                padding-left: 0.10rem !important;
-                padding-right: 0.10rem !important;
-            }
-            [data-testid="stHorizontalBlock"] {
-                flex-wrap: nowrap !important;
-                gap: 1px !important;
-                margin-bottom: 1px !important;
-                min-height: 17px !important;
-            }
-            [data-testid="stHorizontalBlock"] > div[data-testid="column"],
-            [data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-                min-width: 0 !important;
-                flex-shrink: 1 !important;
-            }
-            .stButton button,
-            div[data-testid="stHorizontalBlock"] > div > div > .stButton > button {
-                height: 17px !important;
-                min-height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
-            }
-            [data-testid="stSelectbox"] div[data-baseweb="select"],
-            [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 17px !important;
-                height: 17px !important;
-                font-size: 8px !important;
-                padding-left: 2px !important;
-                padding-right: 2px !important;
-            }
-            div[data-testid="stPills"],
-            div[data-testid="stPills"] button {
-                min-height: 17px !important;
-                height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
-                gap: 1px !important;
-            }
-        }
+        
         .sub-header-14 {
             font-size: 16px !important;
             font-weight: bold !important;
@@ -4910,59 +4864,8 @@ if app_mode == "📈 個股籌碼圖表":
         )
         if st.session_state.default_indicator_override:
             st.session_state["pills_ind"] = default_ind_val
-            st.session_state["pills_ind_mobile_dd"] = default_ind_val
             st.session_state.default_indicator_override = None
 
-        if "pills_ind_mobile_dd" not in st.session_state:
-            st.session_state["pills_ind_mobile_dd"] = default_ind_val
-
-        def _sync_mobile_ind_from_dd():
-            picked = st.session_state.get("pills_ind_mobile_dd", "組合")
-            if picked in INDICATOR_BUTTONS:
-                st.session_state["pills_ind"] = picked
-
-        def _sync_mobile_ind_from_pills():
-            picked_p = st.session_state.get("pills_ind")
-            if picked_p in INDICATOR_BUTTONS:
-                st.session_state["pills_ind_mobile_dd"] = picked_p
-
-        st.markdown(
-            """
-            <style>
-              .mobile-ind-dd-wrap { display: none; width: 100%; }
-              .desktop-ind-pills-wrap { display: block; width: 100%; }
-              @media (max-width: 768px) {
-                .mobile-ind-dd-wrap { display: block !important; }
-                .desktop-ind-pills-wrap { display: none !important; }
-                .mobile-ind-dd-wrap [data-testid="stSelectbox"] div[data-baseweb="select"],
-                .mobile-ind-dd-wrap [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                  min-height: 20px !important;
-                  height: 20px !important;
-                  font-size: 9px !important;
-                  font-weight: 800 !important;
-                  background-color: #161b22 !important;
-                  color: #00ffff !important;
-                  border-color: #00ffff !important;
-                  border-radius: 3px !important;
-                  padding: 0 3px !important;
-                }
-              }
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        st.markdown('<div class="mobile-ind-dd-wrap">', unsafe_allow_html=True)
-        st.selectbox(
-            "所顯示圖",
-            INDICATOR_BUTTONS,
-            key="pills_ind_mobile_dd",
-            label_visibility="collapsed",
-            on_change=_sync_mobile_ind_from_dd,
-        )
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="desktop-ind-pills-wrap">', unsafe_allow_html=True)
         selected_indicator = (
             st.pills(
                 "指標",
@@ -4971,14 +4874,9 @@ if app_mode == "📈 個股籌碼圖表":
                 selection_mode="single",
                 label_visibility="collapsed",
                 key="pills_ind",
-                on_change=_sync_mobile_ind_from_pills,
             )
             or "組合"
         )
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        if st.session_state.get("pills_ind_mobile_dd") in INDICATOR_BUTTONS:
-            selected_indicator = st.session_state["pills_ind_mobile_dd"]
 
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
