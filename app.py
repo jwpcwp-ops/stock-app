@@ -163,19 +163,34 @@ st.markdown(
             }
             [data-testid="stSelectbox"] div[data-baseweb="select"],
             [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-                min-height: 17px !important;
-                height: 17px !important;
+                min-height: 22px !important;
+                height: 22px !important;
+                font-size: 9px !important;
+                padding-left: 3px !important;
+                padding-right: 3px !important;
+            }
+            [data-testid="stMultiSelect"] div[data-baseweb="select"] {
+                min-height: 22px !important;
+                height: auto !important;
+                max-height: 34px !important;
+                overflow-y: auto !important;
+                font-size: 8.5px !important;
+                padding: 1px 2px !important;
+            }
+            [data-testid="stMultiSelect"] span[data-baseweb="tag"] {
+                height: 16px !important;
+                line-height: 14px !important;
                 font-size: 8px !important;
-                padding-left: 2px !important;
-                padding-right: 2px !important;
+                margin: 1px !important;
+                padding: 0 3px !important;
             }
             div[data-testid="stPills"],
             div[data-testid="stPills"] button {
-                min-height: 17px !important;
-                height: 17px !important;
-                line-height: 15px !important;
-                font-size: 7.5px !important;
-                padding: 0px 1px !important;
+                min-height: 20px !important;
+                height: 20px !important;
+                line-height: 18px !important;
+                font-size: 8.5px !important;
+                padding: 0px 2px !important;
                 gap: 1px !important;
             }
         }
@@ -2704,23 +2719,23 @@ def render_fundamental_tab_stock(
         )
         raw_p = zcq_data.get("periods") or []
         if raw_p:
-            show_cnt = min(8, len(raw_p))
+            show_cnt = min(6, len(raw_p))
             quarters = raw_p[-show_cnt:]
             gm_vals = _series_with_fallback(
                 (zcq_data.get("gm_pct") or [])[-show_cnt:],
-                [14.5, 14.8, 15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
+                [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
             )
             om_vals = _series_with_fallback(
                 (zcq_data.get("om_pct") or [])[-show_cnt:],
-                [7.5, 7.8, 8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
+                [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
             )
             rev_vals = _series_with_fallback(
                 (zcq_data.get("rev_m") or [])[-show_cnt:],
-                [11500, 12000, 12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
+                [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
             )
             eps_vals = _series_with_fallback(
                 (zcq_data.get("eps") or [])[-show_cnt:],
-                [0.75, 0.80, 0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
+                [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
             )
         else:
             quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
@@ -2820,21 +2835,13 @@ def render_fundamental_tab_stock(
                 fontsize=8.5,
                 fontweight="bold",
             )
-            ax.tick_params(axis="x", labelsize=6.2, colors="#FFFFFF")
-            ax.tick_params(axis="y", labelsize=7.0, colors="#FFFFFF")
-            ax.legend(
-                loc="best",
-                fontsize=6.8,
-                ncol=2,
-                facecolor="#111111",
-                edgecolor="#444444",
-                labelcolor="linecolor",
-            )
+            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
             ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
+
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
         payout_asc_vals = []
@@ -4850,6 +4857,22 @@ if app_mode == "📈 個股籌碼圖表":
 
     with third_row_cols[0]:
         ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
+        active_ma_defaults = [m for m in ma_items if st.session_state.ma_active_map.get(m, False)]
+        selected_ma_mobile = st.multiselect(
+            "均線多選",
+            options=ma_items,
+            default=active_ma_defaults,
+            placeholder="均線多選",
+            label_visibility="collapsed",
+            key="mobile_ma_multiselect",
+            help="手機版均線多選下拉選單（同步均線按鈕狀態）",
+        )
+        if selected_ma_mobile != active_ma_defaults:
+            chosen_set = set(selected_ma_mobile)
+            for m_key in ma_items:
+                st.session_state.ma_active_map[m_key] = (m_key in chosen_set)
+            st.rerun()
+
         ma_btn_cols = st.columns(len(ma_items), gap="small")
         for idx_m, m_key in enumerate(ma_items):
             with ma_btn_cols[idx_m]:
@@ -4912,6 +4935,13 @@ if app_mode == "📈 個股籌碼圖表":
             st.session_state["pills_ind"] = default_ind_val
             st.session_state.default_indicator_override = None
 
+        mobile_ind_choice = st.selectbox(
+            "指標下拉",
+            options=INDICATOR_BUTTONS,
+            index=INDICATOR_BUTTONS.index(default_ind_val) if default_ind_val in INDICATOR_BUTTONS else 1,
+            label_visibility="collapsed",
+            key="mobile_indicator_dropdown",
+        )
         selected_indicator = (
             st.pills(
                 "指標",
@@ -4921,6 +4951,7 @@ if app_mode == "📈 個股籌碼圖表":
                 label_visibility="collapsed",
                 key="pills_ind",
             )
+            or mobile_ind_choice
             or "組合"
         )
 
@@ -5753,28 +5784,29 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 2px 4px;
-          font-size: 8px;
-          line-height: 1.05;
-          min-width: 74px;
-          max-width: 88px;
-          border-radius: 4px;
+          padding: 4px 6px;
+          font-size: 11px;
+          line-height: 1.2;
+          min-width: 102px;
+          max-width: 132px;
+          border-radius: 5px;
         }}
         .v-hud-date {{
-          font-size: 8px;
-          margin-bottom: 1px;
-          padding-bottom: 1px;
+          font-size: 11px;
+          margin-bottom: 2px;
+          padding-bottom: 2px;
         }}
         .v-hud-row {{
-          gap: 2px;
+          gap: 3px;
         }}
         .v-hud-label,
         .v-hud-val {{
-          font-size: 8px;
+          font-size: 11px;
+          font-weight: bold;
         }}
         .v-hud-measure-row {{
-          margin-top: 1px;
-          padding-top: 1px;
+          margin-top: 2px;
+          padding-top: 2px;
         }}
       }}
       .v-hud-measure-row {{
