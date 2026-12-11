@@ -2769,21 +2769,51 @@ def render_fundamental_tab_stock(
                 quarters,
                 ds["val1"],
                 marker="o",
-                markersize=3,
+                markersize=3.5,
                 color="#00FF66",
                 linewidth=1.3,
                 label=ds["lbl1"],
             )
+            for xi, v1 in enumerate(ds["val1"]):
+                if v1 is not None and np.isfinite(v1):
+                    v1_txt = f"{v1:,.0f}" if "營收" in ds["title"] else f"{v1:.2f}"
+                    t1 = ax.annotate(
+                        v1_txt,
+                        (xi, v1),
+                        textcoords="offset points",
+                        xytext=(0, 5),
+                        ha="center",
+                        fontsize=6.8,
+                        fontweight="bold",
+                        color="#66FFB2",
+                    )
+                    t1.set_path_effects(get_bright_effect("#000000", 2.4))
+
             if ds["val2"]:
                 ax.plot(
                     quarters,
                     ds["val2"],
                     marker="s",
-                    markersize=3,
+                    markersize=3.5,
                     color="#00FFFF",
                     linewidth=1.3,
                     label=ds["lbl2"],
                 )
+                for xi, v2 in enumerate(ds["val2"]):
+                    if v2 is not None and np.isfinite(v2):
+                        v2_txt = f"{v2:.2f}"
+                        t2 = ax.annotate(
+                            v2_txt,
+                            (xi, v2),
+                            textcoords="offset points",
+                            xytext=(0, -10),
+                            ha="center",
+                            fontsize=6.8,
+                            fontweight="bold",
+                            color="#99FFFF",
+                        )
+                        t2.set_path_effects(get_bright_effect("#000000", 2.4))
+
             ax.set_title(
                 f"[{stock_id}] {ds['title']}",
                 color="white",
