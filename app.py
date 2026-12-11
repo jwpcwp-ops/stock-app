@@ -1490,15 +1490,18 @@ import glob
 import re
 from pathlib import Path
 
-FUND_VAL_CSV_REL_PARTS = ("股票應用程式", "資料", "基本面與估價總表.csv")
+FUND_VAL_CSV_REL_PARTS = ("data", "基本面與估價總表.csv")
 
 
 def _resolve_fund_val_csv_path():
     repo_root = Path(__file__).resolve().parent
     candidates = [
+        repo_root / "data" / "基本面與估價總表.csv",
         repo_root.joinpath(*FUND_VAL_CSV_REL_PARTS),
+        repo_root / "股票應用程式" / "資料" / "基本面與估價總表.csv",
         repo_root / "基本面與估價總表.csv",
         repo_root / "資料" / "基本面與估價總表.csv",
+        Path.cwd() / "data" / "基本面與估價總表.csv",
         Path.cwd().joinpath(*FUND_VAL_CSV_REL_PARTS),
         Path.cwd() / "基本面與估價總表.csv",
     ]
@@ -1517,7 +1520,7 @@ def _resolve_fund_val_csv_path():
         except Exception:
             continue
 
-    for pat in ["**/基本面與估價總表.csv", "基本面與估價總表.csv"]:
+    for pat in ["data/基本面與估價總表.csv", "**/基本面與估價總表.csv", "基本面與估價總表.csv"]:
         for p in glob.glob(pat, recursive=True):
             if os.path.isfile(p):
                 return p
@@ -1536,7 +1539,6 @@ def _clean_csv_numeric_cell(val, allow_negative=True):
     s = str(val).strip()
     if not s or s.lower() in {"nan", "none", "null", "n/a", "na", "-", "--", "---", "無", "無資料"}:
         return None
-    # 處理括號負數、百分比符號、千分位逗號、全形減號
     is_paren_neg = False
     if s.startswith("(") and s.endswith(")"):
         is_paren_neg = True
@@ -1600,7 +1602,6 @@ def load_fundamental_valuation_csv_map():
     if df_v is None or df_v.empty:
         return record_map
 
-    # 清理欄名前後空白與換行
     df_v.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_v.columns]
     norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
 
@@ -2703,12 +2704,24 @@ def render_fundamental_tab_stock(
         )
         raw_p = zcq_data.get("periods") or []
         if raw_p:
-            show_cnt = min(6, len(raw_p))
+            show_cnt = min(8, len(raw_p))
             quarters = raw_p[-show_cnt:]
-            gm_vals = _series_with_fallback((zcq_data.get("gm_pct") or [])[-show_cnt:], [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:])
-            om_vals = _series_with_fallback((zcq_data.get("om_pct") or [])[-show_cnt:], [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:])
-            rev_vals = _series_with_fallback((zcq_data.get("rev_m") or [])[-show_cnt:], [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:])
-            eps_vals = _series_with_fallback((zcq_data.get("eps") or [])[-show_cnt:], [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:])
+            gm_vals = _series_with_fallback(
+                (zcq_data.get("gm_pct") or [])[-show_cnt:],
+                [14.5, 14.8, 15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
+            )
+            om_vals = _series_with_fallback(
+                (zcq_data.get("om_pct") or [])[-show_cnt:],
+                [7.5, 7.8, 8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
+            )
+            rev_vals = _series_with_fallback(
+                (zcq_data.get("rev_m") or [])[-show_cnt:],
+                [11500, 12000, 12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
+            )
+            eps_vals = _series_with_fallback(
+                (zcq_data.get("eps") or [])[-show_cnt:],
+                [0.75, 0.80, 0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
+            )
         else:
             quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
             gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
@@ -2721,7 +2734,9 @@ def render_fundamental_tab_stock(
             if idx_r == 0 or rev_vals[idx_r - 1] == 0:
                 rev_qoq.append(0.0)
             else:
-                rev_qoq.append(round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2))
+                rev_qoq.append(
+                    round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2)
+                )
 
         data_sets = [
             {
@@ -2746,6 +2761,7 @@ def render_fundamental_tab_stock(
                 "lbl2": "",
             },
         ]
+
         plt.style.use("dark_background")
         for ds in data_sets:
             fig, ax = plt.subplots(figsize=(4.2, 1.55))
@@ -2753,36 +2769,72 @@ def render_fundamental_tab_stock(
                 quarters,
                 ds["val1"],
                 marker="o",
-                markersize=3,
+                markersize=3.5,
                 color="#00FF66",
                 linewidth=1.3,
                 label=ds["lbl1"],
             )
+            for xi, v1 in enumerate(ds["val1"]):
+                if v1 is not None and np.isfinite(v1):
+                    v1_txt = f"{v1:,.0f}" if "營收" in ds["title"] else f"{v1:.2f}"
+                    t1 = ax.annotate(
+                        v1_txt,
+                        (xi, v1),
+                        textcoords="offset points",
+                        xytext=(0, 5),
+                        ha="center",
+                        fontsize=6.8,
+                        fontweight="bold",
+                        color="#66FFB2",
+                    )
+                    t1.set_path_effects(get_bright_effect("#000000", 2.4))
+
             if ds["val2"]:
                 ax.plot(
                     quarters,
                     ds["val2"],
                     marker="s",
-                    markersize=3,
+                    markersize=3.5,
                     color="#00FFFF",
                     linewidth=1.3,
                     label=ds["lbl2"],
                 )
+                for xi, v2 in enumerate(ds["val2"]):
+                    if v2 is not None and np.isfinite(v2):
+                        v2_txt = f"{v2:.2f}"
+                        t2 = ax.annotate(
+                            v2_txt,
+                            (xi, v2),
+                            textcoords="offset points",
+                            xytext=(0, -10),
+                            ha="center",
+                            fontsize=6.8,
+                            fontweight="bold",
+                            color="#99FFFF",
+                        )
+                        t2.set_path_effects(get_bright_effect("#000000", 2.4))
+
             ax.set_title(
                 f"[{stock_id}] {ds['title']}",
                 color="white",
                 fontsize=8.5,
                 fontweight="bold",
             )
-            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+            ax.tick_params(axis="x", labelsize=6.2, colors="#FFFFFF")
+            ax.tick_params(axis="y", labelsize=7.0, colors="#FFFFFF")
+            ax.legend(
+                loc="best",
+                fontsize=6.8,
+                ncol=2,
+                facecolor="#111111",
+                edgecolor="#444444",
+                labelcolor="linecolor",
+            )
             ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
-        # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
-        # -----------------------------------------------------
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
         payout_asc_vals = []
@@ -2801,7 +2853,6 @@ def render_fundamental_tab_stock(
             else:
                 payout_asc_vals.append(np.nan)
 
-        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
         roe_asc_list = [
             (rq, float(r_pct))
             for rq, _, _, r_pct in reversed(roe_rows_calc)
@@ -2809,27 +2860,6 @@ def render_fundamental_tab_stock(
         roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
         roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
 
-        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
-        ax1_ext.plot(
-            roe_q_labels,
-            roe_q_values,
-            marker="o",
-            markersize=3.5,
-            color="#FF5555",
-            linewidth=1.4,
-            label="近四季ROE(%)",
-        )
-        for xi, yi in enumerate(roe_q_values):
-            ax1_ext.annotate(
-                f"{yi:.2f}%",
-                (xi, yi),
-                textcoords="offset points",
-                xytext=(0, 5),
-                ha="center",
-                fontsize=6.8,
-                color="#FF8888",
-            )
-        
         # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
@@ -2871,13 +2901,25 @@ def render_fundamental_tab_stock(
                     fontsize=6.8,
                     color="#FDE047",
                 )
-        ax2_div.set_title(f"[{stock_id}] 圖1. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
+        ax2_div.set_title(
+            f"[{stock_id}] 圖1. 股息 + 盈餘分配率",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
         ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
         h1, l1 = ax2_div.get_legend_handles_labels()
         h2, l2 = ax2_pay.get_legend_handles_labels()
-        ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
+        ax2_div.legend(
+            h1 + h2,
+            l1 + l2,
+            loc="best",
+            fontsize=6.5,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig2_div.tight_layout(pad=0.25)
         with st.expander("📊 圖1. 股息 + 盈餘分配率", expanded=False):
             st.pyplot(fig2_div, use_container_width=True)
@@ -2911,15 +2953,25 @@ def render_fundamental_tab_stock(
                         color="#FF66CC",
                     )
 
-        ax3_eps.set_title(f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax3_eps.set_title(
+            f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        ax3_eps.legend(
+            loc="best",
+            fontsize=6.8,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig3_eps.tight_layout(pad=0.25)
         with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
-        
+
         # 圖3：近4季 ROE 曲線圖
         fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
         ax4_roe.plot(
@@ -2941,10 +2993,20 @@ def render_fundamental_tab_stock(
                 fontsize=7.0,
                 color="#FF8888",
             )
-        ax4_roe.set_title(f"[{stock_id}] 圖3. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax4_roe.set_title(
+            f"[{stock_id}] 圖3. 近4季 ROE 曲線圖",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        ax4_roe.legend(
+            loc="best",
+            fontsize=6.8,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig4_roe.tight_layout(pad=0.25)
         with st.expander("📊 圖3. 近4季 ROE 曲線圖", expanded=False):
             st.pyplot(fig4_roe, use_container_width=True)
@@ -4848,8 +4910,59 @@ if app_mode == "📈 個股籌碼圖表":
         )
         if st.session_state.default_indicator_override:
             st.session_state["pills_ind"] = default_ind_val
+            st.session_state["pills_ind_mobile_dd"] = default_ind_val
             st.session_state.default_indicator_override = None
 
+        if "pills_ind_mobile_dd" not in st.session_state:
+            st.session_state["pills_ind_mobile_dd"] = default_ind_val
+
+        def _sync_mobile_ind_from_dd():
+            picked = st.session_state.get("pills_ind_mobile_dd", "組合")
+            if picked in INDICATOR_BUTTONS:
+                st.session_state["pills_ind"] = picked
+
+        def _sync_mobile_ind_from_pills():
+            picked_p = st.session_state.get("pills_ind")
+            if picked_p in INDICATOR_BUTTONS:
+                st.session_state["pills_ind_mobile_dd"] = picked_p
+
+        st.markdown(
+            """
+            <style>
+              .mobile-ind-dd-wrap { display: none; width: 100%; }
+              .desktop-ind-pills-wrap { display: block; width: 100%; }
+              @media (max-width: 768px) {
+                .mobile-ind-dd-wrap { display: block !important; }
+                .desktop-ind-pills-wrap { display: none !important; }
+                .mobile-ind-dd-wrap [data-testid="stSelectbox"] div[data-baseweb="select"],
+                .mobile-ind-dd-wrap [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+                  min-height: 20px !important;
+                  height: 20px !important;
+                  font-size: 9px !important;
+                  font-weight: 800 !important;
+                  background-color: #161b22 !important;
+                  color: #00ffff !important;
+                  border-color: #00ffff !important;
+                  border-radius: 3px !important;
+                  padding: 0 3px !important;
+                }
+              }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown('<div class="mobile-ind-dd-wrap">', unsafe_allow_html=True)
+        st.selectbox(
+            "所顯示圖",
+            INDICATOR_BUTTONS,
+            key="pills_ind_mobile_dd",
+            label_visibility="collapsed",
+            on_change=_sync_mobile_ind_from_dd,
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        st.markdown('<div class="desktop-ind-pills-wrap">', unsafe_allow_html=True)
         selected_indicator = (
             st.pills(
                 "指標",
@@ -4858,9 +4971,14 @@ if app_mode == "📈 個股籌碼圖表":
                 selection_mode="single",
                 label_visibility="collapsed",
                 key="pills_ind",
+                on_change=_sync_mobile_ind_from_pills,
             )
             or "組合"
         )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        if st.session_state.get("pills_ind_mobile_dd") in INDICATOR_BUTTONS:
+            selected_indicator = st.session_state["pills_ind_mobile_dd"]
 
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
@@ -5691,28 +5809,28 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 2px 4px;
-          font-size: 8px;
-          line-height: 1.05;
-          min-width: 74px;
-          max-width: 88px;
-          border-radius: 4px;
+          padding: 5px 8px;
+          font-size: 11px;
+          line-height: 1.24;
+          min-width: 112px;
+          max-width: 138px;
+          border-radius: 6px;
         }}
         .v-hud-date {{
-          font-size: 8px;
-          margin-bottom: 1px;
-          padding-bottom: 1px;
+          font-size: 11px;
+          margin-bottom: 2px;
+          padding-bottom: 2px;
         }}
         .v-hud-row {{
-          gap: 2px;
+          gap: 4px;
         }}
         .v-hud-label,
         .v-hud-val {{
-          font-size: 8px;
+          font-size: 11px;
         }}
         .v-hud-measure-row {{
-          margin-top: 1px;
-          padding-top: 1px;
+          margin-top: 2px;
+          padding-top: 2px;
         }}
       }}
       .v-hud-measure-row {{
@@ -6207,7 +6325,7 @@ if app_mode == "📈 個股籌碼圖表":
             ctx.font = FONT_SM;
             const lw = ctx.measureText(ancLbl).width + 10;
             const lh = 16;
-            const hudApproxRight = plotLeft + 114;
+            const hudApproxRight = plotLeft + 146;
             const minAncY = (b.top + b.height * (ax1TopFrac + 0.014)) + 38 + 205;
             const drawAncX = (ancY < minAncY) ? Math.max(plotLeft + 122, hudApproxRight + 8) : (plotLeft + 122);
             const drawAncY = Math.max(kTop + 2, ancY - lh - 2);
