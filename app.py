@@ -1490,15 +1490,18 @@ import glob
 import re
 from pathlib import Path
 
-FUND_VAL_CSV_REL_PARTS = ("股票應用程式", "資料", "基本面與估價總表.csv")
+FUND_VAL_CSV_REL_PARTS = ("data", "基本面與估價總表.csv")
 
 
 def _resolve_fund_val_csv_path():
     repo_root = Path(__file__).resolve().parent
     candidates = [
+        repo_root / "data" / "基本面與估價總表.csv",
         repo_root.joinpath(*FUND_VAL_CSV_REL_PARTS),
+        repo_root / "股票應用程式" / "資料" / "基本面與估價總表.csv",
         repo_root / "基本面與估價總表.csv",
         repo_root / "資料" / "基本面與估價總表.csv",
+        Path.cwd() / "data" / "基本面與估價總表.csv",
         Path.cwd().joinpath(*FUND_VAL_CSV_REL_PARTS),
         Path.cwd() / "基本面與估價總表.csv",
     ]
@@ -1517,7 +1520,7 @@ def _resolve_fund_val_csv_path():
         except Exception:
             continue
 
-    for pat in ["**/基本面與估價總表.csv", "基本面與估價總表.csv"]:
+    for pat in ["data/基本面與估價總表.csv", "**/基本面與估價總表.csv", "基本面與估價總表.csv"]:
         for p in glob.glob(pat, recursive=True):
             if os.path.isfile(p):
                 return p
@@ -1536,7 +1539,6 @@ def _clean_csv_numeric_cell(val, allow_negative=True):
     s = str(val).strip()
     if not s or s.lower() in {"nan", "none", "null", "n/a", "na", "-", "--", "---", "無", "無資料"}:
         return None
-    # 處理括號負數、百分比符號、千分位逗號、全形減號
     is_paren_neg = False
     if s.startswith("(") and s.endswith(")"):
         is_paren_neg = True
@@ -1600,7 +1602,6 @@ def load_fundamental_valuation_csv_map():
     if df_v is None or df_v.empty:
         return record_map
 
-    # 清理欄名前後空白與換行
     df_v.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_v.columns]
     norm_cols = {"".join(str(c).split()): c for c in df_v.columns}
 
@@ -2705,10 +2706,22 @@ def render_fundamental_tab_stock(
         if raw_p:
             show_cnt = min(6, len(raw_p))
             quarters = raw_p[-show_cnt:]
-            gm_vals = _series_with_fallback((zcq_data.get("gm_pct") or [])[-show_cnt:], [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:])
-            om_vals = _series_with_fallback((zcq_data.get("om_pct") or [])[-show_cnt:], [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:])
-            rev_vals = _series_with_fallback((zcq_data.get("rev_m") or [])[-show_cnt:], [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:])
-            eps_vals = _series_with_fallback((zcq_data.get("eps") or [])[-show_cnt:], [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:])
+            gm_vals = _series_with_fallback(
+                (zcq_data.get("gm_pct") or [])[-show_cnt:],
+                [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
+            )
+            om_vals = _series_with_fallback(
+                (zcq_data.get("om_pct") or [])[-show_cnt:],
+                [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
+            )
+            rev_vals = _series_with_fallback(
+                (zcq_data.get("rev_m") or [])[-show_cnt:],
+                [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
+            )
+            eps_vals = _series_with_fallback(
+                (zcq_data.get("eps") or [])[-show_cnt:],
+                [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
+            )
         else:
             quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
             gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
@@ -2721,7 +2734,9 @@ def render_fundamental_tab_stock(
             if idx_r == 0 or rev_vals[idx_r - 1] == 0:
                 rev_qoq.append(0.0)
             else:
-                rev_qoq.append(round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2))
+                rev_qoq.append(
+                    round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2)
+                )
 
         data_sets = [
             {
@@ -2746,6 +2761,7 @@ def render_fundamental_tab_stock(
                 "lbl2": "",
             },
         ]
+
         plt.style.use("dark_background")
         for ds in data_sets:
             fig, ax = plt.subplots(figsize=(4.2, 1.55))
@@ -2780,9 +2796,7 @@ def render_fundamental_tab_stock(
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
-        # -----------------------------------------------------
-        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
-        # -----------------------------------------------------
+
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
         payout_asc_vals = []
@@ -2801,7 +2815,6 @@ def render_fundamental_tab_stock(
             else:
                 payout_asc_vals.append(np.nan)
 
-        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
         roe_asc_list = [
             (rq, float(r_pct))
             for rq, _, _, r_pct in reversed(roe_rows_calc)
@@ -2809,27 +2822,6 @@ def render_fundamental_tab_stock(
         roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
         roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
 
-        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
-        ax1_ext.plot(
-            roe_q_labels,
-            roe_q_values,
-            marker="o",
-            markersize=3.5,
-            color="#FF5555",
-            linewidth=1.4,
-            label="近四季ROE(%)",
-        )
-        for xi, yi in enumerate(roe_q_values):
-            ax1_ext.annotate(
-                f"{yi:.2f}%",
-                (xi, yi),
-                textcoords="offset points",
-                xytext=(0, 5),
-                ha="center",
-                fontsize=6.8,
-                color="#FF8888",
-            )
-        
         # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
@@ -2871,13 +2863,25 @@ def render_fundamental_tab_stock(
                     fontsize=6.8,
                     color="#FDE047",
                 )
-        ax2_div.set_title(f"[{stock_id}] 圖1. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
+        ax2_div.set_title(
+            f"[{stock_id}] 圖1. 股息 + 盈餘分配率",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
         ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
         h1, l1 = ax2_div.get_legend_handles_labels()
         h2, l2 = ax2_pay.get_legend_handles_labels()
-        ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
+        ax2_div.legend(
+            h1 + h2,
+            l1 + l2,
+            loc="best",
+            fontsize=6.5,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig2_div.tight_layout(pad=0.25)
         with st.expander("📊 圖1. 股息 + 盈餘分配率", expanded=False):
             st.pyplot(fig2_div, use_container_width=True)
@@ -2911,15 +2915,25 @@ def render_fundamental_tab_stock(
                         color="#FF66CC",
                     )
 
-        ax3_eps.set_title(f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax3_eps.set_title(
+            f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        ax3_eps.legend(
+            loc="best",
+            fontsize=6.8,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig3_eps.tight_layout(pad=0.25)
         with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
             st.pyplot(fig3_eps, use_container_width=True)
         plt.close(fig3_eps)
-        
+
         # 圖3：近4季 ROE 曲線圖
         fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
         ax4_roe.plot(
@@ -2941,10 +2955,20 @@ def render_fundamental_tab_stock(
                 fontsize=7.0,
                 color="#FF8888",
             )
-        ax4_roe.set_title(f"[{stock_id}] 圖3. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax4_roe.set_title(
+            f"[{stock_id}] 圖3. 近4季 ROE 曲線圖",
+            color="white",
+            fontsize=8.5,
+            fontweight="bold",
+        )
         ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
         ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        ax4_roe.legend(
+            loc="best",
+            fontsize=6.8,
+            facecolor="#111111",
+            edgecolor="#444444",
+        )
         fig4_roe.tight_layout(pad=0.25)
         with st.expander("📊 圖3. 近4季 ROE 曲線圖", expanded=False):
             st.pyplot(fig4_roe, use_container_width=True)
