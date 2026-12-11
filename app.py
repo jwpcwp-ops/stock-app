@@ -4508,7 +4508,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 80,  # 開啟時預設顯示的K線天數
+    "k_bars_count": 100,  # 開啟時預設顯示的K線天數
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -4675,9 +4675,9 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
     )
 
 # ---------------------------------------------------------
-# 8. 頂部導航列（第一排：1.選單 2.PgUp PgDn 25s翻閱 3.K線圖 4.(選股策略、大戶明細、基本面) 下拉閉合）
+# 8. 頂部導航列（含股票選單、PgUp / PgDn、20秒自動翻閱停住按鈕）
 # ---------------------------------------------------------
-top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.15, 1.45])
+top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
 
 with top_cols[0]:
     if st.session_state.selected_index >= len(stock_options):
@@ -4737,36 +4737,18 @@ with top_cols[4]:
         key="select_period_dropdown_top",
     )
 
-with top_cols[5]:
-    if st.button("📈 K線圖", use_container_width=True, key="top_go_chart"):
-        st.session_state.auto_flip_active = False
-        st.session_state.app_mode_state = "📈 個股籌碼圖表"
-        st.rerun()
-
-with top_cols[6]:
-    extra_mode_options = ["📂 切換分頁...", "⚡ 選股策略", "📋 大戶明細", "📊 基本面"]
-    extra_mode_map = {
-        "⚡ 選股策略": "⚡ 9大策略選股",
-        "📋 大戶明細": "📋 大戶總表",
-        "📊 基本面": "📊 基本面與圖表",
-    }
-    cur_extra_idx = 0
-    cur_mode_val = st.session_state.get("app_mode_state", "📈 個股籌碼圖表")
-    for k_lbl, m_val in extra_mode_map.items():
-        if cur_mode_val == m_val:
-            cur_extra_idx = extra_mode_options.index(k_lbl)
-            break
-    picked_extra = st.selectbox(
-        "其他分頁",
-        extra_mode_options,
-        index=cur_extra_idx,
-        label_visibility="collapsed",
-        key="top_extra_mode_select",
-    )
-    if picked_extra in extra_mode_map and st.session_state.app_mode_state != extra_mode_map[picked_extra]:
-        st.session_state.auto_flip_active = False
-        st.session_state.app_mode_state = extra_mode_map[picked_extra]
-        st.rerun()
+nav_items = [
+    ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
+    ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
+    ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
+    ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
+]
+for nav_label, target_mode, nav_key, col_idx in nav_items:
+    with top_cols[col_idx]:
+        if st.button(nav_label, use_container_width=True, key=nav_key):
+            st.session_state.auto_flip_active = False
+            st.session_state.app_mode_state = target_mode
+            st.rerun()
 
 # ★【自動翻閱秒數設定區 - 實際計時參數】★ 這裡傳入實際翻閱間隔（秒）
 st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS  # <--- 確保實際計時同步為 20 秒
@@ -4802,32 +4784,61 @@ if app_mode != "📈 個股籌碼圖表":
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
 if app_mode == "📈 個股籌碼圖表":
-    # 第二排：1.均線(10 20 35 60 120 200)下拉 2.(分割 布林 波段 組合 組合1~3)閉合 3.(120 250 500 +縮 最新 Q/T說明)閉合
-    third_row_cols = st.columns([1.05, 1.15, 1.35])
+    third_row_cols = st.columns([1.02, 0.92, 1.26])
 
     with third_row_cols[0]:
-        ma_dd_options = ["均線:60(預設)", "MA 10", "MA 20", "MA 35", "MA 60", "MA 120", "MA 200"]
-        ma_dd_key_map = {
-            "MA 10": "10",
-            "MA 20": "20",
-            "MA 35": "35",
-            "MA 60": "60",
-            "MA 120": "120",
-            "MA 200": "200",
-        }
-        picked_ma = st.selectbox(
-            "均線選單",
-            ma_dd_options,
-            index=0,
-            label_visibility="collapsed",
-            key="ma_dropdown_select",
+        ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
+        ma_btn_cols = st.columns(len(ma_items), gap="small")
+        for idx_m, m_key in enumerate(ma_items):
+            with ma_btn_cols[idx_m]:
+                if st.button(
+                    m_key, key=f"ma_toggle_{m_key}", use_container_width=True
+                ):
+                    st.session_state.ma_active_map[m_key] = (
+                        not st.session_state.ma_active_map.get(m_key, False)
+                    )
+                    st.rerun()
+
+        active_css_rules = []
+        for m_key in ma_items:
+            active_flag = st.session_state.ma_active_map.get(m_key, False)
+            line_col = MA_COLOR_MAP.get(m_key, "#00FFFF")
+            btn_sel = (
+                f"div.st-key-ma_toggle_{m_key} button,"
+                f" div[data-testid='stHorizontalBlock'] div.st-key-ma_toggle_{m_key}"
+                " button"
+            )
+            if active_flag:
+                active_css_rules.append(
+                    f"""
+                    {btn_sel} {{
+                        background-color: {line_col} !important;
+                        color: #000000 !important;
+                        border: 1px solid #ffffff !important;
+                        font-weight: bold !important;
+                        box-shadow: 0 0 4px {line_col} !important;
+                        padding: 1px 1px !important;
+                        font-size: 8.5px !important;
+                    }}
+                    """
+                )
+            else:
+                active_css_rules.append(
+                    f"""
+                    {btn_sel} {{
+                        background-color: #181c22 !important;
+                        color: #b8c4d0 !important;
+                        border: 1px solid #3d4a5a !important;
+                        font-weight: bold !important;
+                        box-shadow: none !important;
+                        padding: 1px 1px !important;
+                        font-size: 8.5px !important;
+                    }}
+                    """
+                )
+        st.markdown(
+            f"<style>{''.join(active_css_rules)}</style>", unsafe_allow_html=True
         )
-        if picked_ma in ma_dd_key_map:
-            m_target = ma_dd_key_map[picked_ma]
-            cur_flag = bool(st.session_state.ma_active_map.get(m_target, False))
-            st.session_state.ma_active_map[m_target] = not cur_flag
-            st.session_state["ma_dropdown_select"] = "均線:60(預設)"
-            st.rerun()
 
     with third_row_cols[1]:
         default_ind_val = (
@@ -4836,79 +4847,104 @@ if app_mode == "📈 個股籌碼圖表":
             else "組合"
         )
         if st.session_state.default_indicator_override:
-            st.session_state["ind_dropdown_select"] = default_ind_val
+            st.session_state["pills_ind"] = default_ind_val
             st.session_state.default_indicator_override = None
 
-        ind_combo_options = [
-            "指標:組合(閉合)",
-            "分割",
-            "布林",
-            "波段",
-            "組合",
-            "組合1",
-            "組合2",
-            "組合3",
-        ]
-        # Filter to options that exist in INDICATOR_BUTTONS while keeping requested labels
-        valid_ind_opts = ["指標:組合(閉合)"] + [x for x in ["分割", "布林", "波段", "組合", "組合1", "組合2", "組合3"] if x in INDICATOR_BUTTONS]
-        picked_ind = st.selectbox(
-            "指標組合",
-            valid_ind_opts,
-            index=0,
-            label_visibility="collapsed",
-            key="ind_dropdown_select",
+        selected_indicator = (
+            st.pills(
+                "指標",
+                INDICATOR_BUTTONS,
+                default=default_ind_val,
+                selection_mode="single",
+                label_visibility="collapsed",
+                key="pills_ind",
+            )
+            or "組合"
         )
-        if picked_ind != "指標:組合(閉合)" and picked_ind in INDICATOR_BUTTONS:
-            selected_indicator = picked_ind
-            st.session_state["pills_ind"] = picked_ind
-        else:
-            selected_indicator = default_ind_val
 
     with third_row_cols[2]:
         pan_cur = int(st.session_state.get("k_pan_offset", 0))
         pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-        pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
-        k_ctrl_options = [
-            f"K線:{st.session_state.k_bars_count}{pan_badge}(閉合)",
-            "120",
-            "250",
-            "500",
-            "+擴",
-            "縮",
-            "←平",
-            "平→",
-            "最新",
-            "💡 關閉說明" if bool(st.session_state.show_qt_guide) else "💡 Q/T說明",
-        ]
-        picked_k_ctrl = st.selectbox(
-            "K線控制",
-            k_ctrl_options,
-            index=0,
-            label_visibility="collapsed",
-            key="k_bars_dropdown_select",
-        )
-        if picked_k_ctrl in ("120", "250", "500"):
-            st.session_state.k_bars_count = int(picked_k_ctrl)
-            st.session_state.k_pan_offset = 0
-            st.rerun()
-        elif picked_k_ctrl == "+擴":
-            st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, +1)
-            st.rerun()
-        elif picked_k_ctrl == "縮":
-            st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, -1)
-            st.rerun()
-        elif picked_k_ctrl == "←平":
-            st.session_state.k_pan_offset = pan_cur + pan_step
-            st.rerun()
-        elif picked_k_ctrl == "平→":
-            st.session_state.k_pan_offset = max(0, pan_cur - pan_step)
-            st.rerun()
-        elif picked_k_ctrl == "最新":
-            st.session_state.k_pan_offset = 0
-            st.rerun()
-        elif picked_k_ctrl in ("💡 Q/T說明", "💡 關閉說明"):
-            st.session_state.show_qt_guide = not bool(st.session_state.show_qt_guide)
-            st.rerun()
+        row_bar_cols = st.columns([0.44, 0.44, 0.44, 0.42, 0.42, 0.42, 0.42, 0.52, 0.68, 0.86])
+        for p_idx, p_val in enumerate([120, 250, 500]):
+            with row_bar_cols[p_idx]:
+                is_cur = st.session_state.k_bars_count == p_val
+                if st.button(
+                    str(p_val), key=f"btn_preset_{p_val}", use_container_width=True
+                ):
+                    st.session_state.k_bars_count = p_val
+                    st.session_state.k_pan_offset = 0
+                    st.rerun()
+                if is_cur:
+                    st.markdown(
+                        f"<style>div.st-key-btn_preset_{p_val} button {{"
+                        " background-color:#00ffff !important; color:#000000"
+                        " !important; border:1px solid #ffffff !important;"
+                        " font-weight:bold !important; }}</style>",
+                        unsafe_allow_html=True,
+                    )
+
+        with row_bar_cols[3]:
+            if st.button("↓縮", key="btn_zoom_in_bars", use_container_width=True, help="縮小顯示K線根數"):
+                st.session_state.k_bars_count = step_feihu_bars(
+                    st.session_state.k_bars_count, -1
+                )
+                st.rerun()
+
+        with row_bar_cols[4]:
+            if st.button("↑擴", key="btn_zoom_out_bars", use_container_width=True, help="放大顯示K線根數"):
+                st.session_state.k_bars_count = step_feihu_bars(
+                    st.session_state.k_bars_count, +1
+                )
+                st.rerun()
+
+        with row_bar_cols[5]:
+            if st.button("←平", key="btn_pan_left", use_container_width=True, help="向左平移查看較早K線（亦可於圖表按 Shift+左/右 或拖曳）"):
+                st.session_state.k_pan_offset = pan_cur + pan_step
+                st.rerun()
+
+        with row_bar_cols[6]:
+            if st.button("平→", key="btn_pan_right", use_container_width=True, help="向右平移靠近最新K線"):
+                st.session_state.k_pan_offset = max(0, pan_cur - pan_step)
+                st.rerun()
+
+        with row_bar_cols[7]:
+            is_latest = pan_cur <= 0
+            if st.button("最新", key="btn_pan_reset", use_container_width=True, help="回到最新K線"):
+                st.session_state.k_pan_offset = 0
+                st.rerun()
+            if not is_latest:
+                st.markdown(
+                    "<style>div.st-key-btn_pan_reset button {"
+                    " background-color:#FFFF00 !important; color:#000000"
+                    " !important; border:1px solid #FFFFFF !important;"
+                    " font-weight:bold !important; }}</style>",
+                    unsafe_allow_html=True,
+                )
+
+        with row_bar_cols[8]:
+            qt_guide_on = bool(st.session_state.show_qt_guide)
+            qt_btn_lbl = "💡 關閉說明" if qt_guide_on else "💡 Q/T 說明"
+            if st.button(qt_btn_lbl, key="btn_toggle_qt_guide", use_container_width=True):
+                st.session_state.show_qt_guide = not qt_guide_on
+                st.rerun()
+            if qt_guide_on:
+                st.markdown(
+                    "<style>div.st-key-btn_toggle_qt_guide button {"
+                    " background-color:#00FFFF !important; color:#000000"
+                    " !important; border:1px solid #FFFFFF !important;"
+                    " font-weight:bold !important; }}</style>",
+                    unsafe_allow_html=True,
+                )
+
+        with row_bar_cols[9]:
+            pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
+            st.markdown(
+                f"<div style='width:100%; color:#00FFFF; font-size:9.8px; font-weight:bold;"
+                f" text-align:right; padding-right:4px; line-height:21px; height:21px;"
+                f" white-space:nowrap; overflow:visible; box-sizing:border-box;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
+                unsafe_allow_html=True,
+            )
 
     if st.session_state.show_qt_guide:
         st.markdown(
@@ -5655,28 +5691,28 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 5px 8px;
-          font-size: 11.5px;
-          line-height: 1.24;
-          min-width: 112px;
-          max-width: 142px;
-          border-radius: 6px;
+          padding: 2px 4px;
+          font-size: 8px;
+          line-height: 1.05;
+          min-width: 74px;
+          max-width: 88px;
+          border-radius: 4px;
         }}
         .v-hud-date {{
-          font-size: 12px;
-          margin-bottom: 2px;
-          padding-bottom: 2px;
+          font-size: 8px;
+          margin-bottom: 1px;
+          padding-bottom: 1px;
         }}
         .v-hud-row {{
-          gap: 4px;
+          gap: 2px;
         }}
         .v-hud-label,
         .v-hud-val {{
-          font-size: 11.5px;
+          font-size: 8px;
         }}
         .v-hud-measure-row {{
-          margin-top: 2px;
-          padding-top: 2px;
+          margin-top: 1px;
+          padding-top: 1px;
         }}
       }}
       .v-hud-measure-row {{
