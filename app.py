@@ -2704,23 +2704,23 @@ def render_fundamental_tab_stock(
         )
         raw_p = zcq_data.get("periods") or []
         if raw_p:
-            show_cnt = min(6, len(raw_p))
+            show_cnt = min(8, len(raw_p))
             quarters = raw_p[-show_cnt:]
             gm_vals = _series_with_fallback(
                 (zcq_data.get("gm_pct") or [])[-show_cnt:],
-                [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
+                [14.5, 14.8, 15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:],
             )
             om_vals = _series_with_fallback(
                 (zcq_data.get("om_pct") or [])[-show_cnt:],
-                [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
+                [7.5, 7.8, 8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:],
             )
             rev_vals = _series_with_fallback(
                 (zcq_data.get("rev_m") or [])[-show_cnt:],
-                [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
+                [11500, 12000, 12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:],
             )
             eps_vals = _series_with_fallback(
                 (zcq_data.get("eps") or [])[-show_cnt:],
-                [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
+                [0.75, 0.80, 0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:],
             )
         else:
             quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
@@ -2820,13 +2820,21 @@ def render_fundamental_tab_stock(
                 fontsize=8.5,
                 fontweight="bold",
             )
-            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+            ax.tick_params(axis="x", labelsize=6.2, colors="#FFFFFF")
+            ax.tick_params(axis="y", labelsize=7.0, colors="#FFFFFF")
+            ax.legend(
+                loc="best",
+                fontsize=6.8,
+                ncol=2,
+                facecolor="#111111",
+                edgecolor="#444444",
+                labelcolor="linecolor",
+            )
             ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
             fig.tight_layout(pad=0.25)
             with st.expander(f"📊 {ds['title']}", expanded=False):
                 st.pyplot(fig, use_container_width=True)
             plt.close(fig)
-
         yr_asc = list(reversed(yr_cols))
         div_asc_vals = []
         payout_asc_vals = []
