@@ -14,7 +14,7 @@ import os
 import ssl
 import urllib.request
 import certifi
-import matplotlib.font_manager as fmst.header("...K線圖...")
+import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
 import numpy as np
@@ -768,7 +768,7 @@ def _jump_to_chart_with_code(picked_code, picked_name=""):
         st.session_state.selected_index = 0
     st.session_state.stock_select_version += 1
     st.session_state.default_indicator_override = "組合2"
-    st.session_state.app_mode_state = "📈 K線圖"
+    st.session_state.app_mode_state = "📈 個股籌碼圖表"
     try:
         st.query_params["stock_idx"] = str(st.session_state.selected_index)
     except Exception:
@@ -4904,7 +4904,7 @@ DEFAULTS = {
     "selected_index": 0,
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
-    "app_mode_state": "📈 K線圖",
+    "app_mode_state": "📈 個股籌碼圖表",
     "k_bars_count": 80 if IS_MOBILE_UI else 100,  # 手機預設80根、桌機維持100根
     "mobile_k_inited": IS_MOBILE_UI,
     "screened_results": [],
@@ -5176,7 +5176,7 @@ if IS_MOBILE_UI:
 
     with m_row1[4]:
         mode_short_map = {
-            "📈 K線圖": "📈 K線圖",
+            "📈 個股籌碼圖表": "📈 K線圖",
             "⚡ 9大策略選股": "⚡ 策略",
             "📋 大戶總表": "📋 明細",
             "📊 基本面與圖表": "📊 基本面",
@@ -5184,7 +5184,7 @@ if IS_MOBILE_UI:
         cur_m_lbl = mode_short_map.get(st.session_state.app_mode_state, "📈 K線圖")
         with st.popover(cur_m_lbl, use_container_width=True):
             for nav_label, target_mode, m_nav_key in [
-                ("📈 K 線 圖", "📈 K線圖", "m_go_chart"),
+                ("📈 K 線 圖", "📈 個股籌碼圖表", "m_go_chart"),
                 ("⚡ 選股策略", "⚡ 9大策略選股", "m_go_strat"),
                 ("📋 大戶明細", "📋 大戶總表", "m_go_table"),
                 ("📊 基本面", "📊 基本面與圖表", "m_go_fund"),
@@ -5252,7 +5252,7 @@ else:
         )
 
     nav_items = [
-        ("📈 K 線 圖", "📈 K線圖", "top_go_chart", 5),
+        ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
         ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
         ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
         ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
@@ -5273,7 +5273,7 @@ mount_keyboard_and_auto_flip(
 
 app_mode = st.session_state.app_mode_state
 
-if app_mode != "📈 K線圖":
+if app_mode != "📈 個股籌碼圖表":
     st.markdown(
         """
         <style>
@@ -5294,9 +5294,9 @@ if app_mode != "📈 K線圖":
     )
 
 # =========================================================
-# 分頁一：📈 K線圖
+# 分頁一：📈 個股籌碼圖表
 # =========================================================
-if app_mode == "📈 K線圖":
+if app_mode == "📈 個股籌碼圖表":
     default_ind_val = (
         st.session_state.default_indicator_override
         if st.session_state.default_indicator_override in INDICATOR_BUTTONS
@@ -7584,14 +7584,14 @@ elif app_mode == "⚡ 9大策略選股":
             nav_col1, nav_col2, nav_col3 = st.columns(3)
             with nav_col1:
                 if st.button(
-                    "📈 1. 直達K線圖",
+                    "📈 1. 直達個股籌碼圖表",
                     key="go_chart_from_strat",
                     use_container_width=True,
                 ):
                     if matched_idx != -1:
                         st.session_state.selected_index = matched_idx
                         st.session_state.stock_select_version += 1
-                    st.session_state.app_mode_state = "📈 K線圖"
+                    st.session_state.app_mode_state = "📈 個股籌碼圖表"
                     st.rerun()
             with nav_col2:
                 if st.button(
@@ -7676,7 +7676,7 @@ elif app_mode == "📋 大戶總表":
         df_chip_res = pd.DataFrame(st.session_state.screened_results)
         st.markdown(
             f'<div style="color:#4ADE80; font-size:13px; font-weight:bold; margin:4px 0 4px 0;">'
-            f'✅ 共選出前 {len(df_chip_res)} 檔（點股票列直達「K線圖」，或點右側「神秘金字塔」看趨勢圖）：</div>',
+            f'✅ 共選出前 {len(df_chip_res)} 檔（點股票列直達「個股籌碼圖表」，或點右側「神秘金字塔」看趨勢圖）：</div>',
             unsafe_allow_html=True,
         )
         chip_tbl_h = min(38 + len(df_chip_res) * 35, 260)
