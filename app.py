@@ -2159,7 +2159,6 @@ def render_fundamental_tab_stock(
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 4px;
           }}
           .rpe-title span {{
             color: #ec4899;
@@ -2171,7 +2170,6 @@ def render_fundamental_tab_stock(
             border-radius: 4px;
             color: #ffffff;
             background-color: {tier_info["color"]};
-            white-space: nowrap;
           }}
           .rpe-tbl {{
             width: 100%;
@@ -2186,33 +2184,6 @@ def render_fundamental_tab_stock(
             padding: 3px 3px;
             line-height: 1.2;
             white-space: nowrap;
-          }}
-          @media (max-width: 820px) {{
-            .rpe-wrap {{
-              padding: 3px 4px;
-              border-radius: 4px;
-              margin-bottom: 2px;
-            }}
-            .rpe-title {{
-              font-size: 9.2px;
-              letter-spacing: 0;
-              margin-bottom: 2px;
-            }}
-            .rpe-badge {{
-              font-size: 7.5px;
-              padding: 1px 3px;
-              border-radius: 3px;
-            }}
-            .rpe-tbl {{
-              font-size: 7.5px;
-            }}
-            .rpe-tbl td {{
-              padding: 1.5px 1px;
-              line-height: 1.12;
-            }}
-            .rpe-white {{
-              font-size: 8px !important;
-            }}
           }}
           .rpe-top-lbl {{
             background-color: #ffffff;
@@ -2380,25 +2351,7 @@ def render_fundamental_tab_stock(
           </table>
         </div>
         """
-        if IS_MOBILE_UI:
-            st.markdown(
-                """
-                <style>
-                  div[data-testid="stHorizontalBlock"]:has(.rpe-wrap) {
-                    flex-direction: row !important;
-                    flex-wrap: nowrap !important;
-                    gap: 4px !important;
-                  }
-                  div[data-testid="stHorizontalBlock"]:has(.rpe-wrap) > div {
-                    flex: 1 1 50% !important;
-                    min-width: 0 !important;
-                    padding: 0 !important;
-                  }
-                </style>
-                """,
-                unsafe_allow_html=True,
-            )
-        dual_pe_c1, dual_pe_c2 = st.columns(2, gap="small" if IS_MOBILE_UI else "medium")
+        dual_pe_c1, dual_pe_c2 = st.columns(2)
         with dual_pe_c1:
             st.markdown(rolling_pe_html, unsafe_allow_html=True)
         with dual_pe_c2:
