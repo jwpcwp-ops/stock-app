@@ -2941,7 +2941,7 @@ def render_fundamental_tab_stock(
     <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
