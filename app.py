@@ -2136,6 +2136,300 @@ def render_fundamental_tab_stock(
         r_tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
         r_gap_str = "--"
 
+    if IS_MOBILE_UI:
+        mobile_dual_pe_html = f"""<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {{
+    --bg-card: #ffffff;
+    --border-soft: #cbd5e1;
+    --border-grid: #d9e1ec;
+    --text-main: #1e293b;
+    --accent-blue: #1d6fd8;
+    --accent-pink: #d91b8d;
+    --highlight-yellow: #ffff00;
+    --badge-amber: #b47b00;
+    --row-tint-blue: #eef3fb;
+    --row-tint-peach: #fcece2;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    padding: 4px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background-color: transparent;
+    color: var(--text-main);
+  }}
+  .mobile-tab-bar {{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-bottom: 6px;
+  }}
+  .mobile-tab-btn {{
+    border: 1px solid #94a3b8;
+    background: #f8fafc;
+    color: #0f172a;
+    padding: 5px 4px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.2;
+  }}
+  .mobile-tab-btn.active {{
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+  }}
+  .valuation-wrapper {{
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+    border-bottom: 2px solid #1b36ff;
+    padding-bottom: 5px;
+  }}
+  .valuation-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 5px 6px;
+    min-width: 0;
+  }}
+  .valuation-card.mobile-hidden {{
+    display: none;
+  }}
+  .card-header {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-bottom: 4px;
+    flex-wrap: nowrap;
+  }}
+  .card-title {{
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--accent-blue);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .card-title .pink {{
+    color: var(--accent-pink);
+  }}
+  .status-badge {{
+    background: var(--badge-amber);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }}
+  .val-table {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 10.5px;
+    text-align: center;
+  }}
+  .val-table th,
+  .val-table td {{
+    border: 1px solid var(--border-grid);
+    padding: 3px 1px;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .row-header-blue td {{
+    background: var(--row-tint-blue);
+    font-weight: 700;
+  }}
+  .row-peach td {{
+    background: var(--row-tint-peach);
+  }}
+  .hl-yellow {{
+    background: var(--highlight-yellow) !important;
+    font-weight: 800;
+    color: #000000;
+  }}
+  .txt-blue {{
+    color: var(--accent-blue);
+    font-weight: 700;
+  }}
+</style>
+</head>
+<body>
+  <div class="mobile-tab-bar" id="mobileTabBar">
+    <button type="button" class="mobile-tab-btn active" data-target="all">雙表縮小顯示</button>
+    <button type="button" class="mobile-tab-btn" data-target="known">已知本益比</button>
+    <button type="button" class="mobile-tab-btn" data-target="forecast">預估EPS本益比</button>
+  </div>
+  <section class="valuation-wrapper" id="valuationWrapper">
+    <article class="valuation-card" data-table-key="known">
+      <div class="card-header">
+        <h2 class="card-title">近4季EPS*<span class="pink">滾動式</span>本益比(已知)</h2>
+        <span class="status-badge" style="background-color:{tier_info["color"]};">{tier_info["tier"]} | 距便宜 {gap_str}</span>
+      </div>
+      <table class="val-table">
+        <tbody>
+          <tr class="row-header-blue">
+            <td>股票</td>
+            <td class="txt-blue">[{stock_id}] {stock_name}</td>
+            <td>收盤價</td>
+            <td class="txt-blue">{close_disp}</td>
+            <td>日期 {base_date_str}</td>
+          </tr>
+          <tr>
+            <td class="hl-yellow">{latest_q_label}</td>
+            <td>近4季EPS</td>
+            <td class="hl-yellow">{eps4q_disp}</td>
+            <td>殖利率</td>
+            <td class="txt-blue">{yield_disp}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>0.618*</td>
+            <td>0.8*</td>
+            <td>近60日</td>
+            <td>1.2*</td>
+            <td>1.382*</td>
+          </tr>
+          <tr class="row-peach">
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+          </tr>
+          <tr>
+            <td>{pe_cells[0]}</td>
+            <td>{pe_cells[1]}</td>
+            <td class="hl-yellow">{pe_cells[2]}</td>
+            <td>{pe_cells[3]}</td>
+            <td>{pe_cells[4]}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>特價</td>
+            <td>便宜</td>
+            <td>合理</td>
+            <td>昂貴</td>
+            <td>瘋狂</td>
+          </tr>
+          <tr>
+            <td>{pr_cells[0]}</td>
+            <td>{pr_cells[1]}</td>
+            <td>{pr_cells[2]}</td>
+            <td>{pr_cells[3]}</td>
+            <td>{pr_cells[4]}</td>
+          </tr>
+        </tbody>
+      </table>
+    </article>
+
+    <article class="valuation-card" data-table-key="forecast">
+      <div class="card-header">
+        <h2 class="card-title">股東權益ROE<span class="pink">滾動式</span>預估EPS(下季)</h2>
+        <span class="status-badge" style="background-color:{r_tier_info["color"]};">{r_tier_info["tier"]} | 距便宜 {r_gap_str}</span>
+      </div>
+      <table class="val-table">
+        <tbody>
+          <tr class="row-header-blue">
+            <td>股票</td>
+            <td class="txt-blue">[{stock_id}] {stock_name}</td>
+            <td>收盤價</td>
+            <td class="txt-blue">{close_disp}</td>
+            <td>日期 {base_date_str}</td>
+          </tr>
+          <tr>
+            <td class="hl-yellow">{latest_q_label}</td>
+            <td>預估未來EPS</td>
+            <td class="hl-yellow">{est_future_eps_card_disp}</td>
+            <td>殖利率</td>
+            <td class="txt-blue">{yield_disp}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>0.618*</td>
+            <td>0.8*</td>
+            <td>近60日</td>
+            <td>1.2*</td>
+            <td>1.382*</td>
+          </tr>
+          <tr class="row-peach">
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+          </tr>
+          <tr>
+            <td>{pe_cells[0]}</td>
+            <td>{pe_cells[1]}</td>
+            <td class="hl-yellow">{pe_cells[2]}</td>
+            <td>{pe_cells[3]}</td>
+            <td>{pe_cells[4]}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>特價</td>
+            <td>便宜</td>
+            <td>合理</td>
+            <td>昂貴</td>
+            <td>瘋狂</td>
+          </tr>
+          <tr>
+            <td>{r_pr_cells[0]}</td>
+            <td>{r_pr_cells[1]}</td>
+            <td>{r_pr_cells[2]}</td>
+            <td>{r_pr_cells[3]}</td>
+            <td>{r_pr_cells[4]}</td>
+          </tr>
+        </tbody>
+      </table>
+    </article>
+  </section>
+  <script>
+    (function () {{
+      const tabButtons = document.querySelectorAll('.mobile-tab-btn');
+      const cards = document.querySelectorAll('.valuation-card');
+      tabButtons.forEach((btn) => {{
+        btn.addEventListener('click', () => {{
+          const target = btn.getAttribute('data-target');
+          tabButtons.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          cards.forEach((card) => {{
+            const key = card.getAttribute('data-table-key');
+            if (target === 'all' || key === target) {{
+              card.classList.remove('mobile-hidden');
+            }} else {{
+              card.classList.add('mobile-hidden');
+            }}
+          }});
+        }});
+      }});
+    }})();
+  </script>
+</body>
+</html>
+"""
+        components.html(mobile_dual_pe_html, height=445, scrolling=False)
+        _csv_resolved = _resolve_fund_val_csv_path()
+        src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
+        fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
+        csv_note_html = "" if _csv_resolved else '　<span style="color:#fbbf24;">（未找到 股票應用程式/資料/基本面與估價總表.csv，已自動改用即時/備援資料）</span>'
+        st.markdown(
+            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
     main_left, main_right = st.columns([1.15, 1.0])
 
     with main_left:
