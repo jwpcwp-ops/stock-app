@@ -5087,96 +5087,68 @@ if IS_MOBILE_UI:
     with m_row1[1]:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
-        cur_opt_str = stock_options[st.session_state.selected_index]
+        mobile_stock_opts = list(stock_options)
+        twii_opt_label = next(
+            (o for o in mobile_stock_opts if (o.split()[0].strip() if o.split() else "") == "99991"),
+            None,
+        )
+        if twii_opt_label is None:
+            twii_opt_label = f"99991 {ID_TO_NAME.get('99991', '加權指數')}"
+            mobile_stock_opts.insert(0, twii_opt_label)
 
-        def _apply_mobile_stock_pick(chosen_opt):
-            if not chosen_opt:
+        cur_idx_m = int(st.session_state.get("selected_index", 0))
+        cur_opt_raw = (
+            stock_options[cur_idx_m]
+            if 0 <= cur_idx_m < len(stock_options)
+            else mobile_stock_opts[0]
+        )
+        cur_code_m = cur_opt_raw.split()[0].strip() if cur_opt_raw.split() else cur_opt_raw.strip()
+        if cur_code_m == "99991":
+            cur_opt_m = twii_opt_label
+        elif cur_opt_raw in mobile_stock_opts:
+            cur_opt_m = cur_opt_raw
+        else:
+            mobile_stock_opts.insert(0, cur_opt_raw)
+            cur_opt_m = cur_opt_raw
+
+        m_box_idx = mobile_stock_opts.index(cur_opt_m) if cur_opt_m in mobile_stock_opts else 0
+
+        def _on_mobile_stock_change():
+            picked_val = st.session_state.get(
+                f"m_stock_selectbox_{st.session_state.stock_select_version}"
+            )
+            if not picked_val:
                 return
-            chosen_code = chosen_opt.split()[0].strip() if chosen_opt.split() else chosen_opt.strip()
-            hit_idx = find_stock_index_by_code(chosen_code)
-            if hit_idx != -1:
-                st.session_state.selected_index = hit_idx
-            elif chosen_opt in stock_options:
-                st.session_state.selected_index = stock_options.index(chosen_opt)
+            p_code = picked_val.split()[0].strip() if picked_val.split() else picked_val.strip()
+            if p_code == "99991":
+                idx_99991 = find_stock_index_by_code("99991")
+                st.session_state.selected_index = idx_99991 if idx_99991 != -1 else 0
             else:
-                stock_options.insert(0, chosen_opt)
-                st.session_state.selected_index = 0
+                hit_i = find_stock_index_by_code(p_code)
+                if hit_i != -1:
+                    st.session_state.selected_index = hit_i
+                elif picked_val in stock_options:
+                    st.session_state.selected_index = stock_options.index(picked_val)
+                else:
+                    stock_options.insert(0, picked_val)
+                    st.session_state.selected_index = 0
             st.session_state.k_pan_offset = 0
-            st.session_state.stock_select_version += 1
             try:
                 st.query_params["stock_idx"] = str(st.session_state.selected_index)
             except Exception:
                 pass
 
-        # 方案 B：保留快速搜尋與一鍵 99991 加權，並讓 selectbox 選取後立即切換（免按確認按鈕）
-        with st.popover(f"🔍 {cur_opt_str}", use_container_width=True):
-            q_kw = st.text_input(
-                "輸入代碼或股名（例：2330、99991、聚陽）",
-                value="",
-                placeholder="輸入股票代號或名稱...",
-                key=f"m_stock_kw_{st.session_state.stock_select_version}",
-            ).strip()
-            matched_opts = []
-            if q_kw:
-                q_low = q_kw.lower()
-                q_no_zero = q_kw.lstrip("0") if q_kw.isdigit() else ""
-                q_z4 = q_kw.zfill(4) if (q_kw.isdigit() and len(q_kw) <= 4) else ""
-                for opt in stock_options:
-                    opt_low = opt.lower()
-                    parts = opt.split()
-                    code_part = parts[0].strip() if parts else ""
-                    code_no_zero = code_part.lstrip("0") if code_part.isdigit() else code_part
-                    if (
-                        q_low in opt_low
-                        or (q_z4 and code_part == q_z4)
-                        or (q_no_zero and code_no_zero == q_no_zero)
-                    ):
-                        matched_opts.append(opt)
-                if not matched_opts and q_kw.isdigit():
-                    custom_code = q_kw.zfill(4) if len(q_kw) <= 4 else q_kw
-                    custom_name = ID_TO_NAME.get(custom_code, "自訂查詢")
-                    matched_opts = [f"{custom_code} {custom_name}"]
-            else:
-                matched_opts = stock_options
-
-            opts_for_box = matched_opts if matched_opts else stock_options
-            box_idx = 0
-            if q_kw:
-                box_idx = 0
-            elif cur_opt_str in opts_for_box:
-                box_idx = opts_for_box.index(cur_opt_str)
-
-            m_box_key = f"m_stock_list_{st.session_state.stock_select_version}_{q_kw}"
-
-            def _on_mobile_selectbox_change():
-                picked_val = st.session_state.get(m_box_key)
-                if picked_val and picked_val != cur_opt_str:
-                    _apply_mobile_stock_pick(picked_val)
-
-            st.selectbox(
-                "選擇股票（點選即切換）",
-                opts_for_box,
-                index=box_idx,
-                key=m_box_key,
-                on_change=_on_mobile_selectbox_change,
-            )
-
-            if st.button("📈 99991 加權指數", key="m_quick_twii_btn", use_container_width=True):
-                twii_idx = find_stock_index_by_code("99991")
-                st.session_state.selected_index = twii_idx if twii_idx != -1 else 0
-                st.session_state.k_pan_offset = 0
-                st.session_state.stock_select_version += 1
-                try:
-                    st.query_params["stock_idx"] = str(st.session_state.selected_index)
-                except Exception:
-                    pass
-                st.rerun()
-
-        selected_stock = stock_options[st.session_state.selected_index]
+        selected_stock = st.selectbox(
+            "股票選單",
+            mobile_stock_opts,
+            index=m_box_idx,
+            label_visibility="collapsed",
+            key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
+            on_change=_on_mobile_stock_change,
+        )
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-
     with m_row1[2]:
         pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
         with st.popover(pg_pop_lbl, use_container_width=True):
