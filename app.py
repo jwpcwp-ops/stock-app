@@ -73,6 +73,7 @@ MA_COLOR_MAP = {
     "200": "#FFFFFF",
     "分割": "#00FFFF",
     "布林": "#38BDF8",
+    "葛蘭碧": "#FFD700",
 }
 
 FEIHU_BAR_STEPS = [ 50, 100, 150, 200, 250, 300, 500, 900]#擴大範圍天數
@@ -103,6 +104,7 @@ ALL_STRATEGIES = [
     "多空轉折信號",
     "5均線匯集",
     "底部量大強漲",
+    "葛蘭碧八大",
 ]
 
 BG_COLOR = "#000000"
@@ -2941,7 +2943,7 @@ def render_fundamental_tab_stock(
     <table class="f2-tbl">
       <tr>
         <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
-        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
       </tr>
       <tr>
         <td class="f2-row-hdr">項目 / 季度</td>
@@ -4115,6 +4117,107 @@ def get_continuous_stock_df(stock_id, target_days=250, period_type="日線", pan
 
     return df_show, big_holder, sheep_holder, cur_vol, cur_20ma, v_ratio
 
+GRANVILLE_DESC_MAP = {
+    1: ("①買", "收盤站上均線，放量，均線向上"),
+    2: ("②買", "回到均線(未跌破)，帶量上漲，均線向上"),
+    3: ("③買", "假跌破(3日內又站回均線之上)，均線向上"),
+    4: ("④買", "乖離過大，過前一日高點，均線向下"),
+    5: ("⑤賣", "跌破均線，均線趨於平坦或向下"),
+    6: ("⑥賣", "反彈至均線(未站上)，均線向下"),
+    7: ("⑦賣", "假突破(3日內又跌破均線)，均線向下"),
+    8: ("⑧賣", "乖離過大，前面急漲3天以上，爆量，有變盤線或長黑K，均線向上"),
+}
+
+
+def compute_granville_signals(df: pd.DataFrame, ma_period: int = 20):
+    """計算指定均線週期的葛蘭碧八大法則訊號，回傳每根 K 線命中的法則編號清單"""
+    n = len(df)
+    if n < max(ma_period + 5, 10):
+        return [[] for _ in range(n)]
+
+    o = pd.to_numeric(df["open"], errors="coerce")
+    h = pd.to_numeric(df["high"], errors="coerce")
+    l = pd.to_numeric(df["low"], errors="coerce")
+    c = pd.to_numeric(df["close"], errors="coerce")
+    v = pd.to_numeric(df["vol"], errors="coerce").fillna(0)
+
+    ma_col = f"ma_{ma_period}"
+    ma = pd.to_numeric(df[ma_col], errors="coerce") if ma_col in df.columns else c.rolling(ma_period).mean()
+    ma_prev = ma.shift(1)
+    ma_diff3 = ma - ma.shift(3)
+    ma_up = ma_diff3 > 0
+    ma_down_or_flat = ma_diff3 <= 0
+
+    vol_ma5 = v.rolling(5).mean().shift(1)
+    vol_surge = v > (vol_ma5 * 1.2)
+    vol_spike = v > (vol_ma5 * 1.8)
+
+    prev_c = c.shift(1)
+    prev_h = h.shift(1)
+
+    bias = (c - ma) / ma.replace(0, np.nan)
+    bias_high = bias > 0.12
+
+    up_day = c > o
+    rise3_plus = (up_day.rolling(3).sum() >= 3) & (c.pct_change(3) > 0.08)
+    body = (c - o).abs()
+    hl_span = (h - l).replace(0, np.nan)
+    is_doji = (body / hl_span) <= 0.25
+    is_long_black = (c < o) & ((o - c) / o.replace(0, np.nan) >= 0.03)
+    reversal_or_black = is_doji | is_long_black
+
+    broke_down_3d = (l < ma).rolling(3).max().fillna(0).astype(bool)
+    reclaimed_ma = (c > ma) & (prev_c <= ma_prev)
+
+    broke_up_3d = (h > ma).rolling(3).max().fillna(0).astype(bool)
+    lost_ma = (c < ma) & (prev_c >= ma_prev)
+
+    result = []
+    for i in range(n):
+        if i < ma_period or pd.isna(ma.iloc[i]):
+            result.append([])
+            continue
+        codes = []
+        # ①買：收盤站上均線，放量，均線向上
+        if bool(ma_up.iloc[i]) and bool(reclaimed_ma.iloc[i]) and bool(vol_surge.iloc[i]):
+            codes.append(1)
+        # ②買：回到均線(未跌破)，帶量上漲，均線往上
+        if (
+            bool(ma_up.iloc[i])
+            and (l.iloc[i] >= ma.iloc[i] * 0.992)
+            and (l.iloc[i] <= ma.iloc[i] * 1.02)
+            and (c.iloc[i] > o.iloc[i])
+            and bool(vol_surge.iloc[i])
+        ):
+            codes.append(2)
+        # ③買：假跌破(3日內又站回均線之上)，均線向上
+        if bool(ma_up.iloc[i]) and bool(broke_down_3d.iloc[i]) and (c.iloc[i] > ma.iloc[i]) and (prev_c.iloc[i] <= ma.iloc[i]):
+            codes.append(3)
+        # ④買：乖離過大，過前一日高點，均線向下
+        if bool(ma_down_or_flat.iloc[i]) and bool(bias_high.iloc[i]) and (h.iloc[i] > prev_h.iloc[i]):
+            codes.append(4)
+        # ⑤賣：跌破均線，均線趨於平坦或向下
+        if bool(ma_down_or_flat.iloc[i]) and (c.iloc[i] < ma.iloc[i]) and (prev_c.iloc[i] >= ma_prev.iloc[i]):
+            codes.append(5)
+        # ⑥賣：反彈至均線(未站上)，均線向下
+        if bool(ma_down_or_flat.iloc[i]) and (h.iloc[i] >= ma.iloc[i] * 0.988) and (c.iloc[i] < ma.iloc[i]) and (c.iloc[i] < o.iloc[i]):
+            codes.append(6)
+        # ⑦賣：假突破(3日內又跌破均線)，均線向下
+        if bool(ma_down_or_flat.iloc[i]) and bool(broke_up_3d.iloc[i]) and bool(lost_ma.iloc[i]):
+            codes.append(7)
+        # ⑧賣：乖離過大，前面急漲3天以上，爆量，有變盤線或長黑K，均線向上
+        if (
+            bool(ma_up.iloc[i])
+            and bool(bias_high.iloc[i])
+            and bool(rise3_plus.iloc[i])
+            and bool(vol_spike.iloc[i])
+            and bool(reversal_or_black.iloc[i])
+        ):
+            codes.append(8)
+        result.append(codes)
+    return result
+
+
 def _trend_token(label, val_txt, is_up, label_color="#FFFF00", up_color="#FF3333", dn_color="#00E64D"):
     arrow = "▲" if is_up else "▼"
     col = up_color if is_up else dn_color
@@ -4924,6 +5027,7 @@ DEFAULTS = {
         "200": False,
         "分割": False,
         "布林": False,
+        "葛蘭碧": False,
     },
 }
 for _k, _v in DEFAULTS.items():
@@ -5329,8 +5433,8 @@ if app_mode == "📈 個股籌碼圖表":
         with m_row2[2]:
             cur_ind = st.session_state.get("pills_ind") or default_ind_val
             with st.popover(f"指標:{cur_ind}", use_container_width=True):
-                sp_cols = st.columns(2, gap="small")
-                for idx_sp, sp_key in enumerate(["分割", "布林"]):
+                sp_cols = st.columns(3, gap="small")
+                for idx_sp, sp_key in enumerate(["分割", "布林", "葛蘭碧"]):
                     sp_on = st.session_state.ma_active_map.get(sp_key, False)
                     with sp_cols[idx_sp]:
                         if st.button(f"{'✓' if sp_on else ''}{sp_key}", key=f"m_sp_btn_{sp_key}", use_container_width=True):
@@ -5389,7 +5493,7 @@ if app_mode == "📈 個股籌碼圖表":
         third_row_cols = st.columns([1.02, 0.92, 1.26])
 
         with third_row_cols[0]:
-            ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
+            ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林", "葛蘭碧"]
             ma_btn_cols = st.columns(len(ma_items), gap="small")
             for idx_m, m_key in enumerate(ma_items):
                 with ma_btn_cols[idx_m]:
@@ -5789,6 +5893,37 @@ if app_mode == "📈 個股籌碼圖表":
                 backgroundcolor="#111111",
             )
             t_fib.set_path_effects(get_bright_effect("#000000", 2.5))
+
+    show_granville = ma_map.get("葛蘭碧", False)
+    if show_granville and not df.empty:
+        active_ma_periods = [int(k) for k in ["20", "60", "10", "35", "5", "120", "200"] if ma_map.get(k, False)]
+        granville_ma = active_ma_periods[0] if active_ma_periods else 20
+        g_signals = compute_granville_signals(df, ma_period=granville_ma)
+        p_span = max(float(df["high"].max()) - float(df["low"].min()), 0.5)
+        for idx_g, codes in enumerate(g_signals):
+            if not codes:
+                continue
+            for code_g in codes:
+                tag_txt, _ = GRANVILLE_DESC_MAP[code_g]
+                is_buy = code_g <= 4
+                y_mark = (
+                    float(df["low"].iloc[idx_g]) - p_span * 0.025
+                    if is_buy
+                    else float(df["high"].iloc[idx_g]) + p_span * 0.025
+                )
+                txt_col = "#FF4444" if is_buy else "#00FF88"
+                t_g = ax1.text(
+                    idx_g,
+                    y_mark,
+                    tag_txt,
+                    color=txt_col,
+                    fontsize=7.6,
+                    fontweight="bold",
+                    ha="center",
+                    va="top" if is_buy else "bottom",
+                    zorder=9,
+                )
+                t_g.set_path_effects(get_bright_effect("#000000", 2.4))
 
     for i in range(len(df)):
         if df["is_buy_signal"].iloc[i]:
@@ -7356,11 +7491,29 @@ elif app_mode == "⚡ 9大策略選股":
     else:
         df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
 
-    raw_strat_df = (
-        df_res[df_res["策略名稱"] == selected_strat].copy()
-        if not df_res.empty and "策略名稱" in df_res.columns
-        else pd.DataFrame(columns=["策略名稱", "代碼"])
-    )
+    if selected_strat == "葛蘭碧八大":
+        g_rows = []
+        for s_id in list(ID_TO_NAME.keys()):
+            try:
+                df_g, _, _, _, _, _ = get_continuous_stock_df(s_id, target_days=60, period_type="日線")
+                sigs = compute_granville_signals(df_g, ma_period=20)
+                recent_hits = [(i, sigs[i]) for i in range(max(0, len(sigs) - 5), len(sigs)) if sigs[i]]
+                if recent_hits:
+                    _, last_codes = recent_hits[-1]
+                    g_rows.append({
+                        "策略名稱": "葛蘭碧八大",
+                        "代碼": s_id,
+                        "葛蘭碧訊號": "、".join(GRANVILLE_DESC_MAP[c][0] for c in last_codes),
+                    })
+            except Exception:
+                continue
+        raw_strat_df = pd.DataFrame(g_rows) if g_rows else pd.DataFrame(columns=["策略名稱", "代碼"])
+    else:
+        raw_strat_df = (
+            df_res[df_res["策略名稱"] == selected_strat].copy()
+            if not df_res.empty and "策略名稱" in df_res.columns
+            else pd.DataFrame(columns=["策略名稱", "代碼"])
+        )
 
     has_raw_candidates = not (
         raw_strat_df.empty
