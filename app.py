@@ -32,30 +32,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# ---------------------------------------------------------
-# 1.1 iPhone / 手機裝置自動偵測（不影響桌機版與 99991 加權指數）
-# ---------------------------------------------------------
-def _detect_mobile_client() -> bool:
-    try:
-        qp_m = str(st.query_params.get("mobile", "")).strip().lower()
-        if qp_m in ("1", "true", "yes", "iphone"):
-            return True
-        if qp_m in ("0", "false", "no", "desktop"):
-            return False
-    except Exception:
-        pass
-    try:
-        hdrs = getattr(st.context, "headers", None) or {}
-        ua = str(hdrs.get("User-Agent", "") or hdrs.get("user-agent", "")).lower()
-        mobile_tokens = ("iphone", "ipod", "android", "mobile", "webos", "blackberry")
-        if any(tok in ua for tok in mobile_tokens) and "ipad" not in ua:
-            return True
-    except Exception:
-        pass
-    return False
-
-IS_MOBILE_UI = _detect_mobile_client()
-
 MA_LINE_WIDTH = 0.4
 IND_LINE_WIDTH = 0.6
 
@@ -156,73 +132,15 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* iPhone 專屬：第1列保留 Streamlit 官方選單列，第2列為功能列1，第3列為功能列2，上下徹底分離不重疊 */
-        @media (max-width: 820px) {
-            header[data-testid="stHeader"] {
-                position: fixed !important;
-                top: 0 !important;
-                left: 0 !important;
-                right: 0 !important;
-                height: 2.55rem !important;
-                min-height: 2.55rem !important;
-                background-color: #0e1117 !important;
-                border-bottom: 1px solid #262730 !important;
-                z-index: 1000020 !important;
-            }
-            .block-container {
-                padding-top: 2.75rem !important;
-                padding-left: 0.16rem !important;
-                padding-right: 0.16rem !important;
-            }
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor),
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) {
-                display: flex !important;
-                flex-direction: row !important;
-                flex-wrap: nowrap !important;
-                align-items: center !important;
-                gap: 4px !important;
-                margin-bottom: 4px !important;
-                position: relative !important;
-                z-index: 10 !important;
-            }
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) > div,
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) > div {
-                min-width: 0 !important;
-                padding: 0 !important;
-            }
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) button,
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) button,
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"],
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"] > div {
-                height: 32px !important;
-                min-height: 32px !important;
-                font-size: 12.5px !important;
-                font-weight: 800 !important;
-                padding: 0 5px !important;
-                border-radius: 6px !important;
-                white-space: nowrap !important;
-            }
-            /* iPhone 股票選單放大可點擊與搜尋輸入區域，解決無法輸入/選擇個股問題 */
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"] input {
-                font-size: 16px !important;
-                min-width: 48px !important;
-                color: #ffffff !important;
-            }
-            div[data-baseweb="popover"] ul[role="listbox"] li {
-                min-height: 36px !important;
-                font-size: 14px !important;
-                padding: 6px 10px !important;
-            }
-        }
-        /* 手機直向/橫向自適應一屏完整顯示（上端3行：官方列+兩排工具列 + 4格圖表不截切） */
+        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
         @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
-                padding-top: 2.75rem !important;
-                padding-left: 0.14rem !important;
-                padding-right: 0.14rem !important;
+                padding-top: 0.02rem !important;
+                padding-left: 0.10rem !important;
+                padding-right: 0.10rem !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
@@ -2136,423 +2054,901 @@ def render_fundamental_tab_stock(
         r_tier_info = {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
         r_gap_str = "--"
 
-    # 手機版可切換顯示模式（仿 code_artifact.html）
-    mobile_card_mode = "all"
-    if IS_MOBILE_UI:
-        mobile_card_mode = st.radio(
-            "手機估值表顯示",
-            ["all", "known", "forecast"],
-            format_func=lambda x: {
-                "all": "雙表上下顯示",
-                "known": "已知本益比",
-                "forecast": "預估EPS本益比",
-            }[x],
-            horizontal=True,
-            label_visibility="collapsed",
-            key="m_fund_card_mode",
+    main_left, main_right = st.columns([1.15, 1.0])
+
+    with main_left:
+        rolling_pe_html = f"""
+        <style>
+          .rpe-wrap {{
+            background-color: #f8fafc;
+            border: 1px solid #94a3b8;
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            color: #0f172a;
+            margin-bottom: 4px;
+          }}
+          .rpe-title {{
+            font-size: 16px;
+            font-weight: 900;
+            color: #0e7490;
+            margin-bottom: 4px;
+            letter-spacing: 0.4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          }}
+          .rpe-title span {{
+            color: #ec4899;
+          }}
+          .rpe-badge {{
+            font-size: 11.5px;
+            font-weight: 800;
+            padding: 1px 7px;
+            border-radius: 4px;
+            color: #ffffff;
+            background-color: {tier_info["color"]};
+          }}
+          .rpe-tbl {{
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+            table-layout: fixed;
+            font-size: 12.5px;
+            font-weight: 700;
+          }}
+          .rpe-tbl td {{
+            border: 1px solid #cbd5e1;
+            padding: 3px 3px;
+            line-height: 1.2;
+            white-space: nowrap;
+          }}
+          .rpe-top-lbl {{
+            background-color: #ffffff;
+            color: #1e293b;
+          }}
+          .rpe-top-val {{
+            background-color: #ffffff;
+            color: #0369a1;
+            font-weight: 800;
+          }}
+          .rpe-hi-yellow {{
+            background-color: #ffff00 !important;
+            color: #000000 !important;
+            font-weight: 900 !important;
+          }}
+          .rpe-peach {{
+            background-color: #fde8d7;
+            color: #7c2d12;
+          }}
+          .rpe-white {{
+            background-color: #ffffff;
+            color: #0f172a;
+            font-size: 13.5px;
+            font-weight: 800;
+          }}
+          .fubon-src-box {{
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin: 6px 0 8px 0;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            font-size: 13px;
+            color: #e2e8f0;
+            line-height: 1.5;
+            clear: both;
+          }}
+          .fubon-src-box a {{
+            color: #38bdf8;
+            font-weight: 700;
+            text-decoration: underline;
+            word-break: break-all;
+          }}
+          .fubon-src-box a:hover {{
+            color: #7dd3fc;
+          }}
+        </style>
+        <div class="rpe-wrap">
+          <div class="rpe-title">
+            <div>近4季EPS*<span>滾動式</span>本益比(已知)</div>
+            <div class="rpe-badge">{tier_info["tier"]}｜距便宜 {gap_str}</div>
+          </div>
+          <table class="rpe-tbl">
+            <tr>
+              <td class="rpe-top-lbl">股票</td>
+              <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
+              <td class="rpe-top-lbl">收盤價</td>
+              <td class="rpe-top-val">{close_disp}</td>
+              <td class="rpe-top-lbl">日期 {base_date_str}</td>
+            </tr>
+            <tr>
+              <td class="rpe-hi-yellow">{latest_q_label}</td>
+              <td class="rpe-top-lbl">近4季EPS</td>
+              <td class="rpe-hi-yellow">{eps4q_disp}</td>
+              <td class="rpe-top-lbl">殖利率</td>
+              <td class="rpe-top-val">{yield_disp}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">0.618*</td>
+              <td class="rpe-peach">0.8*</td>
+              <td class="rpe-peach">近60日</td>
+              <td class="rpe-peach">1.2*</td>
+              <td class="rpe-peach">1.382*</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{pe_cells[0]}</td>
+              <td class="rpe-white">{pe_cells[1]}</td>
+              <td class="rpe-hi-yellow">{pe_cells[2]}</td>
+              <td class="rpe-white">{pe_cells[3]}</td>
+              <td class="rpe-white">{pe_cells[4]}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">特價</td>
+              <td class="rpe-peach">便宜</td>
+              <td class="rpe-peach">合理</td>
+              <td class="rpe-peach">昂貴</td>
+              <td class="rpe-peach">瘋狂</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{pr_cells[0]}</td>
+              <td class="rpe-white">{pr_cells[1]}</td>
+              <td class="rpe-white">{pr_cells[2]}</td>
+              <td class="rpe-white">{pr_cells[3]}</td>
+              <td class="rpe-white">{pr_cells[4]}</td>
+            </tr>
+          </table>
+        </div>
+        """
+        roe_est_pe_html = f"""
+        <div class="rpe-wrap">
+          <div class="rpe-title">
+            <div>股東權益ROE<span>滾動式</span>預估EPS(下季)</div>
+            <div class="rpe-badge" style="background-color: {r_tier_info["color"]};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
+          </div>
+          <table class="rpe-tbl">
+            <tr>
+              <td class="rpe-top-lbl">股票</td>
+              <td class="rpe-top-val">[{stock_id}] {stock_name}</td>
+              <td class="rpe-top-lbl">收盤價</td>
+              <td class="rpe-top-val">{close_disp}</td>
+              <td class="rpe-top-lbl">日期 {base_date_str}</td>
+            </tr>
+            <tr>
+              <td class="rpe-hi-yellow">{latest_q_label}</td>
+              <td class="rpe-top-lbl">預估未來EPS</td>
+              <td class="rpe-hi-yellow">{est_future_eps_card_disp}</td>
+              <td class="rpe-top-lbl">殖利率</td>
+              <td class="rpe-top-val">{yield_disp}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">0.618*</td>
+              <td class="rpe-peach">0.8*</td>
+              <td class="rpe-peach">近60日</td>
+              <td class="rpe-peach">1.2*</td>
+              <td class="rpe-peach">1.382*</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+              <td class="rpe-peach">平均本益比</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{pe_cells[0]}</td>
+              <td class="rpe-white">{pe_cells[1]}</td>
+              <td class="rpe-hi-yellow">{pe_cells[2]}</td>
+              <td class="rpe-white">{pe_cells[3]}</td>
+              <td class="rpe-white">{pe_cells[4]}</td>
+            </tr>
+            <tr>
+              <td class="rpe-peach">特價</td>
+              <td class="rpe-peach">便宜</td>
+              <td class="rpe-peach">合理</td>
+              <td class="rpe-peach">昂貴</td>
+              <td class="rpe-peach">瘋狂</td>
+            </tr>
+            <tr>
+              <td class="rpe-white">{r_pr_cells[0]}</td>
+              <td class="rpe-white">{r_pr_cells[1]}</td>
+              <td class="rpe-white">{r_pr_cells[2]}</td>
+              <td class="rpe-white">{r_pr_cells[3]}</td>
+              <td class="rpe-white">{r_pr_cells[4]}</td>
+            </tr>
+          </table>
+        </div>
+        """
+        dual_pe_c1, dual_pe_c2 = st.columns(2)
+        with dual_pe_c1:
+            st.markdown(rolling_pe_html, unsafe_allow_html=True)
+        with dual_pe_c2:
+            st.markdown(roe_est_pe_html, unsafe_allow_html=True)
+
+        _csv_resolved = _resolve_fund_val_csv_path()
+        src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
+        fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
+        csv_note_html = "" if _csv_resolved else '　<span style="color:#fbbf24;">（未找到 股票應用程式/資料/基本面與估價總表.csv，已自動改用即時/備援資料）</span>'
+        st.markdown(
+            f'<div class="fubon-src-box">🔗 資料來源：{src_label}　<a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
+            unsafe_allow_html=True,
         )
 
-    card_style_css = """
-    <style>
-      .fund-rwd-wrap {
-        width: 100%;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin-bottom: 6px;
-      }
-      .rpe-wrap {
-        background-color: #f8fafc;
-        border: 1px solid #94a3b8;
-        border-radius: 6px;
-        padding: 6px 8px;
-        font-family: 'Microsoft JhengHei', Arial, sans-serif;
-        color: #0f172a;
-        min-width: 0;
-      }
-      .rpe-title {
-        font-size: 15px;
-        font-weight: 900;
-        color: #0e7490;
-        margin-bottom: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .rpe-title span { color: #ec4899; }
-      .rpe-badge {
-        font-size: 11px;
-        font-weight: 800;
-        padding: 2px 7px;
-        border-radius: 4px;
-        color: #ffffff;
-        white-space: nowrap;
-      }
-      .rpe-tbl {
-        width: 100%;
-        border-collapse: collapse;
-        text-align: center;
-        table-layout: fixed;
-        font-size: 12px;
-        font-weight: 700;
-      }
-      .rpe-tbl td {
-        border: 1px solid #cbd5e1;
-        padding: 4px 2px;
-        line-height: 1.25;
-        overflow-wrap: anywhere;
-        word-break: break-word;
-      }
-      .rpe-top-lbl { background-color: #ffffff; color: #1e293b; }
-      .rpe-top-val { background-color: #ffffff; color: #0369a1; font-weight: 800; }
-      .rpe-hi-yellow { background-color: #ffff00 !important; color: #000000 !important; font-weight: 900 !important; }
-      .rpe-peach { background-color: #fde8d7; color: #7c2d12; font-size: 11px; }
-      .rpe-white { background-color: #ffffff; color: #0f172a; font-size: 12.5px; font-weight: 800; }
-      .fubon-src-box {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-        background-color: #0f172a;
-        border: 1px solid #334155;
-        border-radius: 6px;
-        padding: 7px 10px;
-        margin: 6px 0 8px 0;
-        font-size: 12px;
-        color: #e2e8f0;
-        line-height: 1.45;
-        overflow-wrap: anywhere;
-      }
-      .fubon-src-box a { color: #38bdf8; font-weight: 700; text-decoration: underline; }
+        q_vals_show = zcq_data.get("eps") if zcq_data.get("eps") else fb_q_vals
+        q_lbls_show = zcq_data.get("periods") if zcq_data.get("periods") else fb_q_labels
+        if q_vals_show:
+            tail_n = min(6, len(q_vals_show))
+            show_v = list(reversed(q_vals_show[-tail_n:]))
+            show_l = (
+                list(reversed(q_lbls_show[-tail_n:]))
+                if q_lbls_show and len(q_lbls_show) >= tail_n
+                else [f"近第{i+1}季" for i in range(tail_n)]
+            )
+            q_df = pd.DataFrame([
+                dict(zip(show_l, [f"{v:.2f}" if v is not None else "--" for v in show_v]))
+            ])
+            q_df["近4季合計"] = eps4q_disp
+            with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
+                st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-      @media (max-width: 768px) {
-        .fund-rwd-wrap {
-          grid-template-columns: 1fr !important;
-          gap: 8px !important;
-        }
-        .rpe-wrap {
-          padding: 6px 6px !important;
-        }
-        .rpe-title {
-          font-size: 13px !important;
-        }
-        .rpe-badge {
-          font-size: 10px !important;
-          padding: 1px 6px !important;
-        }
-        .rpe-tbl {
-          font-size: 11px !important;
-        }
-        .rpe-tbl td {
-          padding: 3px 2px !important;
-          line-height: 1.2 !important;
-        }
-        .rpe-peach {
-          font-size: 10px !important;
-        }
-        .rpe-white {
-          font-size: 11.5px !important;
-        }
-      }
-    </style>
-    """
+        q_top_default = [
+            _p8[i] if i < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
+        ]
+        q_bot_default = [
+            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        ]
 
-    show_known = mobile_card_mode in ("all", "known")
-    show_forecast = mobile_card_mode in ("all", "forecast")
+        eq_top_default = [int(round(_eq8[i])) for i in range(4)]
+        eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
+        ni_top_default = [int(round(_ni8[i])) for i in range(4)]
+        ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
 
-    card_known_html = f"""
-    <div class="rpe-wrap">
-      <div class="rpe-title">
-        <div>近4季EPS*<span>滾動式</span>本益比(已知)</div>
-        <div class="rpe-badge" style="background-color:{tier_info['color']};">{tier_info["tier"]}｜距便宜 {gap_str}</div>
-      </div>
-      <table class="rpe-tbl">
+        roe_rows_calc = []
+        for idx_r in range(5):
+            if idx_r + 3 < 8:
+                q_lbl = _p8[idx_r] if idx_r < len(_p8) else f"近第{idx_r+1}季"
+                s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
+                avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
+                avg_eq_disp = int(round(avg_eq4))
+                r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
+                roe_rows_calc.append((q_lbl, s_ni4, avg_eq_disp, r_pct))
+
+        roe_trs_html = "".join(
+            f"<tr>"
+            f"<td class='f2-q-cell'>{rq}</td>"
+            f"<td class='f2-num-cell'>{s_ni:,}</td>"
+            f"<td class='f2-num-cell'>{a_eq:,}</td>"
+            f"<td class='f2-roe-red'>{r_pct:.2f}</td>"
+            f"</tr>"
+            for rq, s_ni, a_eq, r_pct in roe_rows_calc
+        )
+
+        div_vals_5y = []
+        for y in yr_cols:
+            if y in _dmap and _dmap[y] is not None:
+                div_vals_5y.append(f"{_trunc_2dec(_clean_num_fubon(_dmap[y])):.2f}")
+            else:
+                div_vals_5y.append("--")
+
+        eps_vals_5y = []
+        eps_nums_5y = []
+        for idx_y, y_str in enumerate(yr_cols):
+            if y_str in _eymap:
+                e_val = float(_eymap[y_str])
+                eps_nums_5y.append(e_val)
+                eps_vals_5y.append(f"{e_val:.2f}")
+            elif idx_y < len(_epsy) and not _eyyears and _csv_val is None:
+                e_val = _clean_num_fubon(_epsy[idx_y])
+                eps_nums_5y.append(e_val)
+                eps_vals_5y.append(f"{e_val:.2f}")
+            else:
+                eps_nums_5y.append(None)
+                eps_vals_5y.append("--")
+
+        payout_nums = []
+        payout_cells = []
+        for y_idx in range(5):
+            d_raw = _dmap.get(yr_cols[y_idx])
+            e_num = eps_nums_5y[y_idx]
+            if d_raw is not None and e_num is not None and e_num > 0:
+                d_num = _trunc_2dec(_clean_num_fubon(d_raw)) or 0.0
+                p_val = round((d_num / e_num) * 100.0, 2)
+                payout_nums.append(p_val)
+                payout_cells.append(f"{p_val:.2f}%")
+            else:
+                payout_cells.append("--")
+        avg_payout_5y = (
+            f"{(sum(payout_nums) / len(payout_nums)):.2f}%"
+            if payout_nums
+            else "--"
+        )
+
+        valid_eps_pair = [v for v in eps_nums_5y if v is not None]
+        if len(valid_eps_pair) >= 2 and valid_eps_pair[1] != 0:
+            eps_growth_num = round(
+                ((valid_eps_pair[0] - valid_eps_pair[1]) / abs(valid_eps_pair[1])) * 100.0, 2
+            )
+            eps_growth_disp = f"{eps_growth_num:.2f}%"
+        else:
+            eps_growth_num = 0.0
+            eps_growth_disp = "--"
+
+        eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else (valid_eps_pair[0] if valid_eps_pair else 0.0)
+        est_future_eps_val = (
+            round(eps_4q_curr * (1.0 + eps_growth_num / 100.0), 2)
+            if eps_4q_curr > 0
+            else None
+        )
+        est_future_eps_disp = (
+            f"{est_future_eps_val:.2f}"
+            if est_future_eps_val is not None
+            else "--"
+        )
+
+        top_roe = roe_rows_calc[0][3] if roe_rows_calc else 0.0
+        eval_pass = (top_roe >= 15.0) and (eps_growth_num > 0)
+        eval_text = "符合標準" if eval_pass else "未達標準"
+        eval_cls = "f2-eval-pass" if eval_pass else "f2-eval-fail"
+
+        fig1_roe_html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    background-color: #ffffff;
+    font-family: 'Microsoft JhengHei', 'PMingLiU', Arial, sans-serif;
+    color: #111827;
+    padding: 2px;
+  }}
+  .f2-master-wrap {{
+    width: 100%;
+    border: 2px solid #60a5fa;
+    background-color: #ffffff;
+  }}
+  .f2-tbl {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: center;
+  }}
+  .f2-tbl td, .f2-tbl th {{
+    border: 1px solid #93c5fd;
+    padding: 2px 3px;
+    vertical-align: middle;
+    line-height: 1.12;
+  }}
+  .f2-banner-left {{
+    background-color: #e0f2fe;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 900;
+  }}
+  .f2-banner-right {{
+    background-color: #f0f9ff;
+    color: #1d4ed8;
+    font-size: 13px;
+    font-weight: 900;
+    text-decoration: underline;
+    letter-spacing: 1px;
+  }}
+  .f2-row-hdr {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-q-hdr {{ background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; }}
+  .f2-blue-val {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 800; }}
+  .roe-bar-flex {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }}
+  .roe-guide-details {{
+    position: relative;
+    display: inline-block;
+  }}
+  .roe-guide-summary {{
+    list-style: none;
+    cursor: pointer;
+    background-color: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #60a5fa;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    user-select: none;
+  }}
+  .roe-guide-summary::-webkit-details-marker {{
+    display: none;
+  }}
+  .roe-guide-summary:hover {{
+    background-color: #bae6fd;
+  }}
+  .roe-guide-panel {{
+    margin-top: 4px;
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #60a5fa;
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.38;
+    text-align: left;
+  }}
+  .roe-guide-item {{
+    margin-bottom: 3px;
+  }}
+  .roe-guide-item:last-child {{
+    margin-bottom: 0;
+  }}
+  .roe-guide-num {{
+    color: #38bdf8;
+    font-weight: 800;
+    margin-right: 2px;
+  }}
+  .roe-guide-k {{
+    color: #fde047;
+    font-weight: 800;
+  }}
+  .roe-guide-v {{
+    color: #f1f5f9;
+  }}
+
+  .f2-roe-bar {{
+    background-color: #ffffff;
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 900;
+    text-align: left;
+    padding: 2px 8px;
+    line-height: 1.15;
+    border-top: 2px solid #60a5fa;
+    border-bottom: 1px solid #93c5fd;
+  }}
+  .f2-bottom-grid {{ display: grid; grid-template-columns: 42% 58%; width: 100%; }}
+  @media (max-width: 820px) {{ .f2-bottom-grid {{ grid-template-columns: 1fr; }} }}
+  .f2-sub-hdr-sm {{ background-color: #eff6ff; color: #334155; font-size: 10px; font-weight: 800; }}
+  .f2-sub-hdr-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; }}
+  .f2-q-cell {{ background-color: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 900; }}
+  .f2-num-cell {{ background-color: #ffffff; color: #1e293b; font-size: 11px; font-weight: 700; }}
+  .f2-roe-red {{ background-color: #ffffff; color: #dc2626; font-size: 12px; font-weight: 900; }}
+  .f2-yr-hdr {{ background-color: #eff6ff; color: #0f172a; font-size: 10.5px; font-weight: 800; }}
+  .f2-link-blue {{ background-color: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 900; text-decoration: underline; }}
+  .f2-banner-right a, .f2-link-blue a {{ color: #1d4ed8; text-decoration: underline; font-weight: 900; }}
+  .f2-banner-right a:hover, .f2-link-blue a:hover {{ color: #0e7490; }}
+  .f2-muted-lbl {{ background-color: #f8fafc; color: #475569; font-size: 10.5px; font-weight: 800; }}
+  .f2-dark-val {{ background-color: #ffffff; color: #0f172a; font-size: 11.5px; font-weight: 900; }}
+  .f2-cyan-box {{ background-color: #a5f3fc; color: #0e7490; font-size: 10.5px; font-weight: 900; }}
+  .f2-est-blue {{ background-color: #ffffff; color: #0284c7; font-size: 12px; font-weight: 900; }}
+  .f2-beige-box {{ background-color: #fef3c7; color: #334155; font-size: 10.5px; font-weight: 800; }}
+  .f2-eval-fail {{ background-color: #ffffff; color: #dc2626; font-size: 11px; font-weight: 900; }}
+  .f2-eval-pass {{ background-color: #dcfce7; color: #15803d; font-size: 11px; font-weight: 900; }}
+</style>
+</head>
+<body>
+  <div class="f2-master-wrap">
+    <table class="f2-tbl">
+      <tr>
+        <td class="f2-banner-left" style="width:24%;">母公司股東權益合計</td>
+        <td class="f2-banner-right" colspan="4" style="width:76%;"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcp.djhtm?a={stock_id}&b=1&c=Q" target="_blank" rel="noopener noreferrer">資產負債簡表</a></td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_top_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">股東權益 (A)</td>
+        <td class="f2-blue-val">{eq_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{eq_bot_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-banner-left">歸屬母公司淨利（損）</td>
+        <td class="f2-banner-right" colspan="4"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq.djhtm?a={stock_id}&b=Q" target="_blank" rel="noopener noreferrer">綜合損益表季表</a></td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_top_default[0]}</td>
+        <td class="f2-q-hdr">{q_top_default[1]}</td>
+        <td class="f2-q-hdr">{q_top_default[2]}</td>
+        <td class="f2-q-hdr">{q_top_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_top_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_top_default[3]:,}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">項目 / 季度</td>
+        <td class="f2-q-hdr">{q_bot_default[0]}</td>
+        <td class="f2-q-hdr">{q_bot_default[1]}</td>
+        <td class="f2-q-hdr">{q_bot_default[2]}</td>
+        <td class="f2-q-hdr">{q_bot_default[3]}</td>
+      </tr>
+      <tr>
+        <td class="f2-row-hdr">單季淨利 (B)</td>
+        <td class="f2-blue-val">{ni_bot_default[0]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[1]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[2]:,}</td>
+        <td class="f2-blue-val">{ni_bot_default[3]:,}</td>
+      </tr>
+    </table>
+    <div class="f2-roe-bar roe-bar-flex">
+  <span>【ROE試算區】</span>
+  <a href="https://www.youtube.com/watch?v=hy6eHihqUac" target="_blank" rel="noopener noreferrer" class="roe-video-link">🎬 影片教學指導</a>
+  <details class="roe-guide-details">
+    <summary class="roe-guide-summary">📖 公式與指標說明（13項）</summary>
+        <div class="roe-guide-panel">
+          <div class="roe-guide-item"><span class="roe-guide-num">1.</span><span class="roe-guide-k">股東權益 (A)：</span><span class="roe-guide-v">資產負債簡表各季母公司股東權益合計原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">2.</span><span class="roe-guide-k">單季淨利 (B)：</span><span class="roe-guide-v">綜合損益表季表各季歸屬母公司淨利（損）原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">3.</span><span class="roe-guide-k">近四季單季淨利合計（分子）：</span><span class="roe-guide-v">目標季起算連續 4 季「單季淨利 (B)」加總。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">4.</span><span class="roe-guide-k">近四季平均股東權益（分母）：</span><span class="roe-guide-v">同期連續 4 季「股東權益 (A)」加總 ÷ 4。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">5.</span><span class="roe-guide-k">近四季 ROE：</span><span class="roe-guide-v">(分子 ÷ 分母) × 100%（取至小數點後兩位）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">6.</span><span class="roe-guide-k">股息：</span><span class="roe-guide-v">各年度合計現金股利原始數值。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">7.</span><span class="roe-guide-k">查年度 EPS（稀釋）：</span><span class="roe-guide-v">各年度稀釋 EPS；納入可轉債、員工認股權等潛在股本稀釋影響，較基本 EPS 保守（無潛在股本時多與基本 EPS 相同）；點擊可跳轉連結。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">8.</span><span class="roe-guide-k">盈餘分配率：</span><span class="roe-guide-v">(股息 ÷ 年度 EPS) × 100%（EPS 為負值或 0 通常不計或顯示 `--`）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">9.</span><span class="roe-guide-k">盈餘成長率：</span><span class="roe-guide-v">(最新年度 EPS - 前一年度 EPS) ÷ |前一年度 EPS| × 100%；若算到 150% 等高成長，依規則超過 30% 則以 30% 上限計算。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">10.</span><span class="roe-guide-k">近4季 EPS：</span><span class="roe-guide-v">最新連續 4 季單季 EPS 累計或匯入值，作推算基準；點擊可跳轉連結。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">11.</span><span class="roe-guide-k">盈餘分配率 5年平均：</span><span class="roe-guide-v">近 5 年有效盈餘分配率之平均，觀察長期配息水準。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">12.</span><span class="roe-guide-k">預估未來 EPS：</span><span class="roe-guide-v">近4季 EPS × (1 + EPS 成長率)（若成長率已套用 30% 上限，則以 30% 帶入推算）。</span></div>
+          <div class="roe-guide-item"><span class="roe-guide-num">13.</span><span class="roe-guide-k">評價：</span><span class="roe-guide-v">依 EPS 成長率分級判斷（成長率計算上限為 30%）：&gt;= 20% 為「成長型企業」，10%～未滿 20% 為「成熟型企業」，其餘為「未達標準」。</span></div>
+        </div>
+      </details>
+    </div>
+    <div class="f2-bottom-grid">
+      <table class="f2-tbl">
         <tr>
-          <td class="rpe-top-lbl">股票</td>
-          <td class="rpe-top-val" colspan="2">[{stock_id}] {stock_name}</td>
-          <td class="rpe-top-lbl">收盤</td>
-          <td class="rpe-top-val">{close_disp}</td>
+          <td class="f2-q-cell" style="width:22%;">季度</td>
+          <td class="f2-sub-hdr-sm" style="width:27%;">近四季單季<br>淨利合計 (分子)</td>
+          <td class="f2-sub-hdr-sm" style="width:28%;">近四季平均<br>股東權益 (分母)</td>
+          <td class="f2-sub-hdr-blue" style="width:23%;">近四季ROE</td>
+        </tr>
+        {roe_trs_html}
+      </table>
+      <table class="f2-tbl">
+        <tr>
+          <td class="f2-q-cell" style="width:17%;">年度</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[0]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[1]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[2]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[3]}合計<br>股利</td>
+          <td class="f2-yr-hdr" style="width:16.6%;">{yr_cols[4]}合計<br>股利</td>
         </tr>
         <tr>
-          <td class="rpe-hi-yellow">{latest_q_label}</td>
-          <td class="rpe-top-lbl">近4季EPS</td>
-          <td class="rpe-hi-yellow">{eps4q_disp}</td>
-          <td class="rpe-top-lbl">殖利率</td>
-          <td class="rpe-top-val">{yield_disp}</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcc/zcc_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">股息</a></td>
+          <td class="f2-dark-val">{div_vals_5y[0]}</td>
+          <td class="f2-dark-val">{div_vals_5y[1]}</td>
+          <td class="f2-dark-val">{div_vals_5y[2]}</td>
+          <td class="f2-dark-val">{div_vals_5y[3]}</td>
+          <td class="f2-dark-val">{div_vals_5y[4]}</td>
         </tr>
         <tr>
-          <td class="rpe-peach">0.618*</td>
-          <td class="rpe-peach">0.8*</td>
-          <td class="rpe-peach">近60日</td>
-          <td class="rpe-peach">1.2*</td>
-          <td class="rpe-peach">1.382*</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq0.djhtm?b=Y&a={stock_id}" target="_blank" rel="noopener noreferrer">查年度<br>EPS(稀釋)</a></td>
+          <td class="f2-dark-val">{eps_vals_5y[0]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[1]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[2]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[3]}</td>
+          <td class="f2-dark-val">{eps_vals_5y[4]}</td>
         </tr>
         <tr>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
+          <td class="f2-muted-lbl">盈餘<br>分配率</td>
+          <td class="f2-dark-val">{payout_cells[0]}</td>
+          <td class="f2-dark-val">{payout_cells[1]}</td>
+          <td class="f2-dark-val">{payout_cells[2]}</td>
+          <td class="f2-dark-val">{payout_cells[3]}</td>
+          <td class="f2-dark-val">{payout_cells[4]}</td>
         </tr>
         <tr>
-          <td class="rpe-white">{pe_cells[0]}</td>
-          <td class="rpe-white">{pe_cells[1]}</td>
-          <td class="rpe-hi-yellow">{pe_cells[2]}</td>
-          <td class="rpe-white">{pe_cells[3]}</td>
-          <td class="rpe-white">{pe_cells[4]}</td>
+          <td class="f2-muted-lbl">盈餘<br>成長率</td>
+          <td class="f2-dark-val">{eps_growth_disp}</td>
+          <td class="f2-link-blue"><a href="https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm" target="_blank" rel="noopener noreferrer">近4季<br>EPS</a></td>
+          <td class="f2-dark-val">{eps4q_disp}</td>
+          <td class="f2-muted-lbl">盈餘分配率<br>5年平均</td>
+          <td class="f2-dark-val">{avg_payout_5y}</td>
         </tr>
         <tr>
-          <td class="rpe-peach">特價</td>
-          <td class="rpe-peach">便宜</td>
-          <td class="rpe-peach">合理</td>
-          <td class="rpe-peach">昂貴</td>
-          <td class="rpe-peach">瘋狂</td>
-        </tr>
-        <tr>
-          <td class="rpe-white">{pr_cells[0]}</td>
-          <td class="rpe-white">{pr_cells[1]}</td>
-          <td class="rpe-white">{pr_cells[2]}</td>
-          <td class="rpe-white">{pr_cells[3]}</td>
-          <td class="rpe-white">{pr_cells[4]}</td>
+          <td class="f2-cyan-box">預估未來<br>EPS</td>
+          <td class="f2-est-blue">{est_future_eps_disp}</td>
+          <td class="f2-beige-box">EPS<br>成長率</td>
+          <td class="f2-dark-val">{eps_growth_disp}</td>
+          <td class="f2-cyan-box">評價</td>
+          <td class="{eval_cls}">{eval_text}</td>
         </tr>
       </table>
     </div>
-    """ if show_known else ""
+  </div>
+</body>
+</html>
+"""
+        components.html(fig1_roe_html, height=380, scrolling=True)
 
-    card_forecast_html = f"""
-    <div class="rpe-wrap">
-      <div class="rpe-title">
-        <div>股東權益ROE<span>滾動式</span>預估EPS(下季)</div>
-        <div class="rpe-badge" style="background-color:{r_tier_info['color']};">{r_tier_info["tier"]}｜距便宜 {r_gap_str}</div>
-      </div>
-      <table class="rpe-tbl">
-        <tr>
-          <td class="rpe-top-lbl">股票</td>
-          <td class="rpe-top-val" colspan="2">[{stock_id}] {stock_name}</td>
-          <td class="rpe-top-lbl">日期</td>
-          <td class="rpe-top-val">{base_date_str}</td>
-        </tr>
-        <tr>
-          <td class="rpe-hi-yellow">{latest_q_label}</td>
-          <td class="rpe-top-lbl">預估EPS</td>
-          <td class="rpe-hi-yellow">{est_future_eps_card_disp}</td>
-          <td class="rpe-top-lbl">殖利率</td>
-          <td class="rpe-top-val">{yield_disp}</td>
-        </tr>
-        <tr>
-          <td class="rpe-peach">0.618*</td>
-          <td class="rpe-peach">0.8*</td>
-          <td class="rpe-peach">近60日</td>
-          <td class="rpe-peach">1.2*</td>
-          <td class="rpe-peach">1.382*</td>
-        </tr>
-        <tr>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-          <td class="rpe-peach">均PE</td>
-        </tr>
-        <tr>
-          <td class="rpe-white">{pe_cells[0]}</td>
-          <td class="rpe-white">{pe_cells[1]}</td>
-          <td class="rpe-hi-yellow">{pe_cells[2]}</td>
-          <td class="rpe-white">{pe_cells[3]}</td>
-          <td class="rpe-white">{pe_cells[4]}</td>
-        </tr>
-        <tr>
-          <td class="rpe-peach">特價</td>
-          <td class="rpe-peach">便宜</td>
-          <td class="rpe-peach">合理</td>
-          <td class="rpe-peach">昂貴</td>
-          <td class="rpe-peach">瘋狂</td>
-        </tr>
-        <tr>
-          <td class="rpe-white">{r_pr_cells[0]}</td>
-          <td class="rpe-white">{r_pr_cells[1]}</td>
-          <td class="rpe-white">{r_pr_cells[2]}</td>
-          <td class="rpe-white">{r_pr_cells[3]}</td>
-          <td class="rpe-white">{r_pr_cells[4]}</td>
-        </tr>
-      </table>
-    </div>
-    """ if show_forecast else ""
-
-    st.markdown(
-        f"{card_style_css}<div class='fund-rwd-wrap'>{card_known_html}{card_forecast_html}</div>",
-        unsafe_allow_html=True,
-    )
-
-    _csv_resolved = _resolve_fund_val_csv_path()
-    src_label = "基本面與估價總表.csv" if _csv_val is not None else "富邦證券單季損益表"
-    fubon_url = f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
-    csv_note_html = "" if _csv_resolved else ' <span style="color:#fbbf24;">（未找到基本面與估價總表.csv，已改用即時/備援資料）</span>'
-    st.markdown(
-        f'<div class="fubon-src-box">🔗 資料來源：{src_label} <a href="{fubon_url}" target="_blank" rel="noopener noreferrer">{fubon_url}</a>{csv_note_html}</div>',
-        unsafe_allow_html=True,
-    )
-
-    q_vals_show = zcq_data.get("eps") if zcq_data.get("eps") else fb_q_vals
-    q_lbls_show = zcq_data.get("periods") if zcq_data.get("periods") else fb_q_labels
-    if q_vals_show:
-        tail_n = min(6, len(q_vals_show))
-        show_v = list(reversed(q_vals_show[-tail_n:]))
-        show_l = (
-            list(reversed(q_lbls_show[-tail_n:]))
-            if q_lbls_show and len(q_lbls_show) >= tail_n
-            else [f"近第{i+1}季" for i in range(tail_n)]
+    with main_right:
+        st.markdown(
+            f'<p class="sub-header-14" style="margin-top:0px !important;">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
+            unsafe_allow_html=True,
         )
-        q_df = pd.DataFrame([
-            dict(zip(show_l, [f"{v:.2f}" if v is not None else "--" for v in show_v]))
-        ])
-        q_df["近4季合計"] = eps4q_disp
-        with st.expander(f"📋 近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
-            st.dataframe(q_df, use_container_width=True, hide_index=True)
-
-    # 下方 ROE 試算表與 5 年股利/稀釋EPS 區塊（手機單欄、桌機雙欄）
-    q_top_default = [
-        _p8[i] if i < len(_p8) else fallback_q
-        for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
-    ]
-    q_bot_default = [
-        _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
-        for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
-    ]
-    eq_top_default = [int(round(_eq8[i])) for i in range(4)]
-    eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
-    ni_top_default = [int(round(_ni8[i])) for i in range(4)]
-    ni_bot_default = [int(round(_ni8[4 + i])) for i in range(4)]
-
-    roe_rows_calc = []
-    for idx_r in range(5):
-        if idx_r + 3 < 8:
-            q_lbl = _p8[idx_r] if idx_r < len(_p8) else f"近第{idx_r+1}季"
-            s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
-            avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
-            avg_eq_disp = int(round(avg_eq4))
-            r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
-            roe_rows_calc.append((q_lbl, s_ni4, avg_eq_disp, r_pct))
-
-    div_vals_5y = [
-        f"{_trunc_2dec(_clean_num_fubon(_dmap[y])):.2f}" if (y in _dmap and _dmap[y] is not None) else "--"
-        for y in yr_cols
-    ]
-    eps_vals_5y, eps_nums_5y = [], []
-    for idx_y, y_str in enumerate(yr_cols):
-        if y_str in _eymap:
-            e_val = float(_eymap[y_str])
-            eps_nums_5y.append(e_val)
-            eps_vals_5y.append(f"{e_val:.2f}")
-        elif idx_y < len(_epsy) and not _eyyears and _csv_val is None:
-            e_val = _clean_num_fubon(_epsy[idx_y])
-            eps_nums_5y.append(e_val)
-            eps_vals_5y.append(f"{e_val:.2f}")
+        raw_p = zcq_data.get("periods") or []
+        if raw_p:
+            show_cnt = min(6, len(raw_p))
+            quarters = raw_p[-show_cnt:]
+            gm_vals = _series_with_fallback((zcq_data.get("gm_pct") or [])[-show_cnt:], [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:])
+            om_vals = _series_with_fallback((zcq_data.get("om_pct") or [])[-show_cnt:], [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:])
+            rev_vals = _series_with_fallback((zcq_data.get("rev_m") or [])[-show_cnt:], [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:])
+            eps_vals = _series_with_fallback((zcq_data.get("eps") or [])[-show_cnt:], [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:])
         else:
-            eps_nums_5y.append(None)
-            eps_vals_5y.append("--")
+            quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
+            gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
+            om_vals = [8.1, 9.0, 10.5, 9.8, 11.2]
+            rev_vals = [12500, 13200, 14100, 13800, 15000]
+            eps_vals = [0.85, 0.92, 1.15, 1.02, 1.30]
 
-    payout_nums, payout_cells = [], []
-    for y_idx in range(5):
-        d_raw = _dmap.get(yr_cols[y_idx])
-        e_num = eps_nums_5y[y_idx]
-        if d_raw is not None and e_num is not None and e_num > 0:
-            d_num = _trunc_2dec(_clean_num_fubon(d_raw)) or 0.0
-            p_val = round((d_num / e_num) * 100.0, 2)
-            payout_nums.append(p_val)
-            payout_cells.append(f"{p_val:.2f}%")
-        else:
-            payout_cells.append("--")
-    avg_payout_5y = f"{(sum(payout_nums) / len(payout_nums)):.2f}%" if payout_nums else "--"
+        rev_qoq = []
+        for idx_r, rv in enumerate(rev_vals):
+            if idx_r == 0 or rev_vals[idx_r - 1] == 0:
+                rev_qoq.append(0.0)
+            else:
+                rev_qoq.append(round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2))
 
-    valid_eps_pair = [v for v in eps_nums_5y if v is not None]
-    if len(valid_eps_pair) >= 2 and valid_eps_pair[1] != 0:
-        eps_growth_num = round(((valid_eps_pair[0] - valid_eps_pair[1]) / abs(valid_eps_pair[1])) * 100.0, 2)
-        eps_growth_disp = f"{eps_growth_num:.2f}%"
-    else:
-        eps_growth_num = 0.0
-        eps_growth_disp = "--"
+        data_sets = [
+            {
+                "title": "毛利率與營業利益率 (%)",
+                "val1": gm_vals,
+                "lbl1": "毛利率%",
+                "val2": om_vals,
+                "lbl2": "營益率%",
+            },
+            {
+                "title": "單季營業收入（百萬）與季增率 (%)",
+                "val1": rev_vals,
+                "lbl1": "單季營收(百萬)",
+                "val2": rev_qoq,
+                "lbl2": "季增率%",
+            },
+            {
+                "title": "單季每股盈餘 (EPS)",
+                "val1": eps_vals,
+                "lbl1": "單季EPS",
+                "val2": [],
+                "lbl2": "",
+            },
+        ]
+        plt.style.use("dark_background")
+        for ds in data_sets:
+            fig, ax = plt.subplots(figsize=(4.2, 1.55))
+            ax.plot(
+                quarters,
+                ds["val1"],
+                marker="o",
+                markersize=3,
+                color="#00FF66",
+                linewidth=1.3,
+                label=ds["lbl1"],
+            )
+            if ds["val2"]:
+                ax.plot(
+                    quarters,
+                    ds["val2"],
+                    marker="s",
+                    markersize=3,
+                    color="#00FFFF",
+                    linewidth=1.3,
+                    label=ds["lbl2"],
+                )
+            ax.set_title(
+                f"[{stock_id}] {ds['title']}",
+                color="white",
+                fontsize=8.5,
+                fontweight="bold",
+            )
+            ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+            ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
+            fig.tight_layout(pad=0.25)
+            with st.expander(f"📊 {ds['title']}", expanded=False):
+                st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
+        # -----------------------------------------------------
+        # 右側區域新增繪圖：圖1 股息+盈餘分配率 / 圖2 季與稀釋EPS / 圖3 近4季 ROE
+        # -----------------------------------------------------
+        yr_asc = list(reversed(yr_cols))
+        div_asc_vals = []
+        payout_asc_vals = []
+        diluted_eps_asc_vals = []
+        for y_code in yr_asc:
+            d_raw_v = _dmap.get(y_code)
+            d_num_v = _trunc_2dec(_clean_num_fubon(d_raw_v)) if d_raw_v is not None else None
+            div_asc_vals.append(float(d_num_v) if d_num_v is not None else 0.0)
 
-    eps_4q_curr = float(eps_4q_num) if (eps_4q_num is not None and eps_4q_num > 0) else (valid_eps_pair[0] if valid_eps_pair else 0.0)
-    est_future_eps_val = round(eps_4q_curr * (1.0 + eps_growth_num / 100.0), 2) if eps_4q_curr > 0 else None
-    est_future_eps_disp = f"{est_future_eps_val:.2f}" if est_future_eps_val is not None else "--"
+            e_raw_v = _eymap.get(y_code)
+            e_num_v = float(e_raw_v) if e_raw_v is not None else None
+            diluted_eps_asc_vals.append(e_num_v if e_num_v is not None else np.nan)
 
-    top_roe = roe_rows_calc[0][3] if roe_rows_calc else 0.0
-    eval_pass = (top_roe >= 15.0) and (eps_growth_num > 0)
-    eval_text = "符合標準" if eval_pass else "未達標準"
+            if d_num_v is not None and e_num_v is not None and e_num_v > 0:
+                payout_asc_vals.append(round((d_num_v / e_num_v) * 100.0, 2))
+            else:
+                payout_asc_vals.append(np.nan)
 
-    with st.expander(f"🧮 ROE 試算與 5 年股利/EPS（評價：{eval_text}）", expanded=False):
-        roe_df = pd.DataFrame(
-            [
-                {
-                    "季度": rq,
-                    "近4季淨利": f"{s_ni:,}",
-                    "近4季均權益": f"{a_eq:,}",
-                    "近4季ROE": f"{r_pct:.2f}%",
-                }
-                for rq, s_ni, a_eq, r_pct in roe_rows_calc
-            ]
+        # 圖1：擴充分析區總覽（近四季 ROE & 季 EPS 雙指標摘要圖）
+        roe_asc_list = [
+            (rq, float(r_pct))
+            for rq, _, _, r_pct in reversed(roe_rows_calc)
+        ]
+        roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
+        roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
+
+        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
+        ax1_ext.plot(
+            roe_q_labels,
+            roe_q_values,
+            marker="o",
+            markersize=3.5,
+            color="#FF5555",
+            linewidth=1.4,
+            label="近四季ROE(%)",
         )
-        st.dataframe(roe_df, use_container_width=True, hide_index=True)
-
-        yr_df = pd.DataFrame(
-            [
-                {"項目": "股息", **dict(zip(yr_cols, div_vals_5y))},
-                {"項目": "年度EPS", **dict(zip(yr_cols, eps_vals_5y))},
-                {"項目": "盈餘分配率", **dict(zip(yr_cols, payout_cells))},
-            ]
+        for xi, yi in enumerate(roe_q_values):
+            ax1_ext.annotate(
+                f"{yi:.2f}%",
+                (xi, yi),
+                textcoords="offset points",
+                xytext=(0, 5),
+                ha="center",
+                fontsize=6.8,
+                color="#FF8888",
+            )
+        
+        # 圖1：股息 + 盈餘分配率
+        fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
+        bars_div = ax2_div.bar(
+            yr_asc,
+            div_asc_vals,
+            width=0.45,
+            color="#38BDF8",
+            alpha=0.88,
+            label="股息(元)",
         )
-        st.dataframe(yr_df, use_container_width=True, hide_index=True)
-        st.caption(
-            f"近4季EPS：{eps4q_disp}｜EPS成長率：{eps_growth_disp}｜"
-            f"5年均配息率：{avg_payout_5y}｜預估未來EPS：{est_future_eps_disp}"
+        for b_rect, dv in zip(bars_div, div_asc_vals):
+            ax2_div.annotate(
+                f"{dv:.2f}",
+                (b_rect.get_x() + b_rect.get_width() / 2.0, b_rect.get_height()),
+                textcoords="offset points",
+                xytext=(0, 3),
+                ha="center",
+                fontsize=6.8,
+                color="#7DD3FC",
+            )
+        ax2_pay = ax2_div.twinx()
+        ax2_pay.plot(
+            yr_asc,
+            payout_asc_vals,
+            marker="o",
+            markersize=3.5,
+            color="#FACC15",
+            linewidth=1.35,
+            label="盈餘分配率(%)",
         )
+        for xi, pv in enumerate(payout_asc_vals):
+            if np.isfinite(pv):
+                ax2_pay.annotate(
+                    f"{pv:.1f}%",
+                    (xi, pv),
+                    textcoords="offset points",
+                    xytext=(0, 5),
+                    ha="center",
+                    fontsize=6.8,
+                    color="#FDE047",
+                )
+        ax2_div.set_title(f"[{stock_id}] 圖1. 股息 + 盈餘分配率", color="white", fontsize=8.5, fontweight="bold")
+        ax2_div.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax2_pay.tick_params(axis="y", labelsize=7.0, colors="#FDE047")
+        ax2_div.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        h1, l1 = ax2_div.get_legend_handles_labels()
+        h2, l2 = ax2_pay.get_legend_handles_labels()
+        ax2_div.legend(h1 + h2, l1 + l2, loc="best", fontsize=6.5, facecolor="#111111", edgecolor="#444444")
+        fig2_div.tight_layout(pad=0.25)
+        with st.expander("📊 圖1. 股息 + 盈餘分配率", expanded=False):
+            st.pyplot(fig2_div, use_container_width=True)
+        plt.close(fig2_div)
 
-    # 財報圖表區
-    st.markdown(
-        f'<p class="sub-header-14">📊 擴充分析區（富邦單季財報）｜ [{stock_id}] {stock_name}</p>',
-        unsafe_allow_html=True,
-    )
-    raw_p = zcq_data.get("periods") or []
-    if raw_p:
-        show_cnt = min(6, len(raw_p))
-        quarters = raw_p[-show_cnt:]
-        gm_vals = _series_with_fallback((zcq_data.get("gm_pct") or [])[-show_cnt:], [15.2, 16.5, 18.0, 17.2, 19.1, 20.0][-show_cnt:])
-        om_vals = _series_with_fallback((zcq_data.get("om_pct") or [])[-show_cnt:], [8.1, 9.0, 10.5, 9.8, 11.2, 12.0][-show_cnt:])
-        rev_vals = _series_with_fallback((zcq_data.get("rev_m") or [])[-show_cnt:], [12500, 13200, 14100, 13800, 15000, 15800][-show_cnt:])
-        eps_vals = _series_with_fallback((zcq_data.get("eps") or [])[-show_cnt:], [0.85, 0.92, 1.15, 1.02, 1.30, 1.45][-show_cnt:])
-    else:
-        quarters = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1"]
-        gm_vals = [15.2, 16.5, 18.0, 17.2, 19.1]
-        om_vals = [8.1, 9.0, 10.5, 9.8, 11.2]
-        rev_vals = [12500, 13200, 14100, 13800, 15000]
-        eps_vals = [0.85, 0.92, 1.15, 1.02, 1.30]
+        # 圖2：年度稀釋 EPS 曲線圖
+        fig3_eps, ax3_eps = plt.subplots(figsize=(4.2, 1.65))
+        d_eps_x = [str(y) for y in yr_asc]
+        d_eps_y = [float(v) if np.isfinite(v) else np.nan for v in diluted_eps_asc_vals]
 
-    rev_qoq = [
-        0.0 if (idx_r == 0 or rev_vals[idx_r - 1] == 0)
-        else round(((rv - rev_vals[idx_r - 1]) / abs(rev_vals[idx_r - 1])) * 100.0, 2)
-        for idx_r, rv in enumerate(rev_vals)
-    ]
+        if any(np.isfinite(v) for v in d_eps_y):
+            ax3_eps.plot(
+                d_eps_x,
+                d_eps_y,
+                marker="s",
+                markersize=3.5,
+                linestyle="--",
+                color="#FF66CC",
+                linewidth=1.35,
+                label="年度稀釋EPS",
+            )
+            for xi, dv in enumerate(d_eps_y):
+                if np.isfinite(dv):
+                    ax3_eps.annotate(
+                        f"{dv:.2f}",
+                        (xi, dv),
+                        textcoords="offset points",
+                        xytext=(0, 4),
+                        ha="center",
+                        fontsize=6.6,
+                        color="#FF66CC",
+                    )
 
-    data_sets = [
-        ("毛利率與營業利益率 (%)", gm_vals, "毛利率%", om_vals, "營益率%"),
-        ("單季營業收入（百萬）與季增率 (%)", rev_vals, "單季營收(百萬)", rev_qoq, "季增率%"),
-        ("單季每股盈餘 (EPS)", eps_vals, "單季EPS", [], ""),
-    ]
-    plt.style.use("dark_background")
-    for title_s, v1, l1, v2, l2 in data_sets:
-        fig, ax = plt.subplots(figsize=(4.4, 1.7))
-        ax.plot(quarters, v1, marker="o", markersize=3, color="#00FF66", linewidth=1.3, label=l1)
-        if v2:
-            ax.plot(quarters, v2, marker="s", markersize=3, color="#00FFFF", linewidth=1.3, label=l2)
-        ax.set_title(f"[{stock_id}] {title_s}", color="white", fontsize=8.5, fontweight="bold")
-        ax.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
-        ax.grid(True, linestyle=":", color="#555555", alpha=0.5)
-        fig.tight_layout(pad=0.25)
-        with st.expander(f"📊 {title_s}", expanded=False):
-            st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
-
+        ax3_eps.set_title(f"[{stock_id}] 圖2. 年度稀釋EPS 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax3_eps.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax3_eps.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        ax3_eps.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        fig3_eps.tight_layout(pad=0.25)
+        with st.expander("📊 圖2. 年度稀釋EPS 曲線圖", expanded=False):
+            st.pyplot(fig3_eps, use_container_width=True)
+        plt.close(fig3_eps)
+        
+        # 圖3：近4季 ROE 曲線圖
+        fig4_roe, ax4_roe = plt.subplots(figsize=(4.2, 1.65))
+        ax4_roe.plot(
+            roe_q_labels,
+            roe_q_values,
+            marker="o",
+            markersize=3.8,
+            color="#FF4444",
+            linewidth=1.45,
+            label="近四季ROE(%)",
+        )
+        for xi, rv_roe in enumerate(roe_q_values):
+            ax4_roe.annotate(
+                f"{rv_roe:.2f}%",
+                (xi, rv_roe),
+                textcoords="offset points",
+                xytext=(0, 5),
+                ha="center",
+                fontsize=7.0,
+                color="#FF8888",
+            )
+        ax4_roe.set_title(f"[{stock_id}] 圖3. 近4季 ROE 曲線圖", color="white", fontsize=8.5, fontweight="bold")
+        ax4_roe.tick_params(axis="both", labelsize=7.0, colors="#FFFFFF")
+        ax4_roe.grid(True, linestyle=":", color="#555555", alpha=0.5)
+        ax4_roe.legend(loc="best", fontsize=6.8, facecolor="#111111", edgecolor="#444444")
+        fig4_roe.tight_layout(pad=0.25)
+        with st.expander("📊 圖3. 近4季 ROE 曲線圖", expanded=False):
+            st.pyplot(fig4_roe, use_container_width=True)
+        plt.close(fig4_roe)
 
 def _parse_eps_from_rows(rows_cells):
     """從二維字串列中擷取期別與基本每股盈餘 / 每股盈餘數值"""
@@ -4112,8 +4508,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 80 if IS_MOBILE_UI else 100,  # 手機預設80根、桌機維持100根
-    "mobile_k_inited": IS_MOBILE_UI,
+    "k_bars_count": 80,  # 開啟時預設顯示的K線天數
     "screened_results": [],
     "default_indicator_override": None,
     "show_qt_guide": False,
@@ -4280,185 +4675,101 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
     )
 
 # ---------------------------------------------------------
-# 8. 頂部導航列（iPhone 兩排閉合選單 vs 桌機原版佈局）
+# 8. 頂部導航列（第一排：1.選單 2.PgUp PgDn 25s翻閱 3.K線圖 4.(選股策略、大戶明細、基本面) 下拉閉合）
 # ---------------------------------------------------------
-AUTO_FLIP_SECONDS = 25
-flip_on = bool(st.session_state.auto_flip_active)
+top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.15, 1.45])
 
-if IS_MOBILE_UI:
-    # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(25s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
-    m_row1 = st.columns([0.001, 1.62, 0.92, 0.82, 0.98], gap="small")
-    with m_row1[0]:
-        st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
+with top_cols[0]:
+    if st.session_state.selected_index >= len(stock_options):
+        st.session_state.selected_index = 0
+    selected_stock = st.selectbox(
+        "股票選單",
+        stock_options,
+        index=st.session_state.selected_index,
+        label_visibility="collapsed",
+        key=f"stock_select_box_top_{st.session_state.stock_select_version}",
+    )
+    try:
+        st.session_state.selected_index = stock_options.index(selected_stock)
+    except Exception:
+        st.session_state.selected_index = 0
+    stock_parts = selected_stock.split()
+    stock_id = stock_parts[0]
+    stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
 
-    with m_row1[1]:
-        if st.session_state.selected_index >= len(stock_options):
-            st.session_state.selected_index = 0
-        cur_opt_str = stock_options[st.session_state.selected_index]
-        # 手機使用 popover 閉合選單內建搜尋輸入 + 完整下拉選單，徹底解決 iPhone Safari 原生 selectbox 被遮擋無法打字/點選的問題
-        with st.popover(f"🔍 {cur_opt_str}", use_container_width=True):
-            q_kw = st.text_input(
-                "輸入代碼或股名（例：2330、99991、聚陽）",
-                value="",
-                placeholder="輸入股票代號或名稱...",
-                key=f"m_stock_kw_{st.session_state.stock_select_version}",
-            ).strip()
-            if q_kw:
-                matched_opts = [opt for opt in stock_options if q_kw.lower() in opt.lower()]
-                if not matched_opts and q_kw.isdigit():
-                    matched_opts = [f"{q_kw.zfill(4)} 自訂查詢"]
-            else:
-                matched_opts = stock_options
-            picked_m = st.selectbox(
-                "選擇股票",
-                matched_opts if matched_opts else stock_options,
-                index=(
-                    matched_opts.index(cur_opt_str)
-                    if (matched_opts and cur_opt_str in matched_opts)
-                    else 0
-                ),
-                key=f"m_stock_list_{st.session_state.stock_select_version}",
-            )
-            c_go_s1, c_go_s2 = st.columns(2, gap="small")
-            with c_go_s1:
-                if st.button("✅ 確認切換", key="m_confirm_stock_btn", type="primary", use_container_width=True):
-                    if picked_m in stock_options:
-                        st.session_state.selected_index = stock_options.index(picked_m)
-                    else:
-                        stock_options.insert(0, picked_m)
-                        st.session_state.selected_index = 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
-                    st.rerun()
-            with c_go_s2:
-                if st.button("📈 99991加權", key="m_quick_twii_btn", use_container_width=True):
-                    twii_idx = find_stock_index_by_code("99991")
-                    st.session_state.selected_index = twii_idx if twii_idx != -1 else 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
-                    st.rerun()
+with top_cols[1]:
+    if st.button("PgUp", key="top_pgup_btn", use_container_width=True, help="上一檔 (PageUp / ↑)"):
+        st.session_state.auto_flip_active = False
+        step_stock_index(-1, len(stock_options))
 
-        selected_stock = stock_options[st.session_state.selected_index]
-        stock_parts = selected_stock.split()
-        stock_id = stock_parts[0]
-        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+with top_cols[2]:
+    if st.button("PgDn", key="top_pgdn_btn", use_container_width=True, help="下一檔 (PageDown / ↓)"):
+        step_stock_index(+1, len(stock_options))
 
-    with m_row1[2]:
-        pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
-        with st.popover(pg_pop_lbl, use_container_width=True):
-            c_pg1, c_pg2 = st.columns(2, gap="small")
-            with c_pg1:
-                if st.button("⬆ PgUp", key="m_pgup_btn", use_container_width=True):
-                    st.session_state.auto_flip_active = False
-                    step_stock_index(-1, len(stock_options))
-            with c_pg2:
-                if st.button("⬇ PgDn", key="m_pgdn_btn", use_container_width=True):
-                    step_stock_index(+1, len(stock_options))
-            flip_lbl_m = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
-            if st.button(flip_lbl_m, key="m_auto_flip_btn", use_container_width=True):
-                st.session_state.auto_flip_active = not flip_on
-                st.rerun()
-
-    with m_row1[3]:
-        actual_chart_period = st.selectbox(
-            "週期",
-            ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
-            index=0,
-            label_visibility="collapsed",
-            key="select_period_dropdown_top",
+with top_cols[3]:
+    # ★【自動翻閱秒數設定區 - 顯示文字】★ 若要改秒數，請同步修改下方數字與 DEFAULTS["auto_flip_interval"]
+    AUTO_FLIP_SECONDS = 25  # <--- 在這裡改顯示秒數（目前設為 25 秒）
+    flip_on = bool(st.session_state.auto_flip_active)
+    flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
+    if st.button(
+        flip_label,
+        key="top_auto_flip_btn",
+        use_container_width=True,
+        help=f"每{AUTO_FLIP_SECONDS}秒自動切下一檔，點一下即停住",
+    ):
+        st.session_state.auto_flip_active = not flip_on
+        st.rerun()
+    if flip_on:
+        st.markdown(
+            "<style>div.st-key-top_auto_flip_btn button {"
+            " background-color:#FFFF00 !important; color:#000000 !important;"
+            " border:1px solid #FFFFFF !important; font-weight:bold !important;"
+            " }</style>",
+            unsafe_allow_html=True,
         )
 
-    with m_row1[4]:
-        mode_short_map = {
-            "📈 個股籌碼圖表": "📈 K線圖",
-            "⚡ 9大策略選股": "⚡ 策略",
-            "📋 大戶總表": "📋 明細",
-            "📊 基本面與圖表": "📊 基本面",
-        }
-        cur_m_lbl = mode_short_map.get(st.session_state.app_mode_state, "📈 K線圖")
-        with st.popover(cur_m_lbl, use_container_width=True):
-            for nav_label, target_mode, m_nav_key in [
-                ("📈 K 線 圖", "📈 個股籌碼圖表", "m_go_chart"),
-                ("⚡ 選股策略", "⚡ 9大策略選股", "m_go_strat"),
-                ("📋 大戶明細", "📋 大戶總表", "m_go_table"),
-                ("📊 基本面", "📊 基本面與圖表", "m_go_fund"),
-            ]:
-                if st.button(nav_label, key=m_nav_key, use_container_width=True):
-                    st.session_state.auto_flip_active = False
-                    st.session_state.app_mode_state = target_mode
-                    st.rerun()
-else:
-    # === 桌機原版頂部導航列（完全保持原樣） ===
-    top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-    with top_cols[0]:
-        if st.session_state.selected_index >= len(stock_options):
-            st.session_state.selected_index = 0
-        selected_stock = st.selectbox(
-            "股票選單",
-            stock_options,
-            index=st.session_state.selected_index,
-            label_visibility="collapsed",
-            key=f"stock_select_box_top_{st.session_state.stock_select_version}",
-        )
-        try:
-            st.session_state.selected_index = stock_options.index(selected_stock)
-        except Exception:
-            st.session_state.selected_index = 0
-        stock_parts = selected_stock.split()
-        stock_id = stock_parts[0]
-        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+with top_cols[4]:
+    actual_chart_period = st.selectbox(
+        "週期",
+        ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
+        index=0,
+        label_visibility="collapsed",
+        key="select_period_dropdown_top",
+    )
 
-    with top_cols[1]:
-        if st.button("PgUp", key="top_pgup_btn", use_container_width=True, help="上一檔 (PageUp / ↑)"):
-            st.session_state.auto_flip_active = False
-            step_stock_index(-1, len(stock_options))
+with top_cols[5]:
+    if st.button("📈 K線圖", use_container_width=True, key="top_go_chart"):
+        st.session_state.auto_flip_active = False
+        st.session_state.app_mode_state = "📈 個股籌碼圖表"
+        st.rerun()
 
-    with top_cols[2]:
-        if st.button("PgDn", key="top_pgdn_btn", use_container_width=True, help="下一檔 (PageDown / ↓)"):
-            step_stock_index(+1, len(stock_options))
+with top_cols[6]:
+    extra_mode_options = ["📂 切換分頁...", "⚡ 選股策略", "📋 大戶明細", "📊 基本面"]
+    extra_mode_map = {
+        "⚡ 選股策略": "⚡ 9大策略選股",
+        "📋 大戶明細": "📋 大戶總表",
+        "📊 基本面": "📊 基本面與圖表",
+    }
+    cur_extra_idx = 0
+    cur_mode_val = st.session_state.get("app_mode_state", "📈 個股籌碼圖表")
+    for k_lbl, m_val in extra_mode_map.items():
+        if cur_mode_val == m_val:
+            cur_extra_idx = extra_mode_options.index(k_lbl)
+            break
+    picked_extra = st.selectbox(
+        "其他分頁",
+        extra_mode_options,
+        index=cur_extra_idx,
+        label_visibility="collapsed",
+        key="top_extra_mode_select",
+    )
+    if picked_extra in extra_mode_map and st.session_state.app_mode_state != extra_mode_map[picked_extra]:
+        st.session_state.auto_flip_active = False
+        st.session_state.app_mode_state = extra_mode_map[picked_extra]
+        st.rerun()
 
-    with top_cols[3]:
-        flip_label = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
-        if st.button(
-            flip_label,
-            key="top_auto_flip_btn",
-            use_container_width=True,
-            help=f"每{AUTO_FLIP_SECONDS}秒自動切下一檔，點一下即停住",
-        ):
-            st.session_state.auto_flip_active = not flip_on
-            st.rerun()
-        if flip_on:
-            st.markdown(
-                "<style>div.st-key-top_auto_flip_btn button {"
-                " background-color:#FFFF00 !important; color:#000000 !important;"
-                " border:1px solid #FFFFFF !important; font-weight:bold !important;"
-                " }</style>",
-                unsafe_allow_html=True,
-            )
-
-    with top_cols[4]:
-        actual_chart_period = st.selectbox(
-            "週期",
-            ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
-            index=0,
-            label_visibility="collapsed",
-            key="select_period_dropdown_top",
-        )
-
-    nav_items = [
-        ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
-        ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
-        ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
-        ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
-    ]
-    for nav_label, target_mode, nav_key, col_idx in nav_items:
-        with top_cols[col_idx]:
-            if st.button(nav_label, use_container_width=True, key=nav_key):
-                st.session_state.auto_flip_active = False
-                st.session_state.app_mode_state = target_mode
-                st.rerun()
-
-st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS
+# ★【自動翻閱秒數設定區 - 實際計時參數】★ 這裡傳入實際翻閱間隔（秒）
+st.session_state.auto_flip_interval = AUTO_FLIP_SECONDS  # <--- 確保實際計時同步為 20 秒
 mount_keyboard_and_auto_flip(
     len(stock_options),
     st.session_state.auto_flip_active,
@@ -4491,247 +4802,114 @@ if app_mode != "📈 個股籌碼圖表":
 # 分頁一：📈 個股籌碼圖表
 # =========================================================
 if app_mode == "📈 個股籌碼圖表":
-    default_ind_val = (
-        st.session_state.default_indicator_override
-        if st.session_state.default_indicator_override in INDICATOR_BUTTONS
-        else "組合"
-    )
-    if st.session_state.default_indicator_override:
-        st.session_state["pills_ind"] = default_ind_val
-        st.session_state.default_indicator_override = None
+    # 第二排：1.均線(10 20 35 60 120 200)下拉 2.(分割 布林 波段 組合 組合1~3)閉合 3.(120 250 500 +縮 最新 Q/T說明)閉合
+    third_row_cols = st.columns([1.05, 1.15, 1.35])
 
-    if IS_MOBILE_UI:
-        # === iPhone 第二排：1.均線:60(閉合複選) ｜ 2.指標(閉合) ｜ 3.K線:80(閉合縮放/平移/Q/T) ===
-        m_row2 = st.columns([0.001, 1.0, 1.0, 1.0], gap="small")
-        with m_row2[0]:
-            st.markdown('<span class="iphone-row2-anchor" style="display:none;"></span>', unsafe_allow_html=True)
+    with third_row_cols[0]:
+        ma_dd_options = ["均線:60(預設)", "MA 10", "MA 20", "MA 35", "MA 60", "MA 120", "MA 200"]
+        ma_dd_key_map = {
+            "MA 10": "10",
+            "MA 20": "20",
+            "MA 35": "35",
+            "MA 60": "60",
+            "MA 120": "120",
+            "MA 200": "200",
+        }
+        picked_ma = st.selectbox(
+            "均線選單",
+            ma_dd_options,
+            index=0,
+            label_visibility="collapsed",
+            key="ma_dropdown_select",
+        )
+        if picked_ma in ma_dd_key_map:
+            m_target = ma_dd_key_map[picked_ma]
+            cur_flag = bool(st.session_state.ma_active_map.get(m_target, False))
+            st.session_state.ma_active_map[m_target] = not cur_flag
+            st.session_state["ma_dropdown_select"] = "均線:60(預設)"
+            st.rerun()
 
-        with m_row2[1]:
-            ma_items_m = ["10", "20", "35", "60", "120", "200"]
-            active_mas = [k for k in ma_items_m if st.session_state.ma_active_map.get(k, False)]
-            ma_btn_title = f"均線:{','.join(active_mas[:2])}" if active_mas else "均線:60"
-            with st.popover(ma_btn_title, use_container_width=True):
-                ma_grid = st.columns(3, gap="small")
-                for idx_m, m_key in enumerate(ma_items_m):
-                    is_on = st.session_state.ma_active_map.get(m_key, False)
-                    lbl_m = f"✓{m_key}" if is_on else m_key
-                    with ma_grid[idx_m % 3]:
-                        if st.button(lbl_m, key=f"m_ma_btn_{m_key}", use_container_width=True):
-                            st.session_state.ma_active_map[m_key] = not is_on
-                            st.rerun()
+    with third_row_cols[1]:
+        default_ind_val = (
+            st.session_state.default_indicator_override
+            if st.session_state.default_indicator_override in INDICATOR_BUTTONS
+            else "組合"
+        )
+        if st.session_state.default_indicator_override:
+            st.session_state["ind_dropdown_select"] = default_ind_val
+            st.session_state.default_indicator_override = None
 
-        with m_row2[2]:
-            cur_ind = st.session_state.get("pills_ind") or default_ind_val
-            with st.popover(f"指標:{cur_ind}", use_container_width=True):
-                sp_cols = st.columns(2, gap="small")
-                for idx_sp, sp_key in enumerate(["分割", "布林"]):
-                    sp_on = st.session_state.ma_active_map.get(sp_key, False)
-                    with sp_cols[idx_sp]:
-                        if st.button(f"{'✓' if sp_on else ''}{sp_key}", key=f"m_sp_btn_{sp_key}", use_container_width=True):
-                            st.session_state.ma_active_map[sp_key] = not sp_on
-                            st.rerun()
-                ind_grid = st.columns(3, gap="small")
-                for idx_i, ind_name in enumerate(INDICATOR_BUTTONS):
-                    with ind_grid[idx_i % 3]:
-                        lbl_i = f"●{ind_name}" if cur_ind == ind_name else ind_name
-                        if st.button(lbl_i, key=f"m_ind_btn_{ind_name}", use_container_width=True):
-                            st.session_state["pills_ind"] = ind_name
-                            st.rerun()
-            selected_indicator = st.session_state.get("pills_ind") or default_ind_val
+        ind_combo_options = [
+            "指標:組合(閉合)",
+            "分割",
+            "布林",
+            "波段",
+            "組合",
+            "組合1",
+            "組合2",
+            "組合3",
+        ]
+        # Filter to options that exist in INDICATOR_BUTTONS while keeping requested labels
+        valid_ind_opts = ["指標:組合(閉合)"] + [x for x in ["分割", "布林", "波段", "組合", "組合1", "組合2", "組合3"] if x in INDICATOR_BUTTONS]
+        picked_ind = st.selectbox(
+            "指標組合",
+            valid_ind_opts,
+            index=0,
+            label_visibility="collapsed",
+            key="ind_dropdown_select",
+        )
+        if picked_ind != "指標:組合(閉合)" and picked_ind in INDICATOR_BUTTONS:
+            selected_indicator = picked_ind
+            st.session_state["pills_ind"] = picked_ind
+        else:
+            selected_indicator = default_ind_val
 
-        with m_row2[3]:
-            pan_cur = int(st.session_state.get("k_pan_offset", 0))
-            pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-            pan_tag = f"(-{pan_cur})" if pan_cur > 0 else ""
-            with st.popover(f"K線:{st.session_state.k_bars_count}{pan_tag}", use_container_width=True):
-                p_cols = st.columns(4, gap="small")
-                for idx_p, p_val in enumerate([80, 120, 250, 500]):
-                    with p_cols[idx_p]:
-                        if st.button(str(p_val), key=f"m_preset_{p_val}", use_container_width=True):
-                            st.session_state.k_bars_count = p_val
-                            st.session_state.k_pan_offset = 0
-                            st.rerun()
-                z_cols = st.columns(4, gap="small")
-                with z_cols[0]:
-                    if st.button("↓縮", key="m_zoom_in", use_container_width=True):
-                        st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, -1)
-                        st.rerun()
-                with z_cols[1]:
-                    if st.button("↑擴", key="m_zoom_out", use_container_width=True):
-                        st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, +1)
-                        st.rerun()
-                with z_cols[2]:
-                    if st.button("←平", key="m_pan_l", use_container_width=True):
-                        st.session_state.k_pan_offset = pan_cur + pan_step
-                        st.rerun()
-                with z_cols[3]:
-                    if st.button("平→", key="m_pan_r", use_container_width=True):
-                        st.session_state.k_pan_offset = max(0, pan_cur - pan_step)
-                        st.rerun()
-                q_cols = st.columns(2, gap="small")
-                with q_cols[0]:
-                    if st.button("最新", key="m_pan_latest", use_container_width=True):
-                        st.session_state.k_pan_offset = 0
-                        st.rerun()
-                with q_cols[1]:
-                    qt_guide_on = bool(st.session_state.show_qt_guide)
-                    if st.button("關閉說明" if qt_guide_on else "Q/T說明", key="m_qt_guide", use_container_width=True):
-                        st.session_state.show_qt_guide = not qt_guide_on
-                        st.rerun()
-    else:
-        # === 桌機原版第 3 排工具列（完全保持原樣） ===
-        third_row_cols = st.columns([1.02, 0.92, 1.26])
+    with third_row_cols[2]:
+        pan_cur = int(st.session_state.get("k_pan_offset", 0))
+        pan_step = max(5, int(st.session_state.k_bars_count) // 6)
+        pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
+        k_ctrl_options = [
+            f"K線:{st.session_state.k_bars_count}{pan_badge}(閉合)",
+            "120",
+            "250",
+            "500",
+            "+擴",
+            "縮",
+            "←平",
+            "平→",
+            "最新",
+            "💡 關閉說明" if bool(st.session_state.show_qt_guide) else "💡 Q/T說明",
+        ]
+        picked_k_ctrl = st.selectbox(
+            "K線控制",
+            k_ctrl_options,
+            index=0,
+            label_visibility="collapsed",
+            key="k_bars_dropdown_select",
+        )
+        if picked_k_ctrl in ("120", "250", "500"):
+            st.session_state.k_bars_count = int(picked_k_ctrl)
+            st.session_state.k_pan_offset = 0
+            st.rerun()
+        elif picked_k_ctrl == "+擴":
+            st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, +1)
+            st.rerun()
+        elif picked_k_ctrl == "縮":
+            st.session_state.k_bars_count = step_feihu_bars(st.session_state.k_bars_count, -1)
+            st.rerun()
+        elif picked_k_ctrl == "←平":
+            st.session_state.k_pan_offset = pan_cur + pan_step
+            st.rerun()
+        elif picked_k_ctrl == "平→":
+            st.session_state.k_pan_offset = max(0, pan_cur - pan_step)
+            st.rerun()
+        elif picked_k_ctrl == "最新":
+            st.session_state.k_pan_offset = 0
+            st.rerun()
+        elif picked_k_ctrl in ("💡 Q/T說明", "💡 關閉說明"):
+            st.session_state.show_qt_guide = not bool(st.session_state.show_qt_guide)
+            st.rerun()
 
-        with third_row_cols[0]:
-            ma_items = ["5", "10", "20", "35", "60", "120", "200", "分割", "布林"]
-            ma_btn_cols = st.columns(len(ma_items), gap="small")
-            for idx_m, m_key in enumerate(ma_items):
-                with ma_btn_cols[idx_m]:
-                    if st.button(
-                        m_key, key=f"ma_toggle_{m_key}", use_container_width=True
-                    ):
-                        st.session_state.ma_active_map[m_key] = (
-                            not st.session_state.ma_active_map.get(m_key, False)
-                        )
-                        st.rerun()
-
-            active_css_rules = []
-            for m_key in ma_items:
-                active_flag = st.session_state.ma_active_map.get(m_key, False)
-                line_col = MA_COLOR_MAP.get(m_key, "#00FFFF")
-                btn_sel = (
-                    f"div.st-key-ma_toggle_{m_key} button,"
-                    f" div[data-testid='stHorizontalBlock'] div.st-key-ma_toggle_{m_key}"
-                    " button"
-                )
-                if active_flag:
-                    active_css_rules.append(
-                        f"""
-                        {btn_sel} {{
-                            background-color: {line_col} !important;
-                            color: #000000 !important;
-                            border: 1px solid #ffffff !important;
-                            font-weight: bold !important;
-                            box-shadow: 0 0 4px {line_col} !important;
-                            padding: 1px 1px !important;
-                            font-size: 8.5px !important;
-                        }}
-                        """
-                    )
-                else:
-                    active_css_rules.append(
-                        f"""
-                        {btn_sel} {{
-                            background-color: #181c22 !important;
-                            color: #b8c4d0 !important;
-                            border: 1px solid #3d4a5a !important;
-                            font-weight: bold !important;
-                            box-shadow: none !important;
-                            padding: 1px 1px !important;
-                            font-size: 8.5px !important;
-                        }}
-                        """
-                    )
-            st.markdown(
-                f"<style>{''.join(active_css_rules)}</style>", unsafe_allow_html=True
-            )
-
-        with third_row_cols[1]:
-            selected_indicator = (
-                st.pills(
-                    "指標",
-                    INDICATOR_BUTTONS,
-                    default=default_ind_val,
-                    selection_mode="single",
-                    label_visibility="collapsed",
-                    key="pills_ind",
-                )
-                or "組合"
-            )
-
-        with third_row_cols[2]:
-            pan_cur = int(st.session_state.get("k_pan_offset", 0))
-            pan_step = max(5, int(st.session_state.k_bars_count) // 6)
-            row_bar_cols = st.columns([0.44, 0.44, 0.44, 0.42, 0.42, 0.42, 0.42, 0.52, 0.68, 0.86])
-            for p_idx, p_val in enumerate([120, 250, 500]):
-                with row_bar_cols[p_idx]:
-                    is_cur = st.session_state.k_bars_count == p_val
-                    if st.button(
-                        str(p_val), key=f"btn_preset_{p_val}", use_container_width=True
-                    ):
-                        st.session_state.k_bars_count = p_val
-                        st.session_state.k_pan_offset = 0
-                        st.rerun()
-                    if is_cur:
-                        st.markdown(
-                            f"<style>div.st-key-btn_preset_{p_val} button {{"
-                            " background-color:#00ffff !important; color:#000000"
-                            " !important; border:1px solid #ffffff !important;"
-                            " font-weight:bold !important; }}</style>",
-                            unsafe_allow_html=True,
-                        )
-
-            with row_bar_cols[3]:
-                if st.button("↓縮", key="btn_zoom_in_bars", use_container_width=True, help="縮小顯示K線根數"):
-                    st.session_state.k_bars_count = step_feihu_bars(
-                        st.session_state.k_bars_count, -1
-                    )
-                    st.rerun()
-
-            with row_bar_cols[4]:
-                if st.button("↑擴", key="btn_zoom_out_bars", use_container_width=True, help="放大顯示K線根數"):
-                    st.session_state.k_bars_count = step_feihu_bars(
-                        st.session_state.k_bars_count, +1
-                    )
-                    st.rerun()
-
-            with row_bar_cols[5]:
-                if st.button("←平", key="btn_pan_left", use_container_width=True, help="向左平移查看較早K線（亦可於圖表按 Shift+左/右 或拖曳）"):
-                    st.session_state.k_pan_offset = pan_cur + pan_step
-                    st.rerun()
-
-            with row_bar_cols[6]:
-                if st.button("平→", key="btn_pan_right", use_container_width=True, help="向右平移靠近最新K線"):
-                    st.session_state.k_pan_offset = max(0, pan_cur - pan_step)
-                    st.rerun()
-
-            with row_bar_cols[7]:
-                is_latest = pan_cur <= 0
-                if st.button("最新", key="btn_pan_reset", use_container_width=True, help="回到最新K線"):
-                    st.session_state.k_pan_offset = 0
-                    st.rerun()
-                if not is_latest:
-                    st.markdown(
-                        "<style>div.st-key-btn_pan_reset button {"
-                        " background-color:#FFFF00 !important; color:#000000"
-                        " !important; border:1px solid #FFFFFF !important;"
-                        " font-weight:bold !important; }}</style>",
-                        unsafe_allow_html=True,
-                    )
-
-            with row_bar_cols[8]:
-                qt_guide_on = bool(st.session_state.show_qt_guide)
-                qt_btn_lbl = "💡 關閉說明" if qt_guide_on else "💡 Q/T 說明"
-                if st.button(qt_btn_lbl, key="btn_toggle_qt_guide", use_container_width=True):
-                    st.session_state.show_qt_guide = not qt_guide_on
-                    st.rerun()
-                if qt_guide_on:
-                    st.markdown(
-                        "<style>div.st-key-btn_toggle_qt_guide button {"
-                        " background-color:#00FFFF !important; color:#000000"
-                        " !important; border:1px solid #FFFFFF !important;"
-                        " font-weight:bold !important; }}</style>",
-                        unsafe_allow_html=True,
-                    )
-
-            with row_bar_cols[9]:
-                pan_badge = f" (-{pan_cur})" if pan_cur > 0 else ""
-                st.markdown(
-                    f"<div style='width:100%; color:#00FFFF; font-size:9.8px; font-weight:bold;"
-                    f" text-align:right; padding-right:4px; line-height:21px; height:21px;"
-                    f" white-space:nowrap; overflow:visible; box-sizing:border-box;'>K線:{st.session_state.k_bars_count}{pan_badge}</div>",
-                    unsafe_allow_html=True,
-                )
     if st.session_state.show_qt_guide:
         st.markdown(
             f"""
@@ -5475,33 +5653,30 @@ if app_mode == "📈 個股籌碼圖表":
         text-align: right;
         flex: 0 0 auto;
       }}
-      @media (max-width: 820px) {{
+      @media (max-width: 768px) {{
         .v-hud-box {{
-          padding: 8px 11px;
-          font-size: 14px;
-          line-height: 1.32;
-          min-width: 152px;
-          max-width: 186px;
-          border-radius: 8px;
-          border-width: 1.6px;
+          padding: 5px 8px;
+          font-size: 11.5px;
+          line-height: 1.24;
+          min-width: 112px;
+          max-width: 142px;
+          border-radius: 6px;
         }}
         .v-hud-date {{
-          font-size: 14px;
-          margin-bottom: 3px;
-          padding-bottom: 3px;
+          font-size: 12px;
+          margin-bottom: 2px;
+          padding-bottom: 2px;
         }}
         .v-hud-row {{
-          gap: 8px;
+          gap: 4px;
         }}
-        .v-hud-label {{
-          font-size: 13.5px;
-        }}
+        .v-hud-label,
         .v-hud-val {{
-          font-size: 14px;
+          font-size: 11.5px;
         }}
         .v-hud-measure-row {{
-          margin-top: 3px;
-          padding-top: 3px;
+          margin-top: 2px;
+          padding-top: 2px;
         }}
       }}
       .v-hud-measure-row {{
@@ -6512,8 +6687,7 @@ if app_mode == "📈 個股籌碼圖表":
     }})();
     </script>
     """
-    chart_iframe_height = 520 if IS_MOBILE_UI else 618
-    components.html(unified_interactive_html, height=chart_iframe_height, scrolling=False)
+    components.html(unified_interactive_html, height=618, scrolling=False)
 
 # =========================================================
 # 分頁二：⚡ 9大策略選股
