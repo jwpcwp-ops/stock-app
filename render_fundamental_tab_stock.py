@@ -154,7 +154,7 @@ def classify_valuation_tier(current_price, tiers):
     elif ch is not None and current_price <= ch:
         tier, color = "便宜區", "#22C55E"
     elif fa is not None and current_price <= fa:
-        tier, color = "合理區", "#CA8A04"
+        tier, color = "合理區", "#b47b00"
     elif ex is not None and current_price <= ex:
         tier, color = "昂貴區", "#EA580C"
     elif cr is not None and current_price <= cr:
@@ -852,12 +852,14 @@ def evaluate_stock_valuation_method(
     }
 
 
-def _build_pe_card_html(
+def _build_single_card_article_html(
+    table_key,
     title_html,
     stock_id,
     stock_name,
     close_disp,
     base_date_str,
+    quarter_tag,
     eps_label,
     eps_disp,
     yield_disp,
@@ -865,100 +867,70 @@ def _build_pe_card_html(
     pr_cells,
     tier_info,
     gap_str,
-    accent_color="#0e7490",
+    title_color="#1d6fd8",
 ):
-    tier_color = tier_info.get("color", "#94A3B8")
+    tier_color = tier_info.get("color", "#b47b00")
     tier_name = tier_info.get("tier", "資料不足")
     return f"""
-    <div style="
-      background-color: #f8fafc;
-      border: 1px solid #94a3b8;
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-family: 'Microsoft JhengHei', Arial, sans-serif;
-      color: #0f172a;
-      margin-bottom: 6px;
-    ">
-      <div style="
-        font-size: 14.5px;
-        font-weight: 900;
-        color: {accent_color};
-        margin-bottom: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-      ">
-        <div>{title_html}</div>
-        <div style="
-          font-size: 11px;
-          font-weight: 800;
-          padding: 1px 7px;
-          border-radius: 4px;
-          color: #ffffff;
-          background-color: {tier_color};
-          white-space: nowrap;
-        ">{tier_name}｜距便宜 {gap_str}</div>
+    <article class="valuation-card" data-table-key="{table_key}">
+      <div class="card-header">
+        <h2 class="card-title" style="color:{title_color};">{title_html}</h2>
+        <span class="status-badge" style="background:{tier_color};">{tier_name} | 距便宜 {gap_str}</span>
       </div>
-      <table style="
-        width: 100%;
-        border-collapse: collapse;
-        text-align: center;
-        table-layout: fixed;
-        font-size: 12px;
-        font-weight: 700;
-      ">
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">股票</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">[{stock_id}] {stock_name}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">收盤價</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{close_disp}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{base_date_str}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">近4季</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">{eps_label}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{eps_disp}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#1e293b;">殖利率</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0369a1; font-weight:800;">{yield_disp}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.618*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">0.8*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">近60日</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.2*</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">1.382*</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">平均本益比</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[0]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[1]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffff00; color:#000000; font-weight:900;">{pe_cells[2]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[3]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pe_cells[4]}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">特價</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">便宜</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">合理</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">昂貴</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#fde8d7; color:#7c2d12;">瘋狂</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[0]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[1]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[2]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[3]}</td>
-          <td style="border:1px solid #cbd5e1; padding:3px; background:#ffffff; color:#0f172a; font-weight:800;">{pr_cells[4]}</td>
-        </tr>
+      <table class="val-table">
+        <tbody>
+          <tr class="row-header-blue">
+            <td>股票</td>
+            <td class="txt-blue">[{stock_id}] {stock_name}</td>
+            <td>收盤價</td>
+            <td class="txt-blue">{close_disp}</td>
+            <td>日期 {base_date_str}</td>
+          </tr>
+          <tr>
+            <td class="hl-yellow">{quarter_tag}</td>
+            <td>{eps_label}</td>
+            <td class="hl-yellow">{eps_disp}</td>
+            <td>殖利率</td>
+            <td class="txt-blue">{yield_disp}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>0.618*</td>
+            <td>0.8*</td>
+            <td>近60日</td>
+            <td>1.2*</td>
+            <td>1.382*</td>
+          </tr>
+          <tr class="row-peach">
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+            <td>平均本益比</td>
+          </tr>
+          <tr>
+            <td>{pe_cells[0]}</td>
+            <td>{pe_cells[1]}</td>
+            <td class="hl-yellow">{pe_cells[2]}</td>
+            <td>{pe_cells[3]}</td>
+            <td>{pe_cells[4]}</td>
+          </tr>
+          <tr class="row-peach">
+            <td>特價</td>
+            <td>便宜</td>
+            <td>合理</td>
+            <td>昂貴</td>
+            <td>瘋狂</td>
+          </tr>
+          <tr>
+            <td>{pr_cells[0]}</td>
+            <td>{pr_cells[1]}</td>
+            <td>{pr_cells[2]}</td>
+            <td>{pr_cells[3]}</td>
+            <td>{pr_cells[4]}</td>
+          </tr>
+        </tbody>
       </table>
-    </div>
+    </article>
     """
 
 
@@ -996,11 +968,13 @@ def render_fundamental_tab_stock(
     close_disp = (
         f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
     )
-    base_date_str = (
+    raw_date_str = (
         str(hist_60[-1].get("date", datetime.today().strftime("%Y/%m/%d"))).split(" ")[0]
         if hist_60
         else datetime.today().strftime("%Y/%m/%d")
     )
+    m_dt = re.search(r"(\d{1,2})/(\d{1,2})$", raw_date_str.replace("-", "/"))
+    base_date_str = f"{int(m_dt.group(1)):02d}/{int(m_dt.group(2)):02d}" if m_dt else raw_date_str
 
     ex_60d = _fetch_exchange_60d_pe_pb_cached(stock_id, days_target=60)
     avg_pe_60d = ex_60d.get("avg_pe_60d")
@@ -1070,45 +1044,248 @@ def render_fundamental_tab_stock(
     left_disp_val = left_band["disp"]
     src_lbl_val = ex_60d["source_label"]
 
-    top_left_card, top_right_card = st.columns([1.0, 1.0])
-    with top_left_card:
-        st.markdown(
-            _build_pe_card_html(
-                title_html='近4季EPS*<span style="color:#ec4899;">滾動式</span>本益比',
-                stock_id=stock_id,
-                stock_name=stock_name,
-                close_disp=close_disp,
-                base_date_str=base_date_str,
-                eps_label="近4季EPS",
-                eps_disp=left_band["disp"],
-                yield_disp=yield_disp,
-                pe_cells=left_band["mult_cells"],
-                pr_cells=left_band["pr_cells"],
-                tier_info=left_band["tier_info"],
-                gap_str=left_band["gap_str"],
-                accent_color="#0e7490",
-            ),
-            unsafe_allow_html=True,
-        )
-    with top_right_card:
-        st.markdown(
-            _build_pe_card_html(
-                title_html='股東權益ROE<span style="color:#ec4899;">滾動式</span>預估EPS',
-                stock_id=stock_id,
-                stock_name=stock_name,
-                close_disp=close_disp,
-                base_date_str=base_date_str,
-                eps_label="預估未來EPS",
-                eps_disp=right_band["disp"],
-                yield_disp=yield_disp,
-                pe_cells=right_band["mult_cells"],
-                pr_cells=right_band["pr_cells"],
-                tier_info=right_band["tier_info"],
-                gap_str=right_band["gap_str"],
-                accent_color="#1d4ed8",
-            ),
-            unsafe_allow_html=True,
-        )
+    q8_dyn = _build_dynamic_quarters_8(_p8, zcq_data.get("periods") or [])
+    quarter_tag = q8_dyn[0] if q8_dyn else "近4季"
+
+    left_card_html = _build_single_card_article_html(
+        table_key="known",
+        title_html='近4季EPS*<span class="pink">滾動式</span>本益比（已知）',
+        stock_id=stock_id,
+        stock_name=stock_name,
+        close_disp=close_disp,
+        base_date_str=base_date_str,
+        quarter_tag=quarter_tag,
+        eps_label="近4季EPS",
+        eps_disp=left_band["disp"],
+        yield_disp=yield_disp,
+        pe_cells=left_band["mult_cells"],
+        pr_cells=left_band["pr_cells"],
+        tier_info=left_band["tier_info"],
+        gap_str=left_band["gap_str"],
+        title_color="#0e7490",
+    )
+    right_card_html = _build_single_card_article_html(
+        table_key="forecast",
+        title_html='股東權益ROE<span class="pink">滾動式</span>預估EPS（下季）',
+        stock_id=stock_id,
+        stock_name=stock_name,
+        close_disp=close_disp,
+        base_date_str=base_date_str,
+        quarter_tag=quarter_tag,
+        eps_label="預估未來EPS",
+        eps_disp=right_band["disp"],
+        yield_disp=yield_disp,
+        pe_cells=right_band["mult_cells"],
+        pr_cells=right_band["pr_cells"],
+        tier_info=right_band["tier_info"],
+        gap_str=right_band["gap_str"],
+        title_color="#1d6fd8",
+    )
+
+    dual_cards_html = f"""<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {{
+    --bg-page: #f4f6f9;
+    --bg-card: #ffffff;
+    --border-soft: #cbd5e1;
+    --border-grid: #d9e1ec;
+    --text-main: #1e293b;
+    --accent-blue: #1d6fd8;
+    --accent-pink: #d91b8d;
+    --highlight-yellow: #ffff00;
+    --row-tint-blue: #eef3fb;
+    --row-tint-peach: #fcece2;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    padding: 6px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+  }}
+  .valuation-wrapper {{
+    max-width: 1360px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    border-bottom: 3px solid #1b36ff;
+    padding-bottom: 6px;
+  }}
+  .valuation-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 8px 10px;
+    min-width: 0;
+  }}
+  .card-header {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }}
+  .card-title {{
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+  }}
+  .card-title .pink {{
+    color: var(--accent-pink);
+  }}
+  .status-badge {{
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }}
+  .val-table {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 13.5px;
+    text-align: center;
+  }}
+  .val-table td {{
+    border: 1px solid var(--border-grid);
+    padding: 4px 2px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }}
+  .row-header-blue td {{
+    background: var(--row-tint-blue);
+    font-weight: 600;
+  }}
+  .row-peach td {{
+    background: var(--row-tint-peach);
+  }}
+  .hl-yellow {{
+    background: var(--highlight-yellow) !important;
+    font-weight: 700;
+    color: #000000;
+  }}
+  .txt-blue {{
+    color: var(--accent-blue);
+    font-weight: 700;
+  }}
+  .mobile-tab-bar {{
+    display: none;
+  }}
+  @media (max-width: 768px) {{
+    body {{
+      padding: 4px;
+    }}
+    .mobile-tab-bar {{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin-bottom: 6px;
+    }}
+    .mobile-tab-btn {{
+      border: 1px solid #94a3b8;
+      background: #ffffff;
+      color: #1e293b;
+      padding: 5px 3px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1.15;
+    }}
+    .mobile-tab-btn.active {{
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }}
+    .valuation-wrapper {{
+      grid-template-columns: 1fr;
+      gap: 6px;
+      border-bottom-width: 2px;
+      padding-bottom: 5px;
+    }}
+    .valuation-card {{
+      padding: 5px;
+      border-radius: 5px;
+    }}
+    .valuation-card.mobile-hidden {{
+      display: none;
+    }}
+    .card-header {{
+      margin-bottom: 4px;
+      gap: 4px;
+    }}
+    .card-title {{
+      font-size: 12.5px;
+    }}
+    .status-badge {{
+      font-size: 10px;
+      padding: 2px 5px;
+    }}
+    .val-table {{
+      font-size: 10.5px;
+    }}
+    .val-table td {{
+      padding: 2.5px 1px;
+      line-height: 1.15;
+    }}
+  }}
+</style>
+</head>
+<body>
+  <div class="mobile-tab-bar" id="mobileTabBar">
+    <button type="button" class="mobile-tab-btn active" data-target="all">雙表縮小顯示</button>
+    <button type="button" class="mobile-tab-btn" data-target="known">已知本益比</button>
+    <button type="button" class="mobile-tab-btn" data-target="forecast">預估EPS本益比</button>
+  </div>
+  <section class="valuation-wrapper" id="valuationWrapper">
+    {left_card_html}
+    {right_card_html}
+  </section>
+  <script>
+    (function () {{
+      const tabButtons = document.querySelectorAll('.mobile-tab-btn');
+      const cards = document.querySelectorAll('.valuation-card');
+      function applyDefaultMobileView() {{
+        if (window.innerWidth <= 768) {{
+          cards.forEach((c) => c.classList.remove('mobile-hidden'));
+        }} else {{
+          cards.forEach((c) => c.classList.remove('mobile-hidden'));
+        }}
+      }}
+      tabButtons.forEach((btn) => {{
+        btn.addEventListener('click', () => {{
+          const target = btn.getAttribute('data-target');
+          tabButtons.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          cards.forEach((card) => {{
+            const key = card.getAttribute('data-table-key');
+            if (target === 'all' || key === target) {{
+              card.classList.remove('mobile-hidden');
+            }} else {{
+              card.classList.add('mobile-hidden');
+            }}
+          }});
+        }});
+      }});
+      window.addEventListener('resize', applyDefaultMobileView);
+    }})();
+  </script>
+</body>
+</html>
+"""
+    components.html(dual_cards_html, height=455, scrolling=True)
 
     fubon_url = (
         f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
@@ -1126,14 +1303,13 @@ def render_fundamental_tab_stock(
     )
     st.markdown(
         f'<div style="background:#0f172a; border:1px solid #334155; border-radius:6px;'
-        f' padding:6px 10px; margin-bottom:8px; color:#e2e8f0; font-size:12px;">'
+        f' padding:6px 10px; margin-bottom:8px; color:#e2e8f0; font-size:12px; line-height:1.4;">'
         f'🔗 來源：{src_lbl_val}{pb_info_txt}｜{div_curr_yr_note}｜'
         f'<a href="{fubon_url}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">富邦財報</a>'
         f"</div>",
         unsafe_allow_html=True,
     )
 
-    q8_dyn = _build_dynamic_quarters_8(_p8, zcq_data.get("periods") or [])
     q_top = q8_dyn[:4]
     q_bot = q8_dyn[4:8]
     eq_top = [int(round(_eq8[i])) for i in range(4)]
@@ -1154,10 +1330,10 @@ def render_fundamental_tab_stock(
 
     roe_trs_html = "".join(
         f"<tr>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#f8fafc; font-weight:900;'>{rq}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{s_ni:,}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff;'>{a_eq:,}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:4px; background:#ffffff; color:#dc2626; font-weight:900;'>{r_pct:.2f}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#f8fafc; font-weight:900;'>{rq}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff;'>{s_ni:,}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff;'>{a_eq:,}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff; color:#dc2626; font-weight:900;'>{r_pct:.2f}</td>"
         f"</tr>"
         for rq, s_ni, a_eq, r_pct in roe_rows_calc
     )
@@ -1182,19 +1358,26 @@ def render_fundamental_tab_stock(
 <html>
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ background: #ffffff; font-family: 'Microsoft JhengHei', Arial, sans-serif; color: #111827; padding: 4px; }}
-  .wrap {{ border: 2px solid #60a5fa; background: #ffffff; }}
-  table {{ width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12.5px; }}
-  td {{ border: 1px solid #93c5fd; padding: 4px; }}
+  .wrap {{ border: 2px solid #60a5fa; background: #ffffff; border-radius: 4px; overflow: hidden; }}
+  table {{ width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 12px; }}
+  td {{ border: 1px solid #93c5fd; padding: 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
   .b-left {{ background: #e0f2fe; font-weight: 900; }}
   .b-right {{ background: #f0f9ff; color: #1d4ed8; font-weight: 900; text-decoration: underline; }}
   .hdr {{ background: #f8fafc; font-weight: 900; }}
   .qhdr {{ background: #f1f5f9; color: #334155; font-weight: 800; }}
   .bval {{ background: #ffffff; color: #0284c7; font-weight: 800; }}
-  .roe-title {{ font-weight: 900; padding: 4px 10px; border-top: 2px solid #60a5fa; }}
+  .roe-title {{ font-weight: 900; padding: 4px 8px; border-top: 2px solid #60a5fa; background: #eff6ff; font-size: 12px; }}
   .grid2 {{ display: grid; grid-template-columns: 42% 58%; }}
+  @media (max-width: 768px) {{
+    table {{ font-size: 10px; }}
+    td {{ padding: 2px 1px; }}
+    .roe-title {{ font-size: 11px; padding: 3px 6px; }}
+    .grid2 {{ grid-template-columns: 1fr; }}
+  }}
 </style>
 </head>
 <body>
@@ -1233,4 +1416,4 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-    components.html(fig1_roe_html, height=520, scrolling=True)
+    components.html(fig1_roe_html, height=620, scrolling=True)
