@@ -156,23 +156,12 @@ st.markdown(
             max-height: 100vh !important;
             overflow: hidden !important;
         }
-        /* iPhone 專屬：第1列保留 Streamlit 官方選單列，第2列為功能列1，第3列為功能列2，上下徹底分離不重疊 */
+        /* iPhone 專屬：雙排緊湊橫向排列、大字高對比閉合按鈕 */
         @media (max-width: 820px) {
-            header[data-testid="stHeader"] {
-                position: fixed !important;
-                top: 0 !important;
-                left: 0 !important;
-                right: 0 !important;
-                height: 2.55rem !important;
-                min-height: 2.55rem !important;
-                background-color: #0e1117 !important;
-                border-bottom: 1px solid #262730 !important;
-                z-index: 1000020 !important;
-            }
             .block-container {
-                padding-top: 2.75rem !important;
-                padding-left: 0.16rem !important;
-                padding-right: 0.16rem !important;
+                padding-top: 1.45rem !important;
+                padding-left: 0.14rem !important;
+                padding-right: 0.14rem !important;
             }
             div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor),
             div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) {
@@ -180,10 +169,8 @@ st.markdown(
                 flex-direction: row !important;
                 flex-wrap: nowrap !important;
                 align-items: center !important;
-                gap: 4px !important;
-                margin-bottom: 4px !important;
-                position: relative !important;
-                z-index: 10 !important;
+                gap: 3px !important;
+                margin-bottom: 3px !important;
             }
             div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) > div,
             div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) > div {
@@ -192,37 +179,25 @@ st.markdown(
             }
             div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) button,
             div[data-testid="stHorizontalBlock"]:has(.iphone-row2-anchor) button,
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"],
             div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"] > div {
-                height: 32px !important;
-                min-height: 32px !important;
-                font-size: 12.5px !important;
+                height: 30px !important;
+                min-height: 30px !important;
+                font-size: 12px !important;
                 font-weight: 800 !important;
-                padding: 0 5px !important;
+                padding: 0 4px !important;
                 border-radius: 6px !important;
                 white-space: nowrap !important;
             }
-            /* iPhone 股票選單放大可點擊與搜尋輸入區域，解決無法輸入/選擇個股問題 */
-            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-baseweb="select"] input {
-                font-size: 16px !important;
-                min-width: 48px !important;
-                color: #ffffff !important;
-            }
-            div[data-baseweb="popover"] ul[role="listbox"] li {
-                min-height: 36px !important;
-                font-size: 14px !important;
-                padding: 6px 10px !important;
-            }
         }
-        /* 手機直向/橫向自適應一屏完整顯示（上端3行：官方列+兩排工具列 + 4格圖表不截切） */
+        /* 手機直向/橫向自適應一屏完整顯示（兩排工具列 + 4格圖表不截切） */
         @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
                 height: 100dvh !important;
                 max-height: 100dvh !important;
                 overflow: hidden !important;
-                padding-top: 2.75rem !important;
-                padding-left: 0.14rem !important;
-                padding-right: 0.14rem !important;
+                padding-top: 0.02rem !important;
+                padding-left: 0.10rem !important;
+                padding-right: 0.10rem !important;
             }
             [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
@@ -4764,59 +4739,25 @@ AUTO_FLIP_SECONDS = 25
 flip_on = bool(st.session_state.auto_flip_active)
 
 if IS_MOBILE_UI:
-    # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(25s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
-    m_row1 = st.columns([0.001, 1.62, 0.92, 0.82, 0.98], gap="small")
+    # === iPhone 第一排：1.股票選單 ｜ 2.PgUp/Dn(閉合) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
+    m_row1 = st.columns([0.001, 1.55, 0.92, 0.88, 1.05], gap="small")
     with m_row1[0]:
         st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
 
     with m_row1[1]:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
-        cur_opt_str = stock_options[st.session_state.selected_index]
-        # 手機使用 popover 閉合選單內建搜尋輸入 + 完整下拉選單，徹底解決 iPhone Safari 原生 selectbox 被遮擋無法打字/點選的問題
-        with st.popover(f"🔍 {cur_opt_str}", use_container_width=True):
-            q_kw = st.text_input(
-                "輸入代碼或股名（例：2330、99991、聚陽）",
-                value="",
-                placeholder="輸入股票代號或名稱...",
-                key=f"m_stock_kw_{st.session_state.stock_select_version}",
-            ).strip()
-            if q_kw:
-                matched_opts = [opt for opt in stock_options if q_kw.lower() in opt.lower()]
-                if not matched_opts and q_kw.isdigit():
-                    matched_opts = [f"{q_kw.zfill(4)} 自訂查詢"]
-            else:
-                matched_opts = stock_options
-            picked_m = st.selectbox(
-                "選擇股票",
-                matched_opts if matched_opts else stock_options,
-                index=(
-                    matched_opts.index(cur_opt_str)
-                    if (matched_opts and cur_opt_str in matched_opts)
-                    else 0
-                ),
-                key=f"m_stock_list_{st.session_state.stock_select_version}",
-            )
-            c_go_s1, c_go_s2 = st.columns(2, gap="small")
-            with c_go_s1:
-                if st.button("✅ 確認切換", key="m_confirm_stock_btn", type="primary", use_container_width=True):
-                    if picked_m in stock_options:
-                        st.session_state.selected_index = stock_options.index(picked_m)
-                    else:
-                        stock_options.insert(0, picked_m)
-                        st.session_state.selected_index = 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
-                    st.rerun()
-            with c_go_s2:
-                if st.button("📈 99991加權", key="m_quick_twii_btn", use_container_width=True):
-                    twii_idx = find_stock_index_by_code("99991")
-                    st.session_state.selected_index = twii_idx if twii_idx != -1 else 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
-                    st.rerun()
-
-        selected_stock = stock_options[st.session_state.selected_index]
+        selected_stock = st.selectbox(
+            "股票選單",
+            stock_options,
+            index=st.session_state.selected_index,
+            label_visibility="collapsed",
+            key=f"stock_select_box_top_{st.session_state.stock_select_version}",
+        )
+        try:
+            st.session_state.selected_index = stock_options.index(selected_stock)
+        except Exception:
+            st.session_state.selected_index = 0
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
@@ -4985,15 +4926,15 @@ if app_mode == "📈 個股籌碼圖表":
             st.markdown('<span class="iphone-row2-anchor" style="display:none;"></span>', unsafe_allow_html=True)
 
         with m_row2[1]:
-            ma_items_m = ["10", "20", "35", "60", "120", "200"]
+            ma_items_m = ["5", "10", "20", "35", "60", "120", "200"]
             active_mas = [k for k in ma_items_m if st.session_state.ma_active_map.get(k, False)]
-            ma_btn_title = f"均線:{','.join(active_mas[:2])}" if active_mas else "均線:60"
+            ma_btn_title = f"均線:{','.join(active_mas[:2])}" if active_mas else "均線:無"
             with st.popover(ma_btn_title, use_container_width=True):
-                ma_grid = st.columns(3, gap="small")
+                ma_grid = st.columns(4, gap="small")
                 for idx_m, m_key in enumerate(ma_items_m):
                     is_on = st.session_state.ma_active_map.get(m_key, False)
                     lbl_m = f"✓{m_key}" if is_on else m_key
-                    with ma_grid[idx_m % 3]:
+                    with ma_grid[idx_m % 4]:
                         if st.button(lbl_m, key=f"m_ma_btn_{m_key}", use_container_width=True):
                             st.session_state.ma_active_map[m_key] = not is_on
                             st.rerun()
@@ -5001,19 +4942,19 @@ if app_mode == "📈 個股籌碼圖表":
         with m_row2[2]:
             cur_ind = st.session_state.get("pills_ind") or default_ind_val
             with st.popover(f"指標:{cur_ind}", use_container_width=True):
-                sp_cols = st.columns(2, gap="small")
-                for idx_sp, sp_key in enumerate(["分割", "布林"]):
-                    sp_on = st.session_state.ma_active_map.get(sp_key, False)
-                    with sp_cols[idx_sp]:
-                        if st.button(f"{'✓' if sp_on else ''}{sp_key}", key=f"m_sp_btn_{sp_key}", use_container_width=True):
-                            st.session_state.ma_active_map[sp_key] = not sp_on
-                            st.rerun()
                 ind_grid = st.columns(3, gap="small")
                 for idx_i, ind_name in enumerate(INDICATOR_BUTTONS):
                     with ind_grid[idx_i % 3]:
                         lbl_i = f"●{ind_name}" if cur_ind == ind_name else ind_name
                         if st.button(lbl_i, key=f"m_ind_btn_{ind_name}", use_container_width=True):
                             st.session_state["pills_ind"] = ind_name
+                            st.rerun()
+                sp_cols = st.columns(2, gap="small")
+                for idx_sp, sp_key in enumerate(["分割", "布林"]):
+                    sp_on = st.session_state.ma_active_map.get(sp_key, False)
+                    with sp_cols[idx_sp]:
+                        if st.button(f"{'✓' if sp_on else ''}{sp_key}", key=f"m_sp_btn_{sp_key}", use_container_width=True):
+                            st.session_state.ma_active_map[sp_key] = not sp_on
                             st.rerun()
             selected_indicator = st.session_state.get("pills_ind") or default_ind_val
 
@@ -5955,31 +5896,31 @@ if app_mode == "📈 個股籌碼圖表":
       }}
       @media (max-width: 820px) {{
         .v-hud-box {{
-          padding: 8px 11px;
-          font-size: 14px;
-          line-height: 1.32;
-          min-width: 152px;
-          max-width: 186px;
-          border-radius: 8px;
-          border-width: 1.6px;
+          padding: 6px 9px;
+          font-size: 12.5px;
+          line-height: 1.25;
+          min-width: 132px;
+          max-width: 162px;
+          border-radius: 7px;
+          border-width: 1.5px;
         }}
         .v-hud-date {{
-          font-size: 14px;
-          margin-bottom: 3px;
-          padding-bottom: 3px;
+          font-size: 12.5px;
+          margin-bottom: 2px;
+          padding-bottom: 2px;
         }}
         .v-hud-row {{
-          gap: 8px;
+          gap: 6px;
         }}
         .v-hud-label {{
-          font-size: 13.5px;
+          font-size: 12px;
         }}
         .v-hud-val {{
-          font-size: 14px;
+          font-size: 12.5px;
         }}
         .v-hud-measure-row {{
-          margin-top: 3px;
-          padding-top: 3px;
+          margin-top: 2px;
+          padding-top: 2px;
         }}
       }}
       .v-hud-measure-row {{
