@@ -5088,7 +5088,27 @@ if IS_MOBILE_UI:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
         cur_opt_str = stock_options[st.session_state.selected_index]
-        # 手機使用 popover 閉合選單內建搜尋輸入 + 完整下拉選單，徹底解決 iPhone Safari 原生 selectbox 被遮擋無法打字/點選的問題
+
+        def _apply_mobile_stock_pick(chosen_opt):
+            if not chosen_opt:
+                return
+            chosen_code = chosen_opt.split()[0].strip() if chosen_opt.split() else chosen_opt.strip()
+            hit_idx = find_stock_index_by_code(chosen_code)
+            if hit_idx != -1:
+                st.session_state.selected_index = hit_idx
+            elif chosen_opt in stock_options:
+                st.session_state.selected_index = stock_options.index(chosen_opt)
+            else:
+                stock_options.insert(0, chosen_opt)
+                st.session_state.selected_index = 0
+            st.session_state.k_pan_offset = 0
+            st.session_state.stock_select_version += 1
+            try:
+                st.query_params["stock_idx"] = str(st.session_state.selected_index)
+            except Exception:
+                pass
+
+        # 方案 B：保留快速搜尋與一鍵 99991 加權，並讓 selectbox 選取後立即切換（免按確認按鈕）
         with st.popover(f"🔍 {cur_opt_str}", use_container_width=True):
             q_kw = st.text_input(
                 "輸入代碼或股名（例：2330、99991、聚陽）",
@@ -5126,40 +5146,31 @@ if IS_MOBILE_UI:
             elif cur_opt_str in opts_for_box:
                 box_idx = opts_for_box.index(cur_opt_str)
 
-            picked_m = st.selectbox(
-                "選擇股票",
+            m_box_key = f"m_stock_list_{st.session_state.stock_select_version}_{q_kw}"
+
+            def _on_mobile_selectbox_change():
+                picked_val = st.session_state.get(m_box_key)
+                if picked_val and picked_val != cur_opt_str:
+                    _apply_mobile_stock_pick(picked_val)
+
+            st.selectbox(
+                "選擇股票（點選即切換）",
                 opts_for_box,
                 index=box_idx,
-                key=f"m_stock_list_{st.session_state.stock_select_version}_{q_kw}",
+                key=m_box_key,
+                on_change=_on_mobile_selectbox_change,
             )
 
-            def _apply_mobile_stock_pick(chosen_opt):
-                if not chosen_opt:
-                    return
-                chosen_code = chosen_opt.split()[0].strip() if chosen_opt.split() else chosen_opt.strip()
-                hit_idx = find_stock_index_by_code(chosen_code)
-                if hit_idx != -1:
-                    st.session_state.selected_index = hit_idx
-                elif chosen_opt in stock_options:
-                    st.session_state.selected_index = stock_options.index(chosen_opt)
-                else:
-                    stock_options.insert(0, chosen_opt)
-                    st.session_state.selected_index = 0
+            if st.button("📈 99991 加權指數", key="m_quick_twii_btn", use_container_width=True):
+                twii_idx = find_stock_index_by_code("99991")
+                st.session_state.selected_index = twii_idx if twii_idx != -1 else 0
                 st.session_state.k_pan_offset = 0
                 st.session_state.stock_select_version += 1
-
-            c_go_s1, c_go_s2 = st.columns(2, gap="small")
-            with c_go_s1:
-                if st.button("✅ 確認切換", key="m_confirm_stock_btn", type="primary", use_container_width=True):
-                    _apply_mobile_stock_pick(picked_m)
-                    st.rerun()
-            with c_go_s2:
-                if st.button("📈 99991加權", key="m_quick_twii_btn", use_container_width=True):
-                    twii_idx = find_stock_index_by_code("99991")
-                    st.session_state.selected_index = twii_idx if twii_idx != -1 else 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
-                    st.rerun()
+                try:
+                    st.query_params["stock_idx"] = str(st.session_state.selected_index)
+                except Exception:
+                    pass
+                st.rerun()
 
         selected_stock = stock_options[st.session_state.selected_index]
         stock_parts = selected_stock.split()
