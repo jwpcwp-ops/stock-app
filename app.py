@@ -214,6 +214,27 @@ st.markdown(
                 padding: 6px 10px !important;
             }
         }
+        /* iPhone Popover 內部的 selectbox 需恢復正常高度與清晰字色，避免被外層工具列 button 高度規則壓扁 */
+        div[data-testid="stPopoverBody"] [data-baseweb="select"],
+        div[data-testid="stPopoverBody"] [data-baseweb="select"] > div {
+            height: 38px !important;
+            min-height: 38px !important;
+            font-size: 14px !important;
+            line-height: 1.35 !important;
+            color: #ffffff !important;
+        }
+        div[data-testid="stPopoverBody"] input {
+            font-size: 16px !important;
+            min-height: 36px !important;
+            color: #ffffff !important;
+        }
+        div[data-testid="stPopoverBody"] button {
+            height: 34px !important;
+            min-height: 34px !important;
+            font-size: 13px !important;
+        }
+        @media (max-width: 820px) {
+        }
         /* 手機直向/橫向自適應一屏完整顯示（上端3行：官方列+兩排工具列 + 4格圖表不截切） */
         @media (max-width: 1024px), (max-height: 560px) {
             html, body, [data-testid="stAppViewContainer"], .main, .block-container {
@@ -5075,32 +5096,62 @@ if IS_MOBILE_UI:
                 placeholder="輸入股票代號或名稱...",
                 key=f"m_stock_kw_{st.session_state.stock_select_version}",
             ).strip()
+            matched_opts = []
             if q_kw:
-                matched_opts = [opt for opt in stock_options if q_kw.lower() in opt.lower()]
+                q_low = q_kw.lower()
+                q_no_zero = q_kw.lstrip("0") if q_kw.isdigit() else ""
+                q_z4 = q_kw.zfill(4) if (q_kw.isdigit() and len(q_kw) <= 4) else ""
+                for opt in stock_options:
+                    opt_low = opt.lower()
+                    parts = opt.split()
+                    code_part = parts[0].strip() if parts else ""
+                    code_no_zero = code_part.lstrip("0") if code_part.isdigit() else code_part
+                    if (
+                        q_low in opt_low
+                        or (q_z4 and code_part == q_z4)
+                        or (q_no_zero and code_no_zero == q_no_zero)
+                    ):
+                        matched_opts.append(opt)
                 if not matched_opts and q_kw.isdigit():
-                    matched_opts = [f"{q_kw.zfill(4)} 自訂查詢"]
+                    custom_code = q_kw.zfill(4) if len(q_kw) <= 4 else q_kw
+                    custom_name = ID_TO_NAME.get(custom_code, "自訂查詢")
+                    matched_opts = [f"{custom_code} {custom_name}"]
             else:
                 matched_opts = stock_options
+
+            opts_for_box = matched_opts if matched_opts else stock_options
+            box_idx = 0
+            if q_kw:
+                box_idx = 0
+            elif cur_opt_str in opts_for_box:
+                box_idx = opts_for_box.index(cur_opt_str)
+
             picked_m = st.selectbox(
                 "選擇股票",
-                matched_opts if matched_opts else stock_options,
-                index=(
-                    matched_opts.index(cur_opt_str)
-                    if (matched_opts and cur_opt_str in matched_opts)
-                    else 0
-                ),
-                key=f"m_stock_list_{st.session_state.stock_select_version}",
+                opts_for_box,
+                index=box_idx,
+                key=f"m_stock_list_{st.session_state.stock_select_version}_{q_kw}",
             )
+
+            def _apply_mobile_stock_pick(chosen_opt):
+                if not chosen_opt:
+                    return
+                chosen_code = chosen_opt.split()[0].strip() if chosen_opt.split() else chosen_opt.strip()
+                hit_idx = find_stock_index_by_code(chosen_code)
+                if hit_idx != -1:
+                    st.session_state.selected_index = hit_idx
+                elif chosen_opt in stock_options:
+                    st.session_state.selected_index = stock_options.index(chosen_opt)
+                else:
+                    stock_options.insert(0, chosen_opt)
+                    st.session_state.selected_index = 0
+                st.session_state.k_pan_offset = 0
+                st.session_state.stock_select_version += 1
+
             c_go_s1, c_go_s2 = st.columns(2, gap="small")
             with c_go_s1:
                 if st.button("✅ 確認切換", key="m_confirm_stock_btn", type="primary", use_container_width=True):
-                    if picked_m in stock_options:
-                        st.session_state.selected_index = stock_options.index(picked_m)
-                    else:
-                        stock_options.insert(0, picked_m)
-                        st.session_state.selected_index = 0
-                    st.session_state.k_pan_offset = 0
-                    st.session_state.stock_select_version += 1
+                    _apply_mobile_stock_pick(picked_m)
                     st.rerun()
             with c_go_s2:
                 if st.button("📈 99991加權", key="m_quick_twii_btn", use_container_width=True):
