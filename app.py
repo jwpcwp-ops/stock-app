@@ -5609,7 +5609,7 @@ if app_mode == "📈 個股籌碼圖表":
     if is_four_pane:
         wave_hspace = 0.0 if is_wave_mode else 0.05
         gs = fig.add_gridspec(
-            4, 1, height_ratios=[3.25, 0.68, 0.68, 1.0], hspace=wave_hspace#手機板第4格修整原先是0.68
+           4, 1, height_ratios=([3.00, 0.65, 0.65, 1.15] if IS_MOBILE_UI else [3.25, 0.68, 0.68, 1.0]), hspace=wave_hspace#手機畫面
         )
         ax1 = fig.add_subplot(gs[0])
         ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
