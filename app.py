@@ -5606,10 +5606,13 @@ if app_mode == "📈 個股籌碼圖表":
     )
     fig = plt.figure(figsize=(12.6, 4.35))
 
-    if is_four_pane:
+   if is_four_pane:
         wave_hspace = 0.0 if is_wave_mode else 0.05
+        four_pane_ratios = (
+            [3.00, 0.65, 0.65, 0.92] if IS_MOBILE_UI else [3.25, 0.68, 0.68, 0.68]
+        )
         gs = fig.add_gridspec(
-            4, 1, height_ratios=[3.25, 0.68, 0.68, 0.68], hspace=wave_hspace
+            4, 1, height_ratios=four_pane_ratios, hspace=wave_hspace
         )
         ax1 = fig.add_subplot(gs[0])
         ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
@@ -6098,18 +6101,26 @@ if app_mode == "📈 個股籌碼圖表":
             spine.set_color("#777777")
             spine.set_linewidth(1.0 if is_wave_mode else 1.2)
 
-    if is_four_pane:
+ if is_four_pane:
         ax1.spines["bottom"].set_visible(False)
         ax_sub1.spines["bottom"].set_visible(False)
         ax_sub2.spines["bottom"].set_visible(False)
 
-        right_margin = 0.92 if is_wave_mode else 0.965
+        if IS_MOBILE_UI:
+            right_margin = 0.945
+            bottom_margin = 0.085
+        else:
+            right_margin = 0.92 if is_wave_mode else 0.965
+            bottom_margin = 0.042
+
         plt.subplots_adjust(
-            left=0.008, right=right_margin, top=0.992, bottom=0.042, hspace=0.0
+            left=0.008, right=right_margin, top=0.992, bottom=bottom_margin, hspace=0.0
         )
     else:
+        bottom_margin = 0.085 if IS_MOBILE_UI else 0.042
+        right_margin = 0.945 if IS_MOBILE_UI else 0.965
         plt.subplots_adjust(
-            left=0.008, right=0.965, top=0.992, bottom=0.042, hspace=0.08
+            left=0.008, right=right_margin, top=0.992, bottom=bottom_margin, hspace=0.08
         )
 
     fig.canvas.draw()
