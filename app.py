@@ -5606,27 +5606,28 @@ if app_mode == "📈 個股籌碼圖表":
     )
     fig = plt.figure(figsize=(12.6, 4.35))
 
-   if is_four_pane:
-        wave_hspace = 0.0 if is_wave_mode else 0.05
-        four_pane_ratios = (
-            [3.00, 0.65, 0.65, 0.92] if IS_MOBILE_UI else [3.25, 0.68, 0.68, 0.68]
-        )
-        gs = fig.add_gridspec(
-            4, 1, height_ratios=four_pane_ratios, hspace=wave_hspace
-        )
-        ax1 = fig.add_subplot(gs[0])
-        ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
-        ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
-        ax_sub3 = fig.add_subplot(gs[3], sharex=ax1)
-        axes = [ax1, ax_sub1, ax_sub2, ax_sub3]
-    else:
-        gs = fig.add_gridspec(3, 1, height_ratios=[3.60, 1.15, 1.25], hspace=0.08)
-        ax1 = fig.add_subplot(gs[0])
-        ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
-        ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
-        ax_sub3 = None
-        axes = [ax1, ax_sub1, ax_sub2]
-
+if is_four_pane:
+            wave_hspace = 0.0 if is_wave_mode else 0.05
+            four_pane_ratios = (
+                [3.00, 0.65, 0.65, 0.92]
+                if IS_MOBILE_UI
+                else [3.25, 0.68, 0.68, 0.68]
+            )
+            gs = fig.add_gridspec(
+                4, 1, height_ratios=four_pane_ratios, hspace=wave_hspace
+            )
+            ax1 = fig.add_subplot(gs[0])
+            ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
+            ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
+            ax_sub3 = fig.add_subplot(gs[3], sharex=ax1)
+            axes = [ax1, ax_sub1, ax_sub2, ax_sub3]
+        else:
+            gs = fig.add_gridspec(3, 1, height_ratios=[3.60, 1.15, 1.25], hspace=0.08)
+            ax1 = fig.add_subplot(gs[0])
+            ax_sub1 = fig.add_subplot(gs[1], sharex=ax1)
+            ax_sub2 = fig.add_subplot(gs[2], sharex=ax1)
+            ax_sub3 = None
+            axes = [ax1, ax_sub1, ax_sub2]
     for ax in [fig] + list(axes):
         ax.set_facecolor(BG_COLOR)
     fig.patch.set_facecolor(BG_COLOR)
