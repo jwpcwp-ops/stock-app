@@ -5025,11 +5025,11 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
             if (e.key === "PageUp" || e.key === "ArrowUp") {{
               e.preventDefault();
               e.stopPropagation();
-              clickNativeBtn("PgUp");
+              clickNativeBtn("上一檔");
             }} else if (e.key === "PageDown" || e.key === "ArrowDown") {{
               e.preventDefault();
               e.stopPropagation();
-              clickNativeBtn("PgDn");
+              clickNativeBtn("下一檔");
             }} else if ((e.key === " " || e.key === "Escape") && autoActive) {{
               e.preventDefault();
               e.stopPropagation();
@@ -5062,7 +5062,7 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 
           if (autoActive) {{
             window.__fxAutoFlipTimer = setInterval(function() {{
-              clickNativeBtn("PgDn");
+              clickNativeBtn("下一檔");
             }}, intervalMs);
           }}
         }})();
@@ -5215,7 +5215,7 @@ else:
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
 
     with top_cols[1]:
-        if st.button("PgUp", key="top_pgup_btn", use_container_width=True, help="上一檔/↓)"):
+        if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help="上一檔/↓)"):
             st.session_state.auto_flip_active = False
             step_stock_index(-1, len(stock_options))
 
