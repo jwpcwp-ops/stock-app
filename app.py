@@ -5220,7 +5220,7 @@ else:
             step_stock_index(-1, len(stock_options))
 
     with top_cols[2]:
-        if st.button("下一檔", key="top_pgdn_btn", use_container_width=True, help="下一檔/↓)"):
+        if st.button("下一檔", key="top_pgdn_btn", use_container_width=True, help=")"):#####
             step_stock_index(+1, len(stock_options))
 
     with top_cols[3]:
