@@ -5158,7 +5158,7 @@ if IS_MOBILE_UI:
                     st.session_state.auto_flip_active = False
                     step_stock_index(-1, len(stock_options))
             with c_pg2:
-                if st.button("⬇ PgDn", key="m_pgdn_btn", use_container_width=True):
+                if st.button("⬇ 下一檔", key="m_pgdn_btn", use_container_width=True):
                     step_stock_index(+1, len(stock_options))
             flip_lbl_m = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
             if st.button(flip_lbl_m, key="m_auto_flip_btn", use_container_width=True):
@@ -5220,7 +5220,7 @@ else:
             step_stock_index(-1, len(stock_options))
 
     with top_cols[2]:
-        if st.button("PgDn", key="top_pgdn_btn", use_container_width=True, help="下一檔/↓)"):
+        if st.button("下一檔", key="top_pgdn_btn", use_container_width=True, help="下一檔/↓)"):
             step_stock_index(+1, len(stock_options))
 
     with top_cols[3]:
