@@ -5215,12 +5215,12 @@ else:
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
 
     with top_cols[1]:
-        if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help="上一檔/↓)"):
+        if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help=""):
             st.session_state.auto_flip_active = False
             step_stock_index(-1, len(stock_options))
 
     with top_cols[2]:
-        if st.button("下一檔", key="top_pgdn_btn", use_container_width=True, help=")"):#####
+        if st.button("下一檔", key="top_pgdn_btn", use_container_width=True, help=""):
             step_stock_index(+1, len(stock_options))
 
     with top_cols[3]:
