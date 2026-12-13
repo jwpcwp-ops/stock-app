@@ -5075,11 +5075,11 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（iPhone 兩排閉合選單 vs 桌機原版佈局）
 # ---------------------------------------------------------
-AUTO_FLIP_SECONDS = 25
+AUTO_FLIP_SECONDS = 15 #更新秒數數據
 flip_on = bool(st.session_state.auto_flip_active)
 
 if IS_MOBILE_UI:
-    # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(25s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
+    # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(15s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
     m_row1 = st.columns([0.001, 1.62, 0.92, 0.82, 0.98], gap="small")
     with m_row1[0]:
         st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
