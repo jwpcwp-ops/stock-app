@@ -6105,11 +6105,11 @@ if app_mode == "📈 個股籌碼圖表":
 
         right_margin = 0.92 if is_wave_mode else 0.965
         plt.subplots_adjust(
-            left=0.008, right=right_margin, top=0.992, bottom=0.12, hspace=0.0 #改
+            left=0.008, right=right_margin, top=0.992, bottom=0.10, hspace=0.0 #改0.14
         )
     else:
         plt.subplots_adjust(
-            left=0.008, right=0.965, top=0.992, bottom=0.12, hspace=0.08 #改
+            left=0.008, right=0.965, top=0.992, bottom=0.10, hspace=0.08 #改0.14
         )
 
     fig.canvas.draw()
