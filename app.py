@@ -4059,14 +4059,14 @@ def get_continuous_stock_df(stock_id, target_days=250, period_type="日線", pan
     df_full["kdj_diff"] = df_full["kdj_k"] - df_full["kdj_d"]
 
     delta = s_close.diff().fillna(0)
+    gain3 = (delta.where(delta > 0, 0)).rolling(3, min_periods=1).mean()
+    loss3 = (-delta.where(delta < 0, 0)).rolling(3, min_periods=1).mean()
+    df_full["rsi_3"] = 100 - (100 / (1 + gain3 / (loss3 + 1e-8)))
+
     gain6 = (delta.where(delta > 0, 0)).rolling(6, min_periods=1).mean()
     loss6 = (-delta.where(delta < 0, 0)).rolling(6, min_periods=1).mean()
     df_full["rsi_6"] = 100 - (100 / (1 + gain6 / (loss6 + 1e-8)))
-
-    gain12 = (delta.where(delta > 0, 0)).rolling(12, min_periods=1).mean()
-    loss12 = (-delta.where(delta < 0, 0)).rolling(12, min_periods=1).mean()
-    df_full["rsi_12"] = 100 - (100 / (1 + gain12 / (loss12 + 1e-8)))
-    df_full["rsi_diff"] = df_full["rsi_6"] - df_full["rsi_12"]
+    df_full["rsi_diff"] = df_full["rsi_3"] - df_full["rsi_6"]
 
     df_full["w_r"] = (
         (high_max9 - s_close) / (high_max9 - low_min9 + 1e-8) * -100
@@ -4346,12 +4346,40 @@ def build_bar_analysis_snapshot(
         rsi_comment = "【多空拉鋸】均軸附近震盪整理"
         rsi_comment_col = "#FFFF00"
 
+r3_v = float(r["rsi_3"])
+    r6_v = float(r["rsi_6"])
+    rdiff_v = float(r["rsi_diff"])
+    prev_r3 = float(df["rsi_3"].iloc[idx_r - 1]) if idx_r > 0 else r3_v
+    prev_r6 = float(df["rsi_6"].iloc[idx_r - 1]) if idx_r > 0 else r6_v
+    rsi_comment_bold = False
+    if r3_v >= 80 and r6_v >= 80:
+        rsi_comment = "【嚴重超買】短線過熱防拉回"
+        rsi_comment_col = "#00E64D"
+    elif r3_v <= 20 and r6_v <= 20:
+        rsi_comment = "【嚴重超賣】短線醞釀反彈契機"
+        rsi_comment_col = "#FFFFFF"
+    elif prev_r3 <= prev_r6 and r3_v > r6_v:
+        rsi_comment = "【RSI黃金交叉】短線動能轉強"
+        rsi_comment_col = "#FFFFFF"
+    elif prev_r3 >= prev_r6 and r3_v < r6_v:
+        rsi_comment = "【RSI死亡交叉】短線動能轉弱"
+        rsi_comment_col = "#00E64D"
+    elif r3_v >= 50 and r6_v >= 50:
+        rsi_comment = "【多頭強勢】站穩50軸多方控盤"
+        rsi_comment_col = "#FFFFFF"
+    elif r3_v < 50 and r6_v < 50:
+        rsi_comment = "【空頭弱勢】50軸下偏空整理"
+        rsi_comment_col = "#00E64D"
+    else:
+        rsi_comment = "【多空拉鋸】均軸附近震盪整理"
+        rsi_comment_col = "#FFFF00"
+
     rsi_tokens = [
-        {"text": "RSI(6,12)", "color": "#FFFFFF"},
-        {"text": "RSI6:", "color": "#FF00FF"},
-        {"text": f"{r6_v:.2f}", "color": "#FF00FF"},
-        {"text": "RSI12:", "color": "#00FFFF"},
-        {"text": f"{r12_v:.2f}", "color": "#00FF00"},
+        {"text": "RSI(3,6)", "color": "#FFFFFF"},
+        {"text": "RSI3:", "color": "#FF00FF"},
+        {"text": f"{r3_v:.2f}", "color": "#FF00FF"},
+        {"text": "RSI6:", "color": "#00FFFF"},
+        {"text": f"{r6_v:.2f}", "color": "#00FF00"},
         {"text": "乖離:", "color": "#FFFF00"},
         {
             "text": f"{rdiff_v:.2f}{'▲' if rdiff_v >= 0 else '▼'}",
@@ -5916,8 +5944,8 @@ if app_mode == "📈 個股籌碼圖表":
 
     def _plot_rsi_axis(ax_rsi):
         ax_rsi.set_facecolor(PANEL_BG)
-        ax_rsi.plot(x, df["rsi_6"], linewidth=IND_LINE_WIDTH, color="#FF00FF", label="RSI6", zorder=3)
-        ax_rsi.plot(x, df["rsi_12"], linewidth=IND_LINE_WIDTH, color="#00FFFF", label="RSI12", zorder=3)
+        ax_rsi.plot(x, df["rsi_3"], linewidth=IND_LINE_WIDTH, color="#FF00FF", label="RSI3", zorder=3)
+        ax_rsi.plot(x, df["rsi_6"], linewidth=IND_LINE_WIDTH, color="#00FFFF", label="RSI6", zorder=3)
         ax_rsi.axhline(80, color="#FF6666", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
         ax_rsi.axhline(20, color="#00E64D", linestyle="--", linewidth=0.75, alpha=0.55, zorder=2)
         ax_rsi.axhline(50, color="#777777", linestyle=":", linewidth=0.85, zorder=1)
