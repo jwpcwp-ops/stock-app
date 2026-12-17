@@ -4346,7 +4346,7 @@ def build_bar_analysis_snapshot(
         rsi_comment = "【多空拉鋸】均軸附近震盪整理"
         rsi_comment_col = "#FFFF00"
 
-r3_v = float(r["rsi_3"])
+    r3_v = float(r["rsi_3"])
     r3_v = float(r["rsi_3"])
     r6_v = float(r["rsi_6"])
     prev_r3 = float(df["rsi_3"].iloc[idx_r - 1]) if idx_r > 0 else r3_v
