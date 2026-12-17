@@ -4346,38 +4346,23 @@ def build_bar_analysis_snapshot(
         rsi_comment = "【多空拉鋸】均軸附近震盪整理"
         rsi_comment_col = "#FFFF00"
 
-    {"text": "RSI(6,12)", "color": "#FFFFFF"},
-
-{"text": "RSI6:", "color": "#FF00FF"},
-
-{"text": f"{r6_v:.2f}", "color": "#FF00FF"},
-
-{"text": "RSI12:", "color": "#00FFFF"},
-
-{"text": f"{r12_v:.2f}", "color": "#00FF00"},
-
-{"text": "乖離:", "color": "#FFFF00"},
-
-{
-
-"text": f"{rdiff_v:.2f}{'▲' if rdiff_v >= 0 else '▼'}",
-
-"color": "#FFFF00",
-
-},
-
-{
-
-"text": f"｜解盤:{rsi_comment}",
-
-"color": rsi_comment_col,
-
-"bold": rsi_comment_bold,
-
-},
-
-]
-
+   rsi_tokens = [
+        {"text": "RSI(6,12)", "color": "#FFFFFF"},
+        {"text": "RSI6:", "color": "#FF00FF"},
+        {"text": f"{r6_v:.2f}", "color": "#FF00FF"},
+        {"text": "RSI12:", "color": "#00FFFF"},
+        {"text": f"{r12_v:.2f}", "color": "#00FF00"},
+        {"text": "乖離:", "color": "#FFFF00"},
+        {
+            "text": f"{rdiff_v:.2f}{'▲' if rdiff_v >= 0 else '▼'}",
+            "color": "#FFFF00",
+        },
+        {
+            "text": f"｜解盤:{rsi_comment}",
+            "color": rsi_comment_col,
+            "bold": rsi_comment_bold,
+        },
+    ]
     wr_v = float(r["w_r"])
     prev_wr = float(df["w_r"].iloc[idx_r - 1]) if idx_r > 0 else wr_v
     wr_comment_bold = False
