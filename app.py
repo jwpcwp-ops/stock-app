@@ -4347,8 +4347,8 @@ def build_bar_analysis_snapshot(
         rsi_comment_col = "#FFFF00"
 
 r3_v = float(r["rsi_3"])
+    r3_v = float(r["rsi_3"])
     r6_v = float(r["rsi_6"])
-    rdiff_v = float(r["rsi_diff"])
     prev_r3 = float(df["rsi_3"].iloc[idx_r - 1]) if idx_r > 0 else r3_v
     prev_r6 = float(df["rsi_6"].iloc[idx_r - 1]) if idx_r > 0 else r6_v
     rsi_comment_bold = False
