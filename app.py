@@ -4347,11 +4347,11 @@ def build_bar_analysis_snapshot(
         rsi_comment_col = "#FFFF00"
 
     rsi_tokens = [
-        {"text": "RSI(3,6)", "color": "#FFFFFF"},
-        {"text": "RSI3:", "color": "#FF00FF"},
-        {"text": f"{r3_v:.2f}", "color": "#FF00FF"},
-        {"text": "RSI6:", "color": "#00FFFF"},
-        {"text": f"{r6_v:.2f}", "color": "#00FF00"},
+        {"text": "RSI(6,12)", "color": "#FFFFFF"},
+        {"text": "RSI6:", "color": "#FF00FF"},
+        {"text": f"{r6_v:.2f}", "color": "#FF00FF"},
+        {"text": "RSI12:", "color": "#00FFFF"},
+        {"text": f"{r12_v:.2f}", "color": "#00FF00"},
         {"text": "乖離:", "color": "#FFFF00"},
         {
             "text": f"{rdiff_v:.2f}{'▲' if rdiff_v >= 0 else '▼'}",
