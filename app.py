@@ -4346,7 +4346,7 @@ def build_bar_analysis_snapshot(
         rsi_comment = "【多空拉鋸】均軸附近震盪整理"
         rsi_comment_col = "#FFFF00"
 
- rsi_tokens = [
+    rsi_tokens = [
         {"text": "RSI(3,6)", "color": "#FFFFFF"},
         {"text": "RSI3:", "color": "#FF00FF"},
         {"text": f"{r3_v:.2f}", "color": "#FF00FF"},
@@ -4362,7 +4362,7 @@ def build_bar_analysis_snapshot(
             "color": rsi_comment_col,
             "bold": rsi_comment_bold,
         },
-    ]
+    ] 
 
     wr_v = float(r["w_r"])
     prev_wr = float(df["w_r"].iloc[idx_r - 1]) if idx_r > 0 else wr_v
