@@ -4346,7 +4346,7 @@ def build_bar_analysis_snapshot(
         rsi_comment = "【多空拉鋸】均軸附近震盪整理"
         rsi_comment_col = "#FFFF00"
 
-   rsi_tokens = [
+    rsi_tokens = [
         {"text": "RSI(6,12)", "color": "#FFFFFF"},
         {"text": "RSI6:", "color": "#FF00FF"},
         {"text": f"{r6_v:.2f}", "color": "#FF00FF"},
