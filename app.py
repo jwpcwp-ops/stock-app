@@ -37,7 +37,7 @@ _goto_code = consume_goto_code()
 if _goto_code:
     st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
     st.session_state["goto_target_code"] = _goto_code
-    st.session_state["selected_index"] = 0
+    
 st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
 
 # ---------------------------------------------------------
@@ -754,7 +754,15 @@ ID_TO_NAME = dict(
         stock_df["名稱"].astype(str).str.strip(),
     )
 )
-
+_goto_code = str(st.session_state.get("goto_target_code") or "").strip()
+if _goto_code:
+    for _i, _opt in enumerate(stock_options):
+        _opt_code = str(_opt).split()[0].strip()
+        if _opt_code == _goto_code or _opt_code.lstrip("0") == _goto_code.lstrip("0"):
+            st.session_state["selected_index"] = _i
+            st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
+            st.session_state["goto_target_code"] = ""
+            break
 def find_stock_index_by_code(code_str):
     candidates = _code_candidates(code_str)
     for i, opt in enumerate(stock_options):
