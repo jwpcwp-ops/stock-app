@@ -31,6 +31,12 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+from goto_bridge import consume_goto_code
+
+_goto_code = consume_goto_code()
+if _goto_code:
+    st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
+    st.session_state["goto_target_code"] = _goto_code
 
 # ---------------------------------------------------------
 # 1.1 iPhone / 手機裝置自動偵測（不影響桌機版與 99991 加權指數）
