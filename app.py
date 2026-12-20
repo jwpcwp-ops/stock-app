@@ -34,16 +34,21 @@ st.set_page_config(
 from goto_bridge import consume_goto_code
 
 _goto_code = consume_goto_code()
-if _goto_code:
-        st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
-        st.session_state["goto_target_code"] = _goto_code
-        st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
-else:
-        _stock_q = str(st.query_params.get("stock", "") or "").strip()
-        if _stock_q:
-            st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
-            st.session_state["goto_target_code"] = _stock_q
-            st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
+_target_code = _goto_code
+if not _target_code:
+    _target_code = str(st.query_params.get("stock", "") or "").strip()
+
+if _target_code and st.session_state.get("_last_url_goto") != _target_code:
+    st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
+    st.session_state["goto_target_code"] = _target_code
+    st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
+    st.session_state["_last_url_goto"] = _target_code
+    try:
+        for _k in ("stock", "goto"):
+            if _k in st.query_params:
+                del st.query_params[_k]
+    except Exception:
+        pass
 # ---------------------------------------------------------
 # 1.1 iPhone / 手機裝置自動偵測（不影響桌機版與 99991 加權指數）
 # ---------------------------------------------------------
