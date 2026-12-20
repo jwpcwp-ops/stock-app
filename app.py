@@ -38,7 +38,7 @@ if _goto_code:
         st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
         st.session_state["goto_target_code"] = _goto_code
         st.session_state["stock_select_version"] = st.session_state.get("stock_select_version", 0) + 1
-    else:
+else:
         _stock_q = str(st.query_params.get("stock", "") or "").strip()
         if _stock_q:
             st.session_state["app_mode_state"] = "📈 個股籌碼圖表"
