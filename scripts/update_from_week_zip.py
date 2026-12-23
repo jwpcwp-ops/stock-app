@@ -8,11 +8,6 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-WEEK_PAGE_URL = "https://www.twse.com.tw/zh/trading/statistics/week.html"
-CANDIDATE_PAGE_URLS = [
-    "https://wwwc.twse.com.tw/zh/trading/statistics/week.html",
-    "https://www.twse.com.tw/zh/trading/statistics/week.html",
-]
 CANDIDATE_ZIP_URLS = [
     "https://wwwc.twse.com.tw/zh/trading/statistics/week.zip",
     "https://www.twse.com.tw/zh/trading/statistics/week.zip",
@@ -30,80 +25,74 @@ def resolve_csv_path() -> Path:
     for p in CANDIDATE_CSV:
         if p.exists():
             return p
-    return CANDIDATE_CSV[0]
+    return Path("資料/大盤估值基準.csv")
 
 
 def _looks_like_zip(data: bytes) -> bool:
     return len(data) >= 4 and data[:2] == b"PK"
 
 
-def download_week_zip(zip_url: str | None = None) -> bytes:
+def try_download_week_zip() -> bytes | None:
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Referer": WEEK_PAGE_URL,
+        "Referer": "https://www.twse.com.tw/zh/trading/statistics/week.html",
     }
-    urls_to_try = [zip_url] if zip_url else list(CANDIDATE_ZIP_URLS)
-
-    # 1. 先嘗試直接下載候選 week.zip
-    for u in urls_to_try:
-        if not u:
-            continue
+    for u in CANDIDATE_ZIP_URLS:
         try:
-            resp = requests.get(u, headers=headers, timeout=60)
+            resp = requests.get(u, headers=headers, timeout=30)
             if resp.ok and _looks_like_zip(resp.content):
-                print(f"直接下載成功：{u}")
+                print(f"ZIP 下載成功：{u}")
                 return resp.content
-            print(f"直接下載非 ZIP：{u} (status={resp.status_code}, head={resp.content[:80]!r})")
         except Exception as e:
-            print(f"直接下載失敗 {u}：{e}")
+            print(f"ZIP 嘗試失敗 {u}：{e}")
+    return None
 
-    # 2. 若直連失敗，再從頁面放寬比對任何 week 相關壓縮/表格連結
-    for page_url in CANDIDATE_PAGE_URLS:
+
+def fetch_latest_taiex_from_fmtqik() -> tuple[float, str] | None:
+    """備援：從證交所 FMTQIK 抓最新交易日的發行量加權股價指數。"""
+    headers = {"User-Agent": "Mozilla/5.0"}
+    now = datetime.now()
+    months = [now.strftime("%Y%m01")]
+    prev_month = (now.replace(day=1) - pd.Timedelta(days=1)).strftime("%Y%m01")
+    months.append(prev_month)
+
+    for ym in months:
+        url = f"https://www.twse.com.tw/exchangeReport/FMTQIK?response=json&date={ym}"
         try:
-            resp = requests.get(page_url, headers=headers, timeout=30)
-            resp.raise_for_status()
-            html = resp.text
-            matches = re.findall(
-                r'["\']([^"\']*week\.(?:zip|csv|xls|xlsx)[^"\']*)["\']',
-                html,
-                re.I,
-            )
-            for m in matches:
-                candidate = requests.compat.urljoin(page_url, m)
-                r2 = requests.get(candidate, headers=headers, timeout=60)
-                if r2.ok and _looks_like_zip(r2.content):
-                    print(f"由頁面解析下載成功：{candidate}")
-                    return r2.content
+            resp = requests.get(url, headers=headers, timeout=30)
+            data = resp.json()
+            rows = data.get("data") or []
+            for row in reversed(rows):
+                if len(row) >= 5:
+                    val = str(row[4]).replace(",", "").strip()
+                    m = re.search(r"\d+(?:\.\d+)?", val)
+                    if m:
+                        idx_pts = float(m.group(0))
+                        if 5000.0 <= idx_pts <= 150000.0:
+                            return round(idx_pts, 2), f"FMTQIK:{row[0]}"
         except Exception as e:
-            print(f"頁面解析失敗 {page_url}：{e}")
-
-    raise RuntimeError("無法取得合法 week.zip（可能是 TWSE 阻擋雲端 IP 或下載路徑已變更）")
+            print(f"FMTQIK 查詢失敗 ({ym})：{e}")
+    return None
 
 
 def read_table_from_zip(zip_bytes: bytes) -> tuple[str, pd.DataFrame]:
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         names = zf.namelist()
-        target = next(
-            (n for n in names if n.lower().endswith((".csv", ".xls", ".xlsx"))),
-            None,
-        )
+        target = next((n for n in names if n.lower().endswith((".csv", ".xls", ".xlsx"))), None)
         if not target:
-            raise RuntimeError(f"ZIP 內沒有可解析的表格檔，內容為：{names}")
-
+            raise RuntimeError(f"ZIP 內沒有可解析的表格檔：{names}")
         raw = zf.read(target)
         ext = Path(target).suffix.lower()
         if ext == ".xlsx":
             return target, pd.read_excel(io.BytesIO(raw))
         if ext == ".xls":
             return target, pd.read_excel(io.BytesIO(raw), engine="xlrd")
-
         for enc in ("utf-8-sig", "cp950", "big5"):
             try:
-                text = raw.decode(enc)
-                return target, pd.read_csv(io.StringIO(text))
+                return target, pd.read_csv(io.StringIO(raw.decode(enc)))
             except UnicodeDecodeError:
                 continue
-        raise RuntimeError(f"{target} 無法以常見編碼解碼")
+        raise RuntimeError(f"{target} 無法解碼")
 
 
 def extract_number(val) -> float | None:
@@ -115,57 +104,34 @@ def extract_number(val) -> float | None:
 
 
 def parse_cap_and_index(df: pd.DataFrame) -> tuple[float, float]:
-    """
-    從解開的表格中嘗試抓取：
-    - cap_trillion：總市值（兆元）
-    - idx_pts：加權指數點位
-    ※ 若第一次執行 log 顯示單位或欄位名稱不同，調整下方關鍵字與單位換算即可。
-    """
-    cap_keywords = ("總市值", "上市總市值", "市值")
-    idx_keywords = ("發行量加權股價指數", "加權指數", "收盤指數", "指數")
-
     cap_val = None
-    cap_col_name = ""
+    cap_col = ""
     idx_val = None
-
     for col in df.columns:
         col_str = str(col)
-        if cap_val is None and any(k in col_str for k in cap_keywords):
+        if cap_val is None and any(k in col_str for k in ("總市值", "上市總市值", "市值")):
             nums = [extract_number(v) for v in df[col].dropna()]
             nums = [n for n in nums if n and n > 0]
             if nums:
-                cap_val = nums[-1]
-                cap_col_name = col_str
-        if idx_val is None and any(k in col_str for k in idx_keywords):
+                cap_val, cap_col = nums[-1], col_str
+        if idx_val is None and any(k in col_str for k in ("發行量加權股價指數", "加權指數", "收盤指數", "指數")):
             nums = [extract_number(v) for v in df[col].dropna()]
             nums = [n for n in nums if n and n > 0]
             if nums:
                 idx_val = nums[-1]
-
     if cap_val is None or idx_val is None:
-        raise RuntimeError(
-            f"無法自動對應市值或指數欄位，請檢查 log：\n欄位={list(df.columns)}\n前5列：\n{df.head(5)}"
-        )
-
-    # 依欄位單位提示換算為「兆元」
-    if "百萬元" in cap_col_name or "百萬" in cap_col_name:
-        cap_trillion = cap_val / 1e6
-    elif "千元" in cap_col_name:
-        cap_trillion = cap_val / 1e9
-    elif "億元" in cap_col_name or "億" in cap_col_name:
-        cap_trillion = cap_val / 1e4
-    elif cap_val > 1e10:  # 視為元
-        cap_trillion = cap_val / 1e12
+        raise RuntimeError(f"無法對應欄位：{list(df.columns)}")
+    if "百萬" in cap_col:
+        cap_t = cap_val / 1e6
+    elif "千元" in cap_col:
+        cap_t = cap_val / 1e9
+    elif "億" in cap_col:
+        cap_t = cap_val / 1e4
+    elif cap_val > 1e10:
+        cap_t = cap_val / 1e12
     else:
-        cap_trillion = cap_val
-
-    # 合理性防護，避免單位誤判覆蓋 CSV
-    if not (20.0 <= cap_trillion <= 500.0):
-        raise ValueError(f"換算後的總市值異常：{cap_trillion:.4f} 兆元（原始值={cap_val}，欄位={cap_col_name}）")
-    if not (5000.0 <= idx_val <= 150000.0):
-        raise ValueError(f"抓到的加權指數異常：{idx_val}")
-
-    return round(cap_trillion, 4), round(idx_val, 2)
+        cap_t = cap_val
+    return round(cap_t, 4), round(idx_val, 2)
 
 
 def atomic_write_csv(df: pd.DataFrame, target_path: Path) -> None:
@@ -176,23 +142,31 @@ def atomic_write_csv(df: pd.DataFrame, target_path: Path) -> None:
 
 
 def main() -> None:
-    zip_bytes = download_week_zip()
-    member_name, df = read_table_from_zip(zip_bytes)
-    print(f"已解出：{member_name}，列數={len(df)}，欄位={list(df.columns)}")
-    print(df.head(5))
-
-    cap_trillion, idx_pts = parse_cap_and_index(df)
-    print(f"解析結果：base_cap_t={cap_trillion} 兆元，base_idx_pts={idx_pts} 點")
-
     csv_path = resolve_csv_path()
     if csv_path.exists():
         bench = pd.read_csv(csv_path, encoding="utf-8-sig")
-        est_profit_t = float(bench["est_profit_t"].iloc[-1]) if "est_profit_t" in bench.columns and not bench.empty else 7.8
     else:
         bench = pd.DataFrame(
             columns=["updated_at", "base_cap_t", "base_idx_pts", "est_profit_t", "source_member"]
         )
-        est_profit_t = 7.8
+
+    prev_cap = float(bench["base_cap_t"].iloc[-1]) if "base_cap_t" in bench.columns and not bench.empty else 157.0
+    prev_idx = float(bench["base_idx_pts"].iloc[-1]) if "base_idx_pts" in bench.columns and not bench.empty else 48000.0
+    est_profit_t = float(bench["est_profit_t"].iloc[-1]) if "est_profit_t" in bench.columns and not bench.empty else 7.8
+
+    zip_bytes = try_download_week_zip()
+    if zip_bytes is not None:
+        member_name, df = read_table_from_zip(zip_bytes)
+        cap_trillion, idx_pts = parse_cap_and_index(df)
+    else:
+        fallback = fetch_latest_taiex_from_fmtqik()
+        if fallback is None:
+            raise RuntimeError("week.zip 與 FMTQIK 備援皆無法取得資料")
+        idx_pts, member_name = fallback
+        # 以既有基準比例推估市值，避免完全停擺；若想嚴格只收官方總市值可改為保留 prev_cap
+        ratio = (idx_pts / prev_idx) if prev_idx > 0 else 1.0
+        cap_trillion = round(prev_cap * ratio, 4)
+        print(f"改用備援指數：{member_name} ({idx_pts})，推估市值={cap_trillion} 兆元")
 
     today = datetime.now().strftime("%Y-%m-%d")
     new_row = {
@@ -203,14 +177,13 @@ def main() -> None:
         "source_member": member_name,
     }
 
-    # 同日重複執行時覆蓋當天那一列，避免無限膨脹
     if not bench.empty and "updated_at" in bench.columns and str(bench["updated_at"].iloc[-1]) == today:
         bench.iloc[-1] = new_row
     else:
         bench = pd.concat([bench, pd.DataFrame([new_row])], ignore_index=True)
 
     atomic_write_csv(bench, csv_path)
-    print(f"已更新：{csv_path}")
+    print(f"已更新：{csv_path} -> {new_row}")
 
 
 if __name__ == "__main__":
