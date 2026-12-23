@@ -8173,14 +8173,24 @@ elif app_mode == "📊 基本面與圖表":
             """
             st.markdown(_mkt_pe_html, unsafe_allow_html=True)
 
-            if _mkt_csv is not None:
-                st.caption(
-                    f"📄 基準來源：`data/大盤估值基準.csv`（{_mkt_csv.get('source') or 'CSV'}｜基準 {_base_cap:.2f}兆 / {_base_pts:,.0f}點｜更新：{_mkt_csv.get('updated_at') or _mkt_csv.get('date') or '--'}）"
+            _cap_text = (
+                f"📄 基準來源：<code>data/大盤估值基準.csv</code>"
+                f"（{_mkt_csv.get('source') or 'CSV'}｜基準 {_base_cap:.2f}兆 / {_base_pts:,.0f}點"
+                f"｜更新：{_mkt_csv.get('updated_at') or _mkt_csv.get('date') or '--'}）"
+                if _mkt_csv is not None
+                else (
+                    f"⚠️ 未找到 <code>data/大盤估值基準.csv</code>，"
+                    f"目前使用預設基準（{_base_cap:.2f}兆 / {_base_pts:,.0f}點 / 淨利 {_est_pr:.1f}兆）。"
                 )
-            else:
-                st.caption(
-                    f"⚠️ 未找到 `data/大盤估值基準.csv`，目前使用預設基準（{_base_cap:.2f}兆 / {_base_pts:,.0f}點 / 淨利 {_est_pr:.1f}兆）。"
-                )
+            )
+            st.markdown(
+                f"""
+                <div style="margin-top:26px; font-size:15px; line-height:1.6; color:#cbd5e1;">
+                    {_cap_text}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
         with _m_right:
             st.markdown(
