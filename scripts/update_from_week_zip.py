@@ -9,9 +9,20 @@ import pandas as pd
 import requests
 
 WEEK_PAGE_URL = "https://www.twse.com.tw/zh/trading/statistics/week.html"
+CANDIDATE_PAGE_URLS = [
+    "https://wwwc.twse.com.tw/zh/trading/statistics/week.html",
+    "https://www.twse.com.tw/zh/trading/statistics/week.html",
+]
+CANDIDATE_ZIP_URLS = [
+    "https://wwwc.twse.com.tw/zh/trading/statistics/week.zip",
+    "https://www.twse.com.tw/zh/trading/statistics/week.zip",
+    "https://wwwc.twse.com.tw/rwd/zh/trading/statistics/week.zip",
+    "https://www.twse.com.tw/rwd/zh/trading/statistics/week.zip",
+]
 CANDIDATE_CSV = [
-    Path("股票應用程式/資料/大盤估值基準.csv"),
+    Path("data/大盤估值基準.csv"),
     Path("資料/大盤估值基準.csv"),
+    Path("股票應用程式/資料/大盤估值基準.csv"),
 ]
 
 
@@ -22,18 +33,51 @@ def resolve_csv_path() -> Path:
     return CANDIDATE_CSV[0]
 
 
-def download_week_zip(zip_url: str | None = None) -> bytes:
-    headers = {"User-Agent": "Mozilla/5.0"}
-    if not zip_url:
-        html = requests.get(WEEK_PAGE_URL, headers=headers, timeout=30).text
-        m = re.search(r'href=["\']([^"\']*week\.zip[^"\']*)["\']', html, re.I)
-        if not m:
-            raise RuntimeError("在頁面中找不到 week.zip 連結，請確認證交所頁面結構")
-        zip_url = requests.compat.urljoin(WEEK_PAGE_URL, m.group(1))
+def _looks_like_zip(data: bytes) -> bool:
+    return len(data) >= 4 and data[:2] == b"PK"
 
-    resp = requests.get(zip_url, headers=headers, timeout=60)
-    resp.raise_for_status()
-    return resp.content
+
+def download_week_zip(zip_url: str | None = None) -> bytes:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": WEEK_PAGE_URL,
+    }
+    urls_to_try = [zip_url] if zip_url else list(CANDIDATE_ZIP_URLS)
+
+    # 1. 先嘗試直接下載候選 week.zip
+    for u in urls_to_try:
+        if not u:
+            continue
+        try:
+            resp = requests.get(u, headers=headers, timeout=60)
+            if resp.ok and _looks_like_zip(resp.content):
+                print(f"直接下載成功：{u}")
+                return resp.content
+            print(f"直接下載非 ZIP：{u} (status={resp.status_code}, head={resp.content[:80]!r})")
+        except Exception as e:
+            print(f"直接下載失敗 {u}：{e}")
+
+    # 2. 若直連失敗，再從頁面放寬比對任何 week 相關壓縮/表格連結
+    for page_url in CANDIDATE_PAGE_URLS:
+        try:
+            resp = requests.get(page_url, headers=headers, timeout=30)
+            resp.raise_for_status()
+            html = resp.text
+            matches = re.findall(
+                r'["\']([^"\']*week\.(?:zip|csv|xls|xlsx)[^"\']*)["\']',
+                html,
+                re.I,
+            )
+            for m in matches:
+                candidate = requests.compat.urljoin(page_url, m)
+                r2 = requests.get(candidate, headers=headers, timeout=60)
+                if r2.ok and _looks_like_zip(r2.content):
+                    print(f"由頁面解析下載成功：{candidate}")
+                    return r2.content
+        except Exception as e:
+            print(f"頁面解析失敗 {page_url}：{e}")
+
+    raise RuntimeError("無法取得合法 week.zip（可能是 TWSE 阻擋雲端 IP 或下載路徑已變更）")
 
 
 def read_table_from_zip(zip_bytes: bytes) -> tuple[str, pd.DataFrame]:
