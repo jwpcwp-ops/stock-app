@@ -1988,6 +1988,107 @@ def _fetch_fubon_fig1_bundle(code):
         "eps_y_list": eps_y_list,
     }
 
+MARKET_VAL_CSV_REL_PARTS = ("data", "大盤估值基準.csv")
+
+
+def _resolve_market_valuation_csv_path():
+    repo_root = Path(__file__).resolve().parent
+    candidates = [
+        repo_root.joinpath(*MARKET_VAL_CSV_REL_PARTS),
+        repo_root / "大盤估值基準.csv",
+        Path.cwd().joinpath(*MARKET_VAL_CSV_REL_PARTS),
+        Path.cwd() / "stock-app" / "data" / "大盤估值基準.csv",
+        Path.cwd() / "大盤估值基準.csv",
+    ]
+    if repo_root.name.lower() == "stock-app":
+        candidates.insert(0, repo_root / "data" / "大盤估值基準.csv")
+    else:
+        candidates.insert(1, repo_root / "stock-app" / "data" / "大盤估值基準.csv")
+
+    for p in candidates:
+        try:
+            if p.is_file():
+                return str(p)
+        except Exception:
+            continue
+
+    for root_dir in [repo_root, Path.cwd()]:
+        try:
+            for found in root_dir.rglob("大盤估值基準.csv"):
+                if found.is_file():
+                    return str(found)
+        except Exception:
+            continue
+    return None
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def load_market_valuation_benchmark_csv():
+    csv_path = _resolve_market_valuation_csv_path()
+    if not csv_path:
+        return None
+
+    df_m = None
+    for enc in ["utf-8-sig", "utf-8", "cp950", "big5"]:
+        try:
+            df_m = pd.read_csv(csv_path, encoding=enc, dtype=str, keep_default_na=False)
+            if df_m is not None and not df_m.empty:
+                break
+        except Exception:
+            df_m = None
+
+    if df_m is None or df_m.empty:
+        return None
+
+    df_m.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_m.columns]
+    norm_cols = {"".join(str(c).split()): c for c in df_m.columns}
+
+    # 優先取最新一列（若有多列則依日期排序）
+    date_col = next((norm_cols[k] for k in norm_cols if "日期" in k), None)
+    row = df_m.iloc[-1]
+    if date_col:
+        try:
+            df_tmp = df_m.copy()
+            df_tmp["_dt"] = pd.to_datetime(df_tmp[date_col], errors="coerce")
+            if df_tmp["_dt"].notna().any():
+                row = df_tmp.sort_values("_dt").iloc[-1]
+        except Exception:
+            pass
+
+    cap_t_col = next((norm_cols[k] for k in norm_cols if "基準市值_兆" in k or "基準市值" in k), None)
+    cap_100m_col = next((norm_cols[k] for k in norm_cols if "市值_億元" in k), None)
+    pts_col = next((norm_cols[k] for k in norm_cols if "基準點位" in k), None)
+    profit_col = next((norm_cols[k] for k in norm_cols if "全年淨利預估_兆" in k or "淨利預估" in k), None)
+    src_col = next((norm_cols[k] for k in norm_cols if "資料來源" in k), None)
+    upd_col = next((norm_cols[k] for k in norm_cols if "更新時間" in k), None)
+
+    base_cap_t = _clean_csv_numeric_cell(row.get(cap_t_col), allow_negative=False) if cap_t_col else None
+    if (base_cap_t is None or base_cap_t <= 0) and cap_100m_col:
+        cap_100m = _clean_csv_numeric_cell(row.get(cap_100m_col), allow_negative=False)
+        if cap_100m is not None and cap_100m > 0:
+            base_cap_t = round(cap_100m / 10000.0, 4)
+
+    base_pts = _clean_csv_numeric_cell(row.get(pts_col), allow_negative=False) if pts_col else None
+    est_profit_t = _clean_csv_numeric_cell(row.get(profit_col), allow_negative=False) if profit_col else None
+
+    date_str = str(row.get(date_col, "")).strip().replace("-", "/") if date_col else ""
+    src_str = str(row.get(src_col, "")).strip() if src_col else ""
+    upd_str = str(row.get(upd_col, "")).strip() if upd_col else ""
+
+    if (base_cap_t is None or base_cap_t <= 0) and (base_pts is None or base_pts <= 0) and (est_profit_t is None or est_profit_t <= 0):
+        return None
+
+    return {
+        "csv_path": csv_path,
+        "date": date_str,
+        "base_cap_t": float(base_cap_t) if (base_cap_t and base_cap_t > 0) else None,
+        "base_idx_pts": float(base_pts) if (base_pts and base_pts > 0) else None,
+        "est_profit_t": float(est_profit_t) if (est_profit_t and est_profit_t > 0) else None,
+        "source": src_str,
+        "updated_at": upd_str,
+    }
+
+
 def render_fundamental_tab_stock(
     stock_id,
     stock_name,
@@ -7826,22 +7927,51 @@ elif app_mode == "📊 基本面與圖表":
 
     if _is_market_index:
         # -----------------------------------------------------
-        # 99991 加權指數：台股大盤企業價值估值線（五級估值 + 即時換算）
+        # 99991 加權指數：獨立讀取 data/大盤估值基準.csv + 台股大盤企業價值估值線
         # -----------------------------------------------------
+        _mkt_csv = load_market_valuation_benchmark_csv()
+        _csv_sync_key = ""
+        if _mkt_csv is not None:
+            _csv_sync_key = f"{_mkt_csv.get('date','')}|{_mkt_csv.get('updated_at','')}|{_mkt_csv.get('base_cap_t')}|{_mkt_csv.get('base_idx_pts')}|{_mkt_csv.get('est_profit_t')}"
+
         if "mkt_base_cap_t" not in st.session_state:
-            st.session_state.mkt_base_cap_t = 157.0
+            st.session_state.mkt_base_cap_t = (
+                float(_mkt_csv["base_cap_t"]) if (_mkt_csv and _mkt_csv.get("base_cap_t")) else 157.0
+            )
         if "mkt_base_idx_pts" not in st.session_state:
-            st.session_state.mkt_base_idx_pts = 48000.0
+            st.session_state.mkt_base_idx_pts = (
+                float(_mkt_csv["base_idx_pts"]) if (_mkt_csv and _mkt_csv.get("base_idx_pts")) else 48000.0
+            )
         if "mkt_est_profit_t" not in st.session_state:
-            st.session_state.mkt_est_profit_t = 7.8
+            st.session_state.mkt_est_profit_t = (
+                float(_mkt_csv["est_profit_t"]) if (_mkt_csv and _mkt_csv.get("est_profit_t")) else 7.8
+            )
+
+        if _csv_sync_key and st.session_state.get("_mkt_csv_applied_sig") != _csv_sync_key:
+            if _mkt_csv.get("base_cap_t") is not None:
+                st.session_state.mkt_base_cap_t = float(_mkt_csv["base_cap_t"])
+                st.session_state["inp_mkt_base_cap"] = float(_mkt_csv["base_cap_t"])
+            if _mkt_csv.get("base_idx_pts") is not None:
+                st.session_state.mkt_base_idx_pts = float(_mkt_csv["base_idx_pts"])
+                st.session_state["inp_mkt_base_pts"] = float(_mkt_csv["base_idx_pts"])
+            if _mkt_csv.get("est_profit_t") is not None:
+                st.session_state.mkt_est_profit_t = float(_mkt_csv["est_profit_t"])
+                st.session_state["inp_mkt_est_profit"] = float(_mkt_csv["est_profit_t"])
+            st.session_state["_mkt_csv_applied_sig"] = _csv_sync_key
 
         _idx_hist = fetch_raw_history("99991", "日線", 5)
         _cur_idx_pts = None
-        _cur_idx_date = datetime.today().strftime("%Y/%m/%d")
+        _cur_idx_date = (
+            _mkt_csv["date"]
+            if (_mkt_csv and _mkt_csv.get("date"))
+            else datetime.today().strftime("%Y/%m/%d")
+        )
         if _idx_hist:
             try:
                 _cur_idx_pts = float(_idx_hist[-1]["close"])
-                _cur_idx_date = str(_idx_hist[-1].get("date", _cur_idx_date)).split(" ")[0]
+                _hist_d = str(_idx_hist[-1].get("date", "")).split(" ")[0]
+                if _hist_d:
+                    _cur_idx_date = _hist_d
             except Exception:
                 _cur_idx_pts = None
 
@@ -7856,7 +7986,7 @@ elif app_mode == "📊 基本面與圖表":
                     max_value=500.0,
                     value=float(st.session_state.mkt_base_cap_t),
                     step=1.0,
-                    format="%.1f",
+                    format="%.2f",
                     key="inp_mkt_base_cap",
                 )
                 st.session_state.mkt_base_cap_t = float(_cap_in)
@@ -7886,15 +8016,9 @@ elif app_mode == "📊 基本面與圖表":
                 st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
                 if st.button("🔄 重整", key="btn_refresh_mkt_pe", use_container_width=True):
                     fetch_raw_history.clear()
-                    fetch_mops_market_profit_status.clear()
+                    load_market_valuation_benchmark_csv.clear()
+                    st.session_state.pop("_mkt_csv_applied_sig", None)
                     st.rerun()
-
-            _mops_info = fetch_mops_market_profit_status()
-            if _mops_info.get("profit_t") is not None:
-                st.session_state.mkt_est_profit_t = float(_mops_info["profit_t"])
-                st.caption(f"🌐 公開資訊觀測站（MOPS）已更新：{st.session_state.mkt_est_profit_t:.2f} 兆元（{_mops_info.get('checked_at', '')}）")
-            else:
-                st.caption(f"ℹ️ 公開資訊觀測站（MOPS）已公布稅後淨利可至 MOPS「彙總報表」查核；目前使用設定值 {st.session_state.mkt_est_profit_t:.1f} 兆元（{_mops_info.get('status_note', '')}）")
 
             _base_cap = float(st.session_state.mkt_base_cap_t)
             _base_pts = float(st.session_state.mkt_base_idx_pts)
@@ -8049,6 +8173,15 @@ elif app_mode == "📊 基本面與圖表":
             """
             st.markdown(_mkt_pe_html, unsafe_allow_html=True)
 
+            if _mkt_csv is not None:
+                st.caption(
+                    f"📄 基準來源：`data/大盤估值基準.csv`（{_mkt_csv.get('source') or 'CSV'}｜基準 {_base_cap:.2f}兆 / {_base_pts:,.0f}點｜更新：{_mkt_csv.get('updated_at') or _mkt_csv.get('date') or '--'}）"
+                )
+            else:
+                st.caption(
+                    f"⚠️ 未找到 `data/大盤估值基準.csv`，目前使用預設基準（{_base_cap:.2f}兆 / {_base_pts:,.0f}點 / 淨利 {_est_pr:.1f}兆）。"
+                )
+
         with _m_right:
             st.markdown(
                 f'<p class="sub-header-14" style="margin-top:0px !important;">📊 大盤估值說明與查詢管道 ｜ [{stock_id}] {stock_name}</p>',
@@ -8056,11 +8189,11 @@ elif app_mode == "📊 基本面與圖表":
             )
             st.markdown(
                 """
-                * **上市股票總市值（預設 157 兆元）**：隨指數漲跌變動，可至 **TWSE 證交所**「交易資訊 > 統計報表 > 市值週報」或 **財經M平方** 查詢。
-                * **全年稅後淨利（預設 7.8 兆元）**：屬券商投顧法人預估值；已公布實際獲利可至 **公開資訊觀測站（MOPS）**「彙總報表」或 **金管會** 每季營運情形新聞稿查核。
-                * **五級估值公式**：`對應總市值 = 預估全年淨利 × 倍數`；`對應指數 = 基準點位 × (對應總市值 ÷ 基準市值)`，每 5 倍本益比約等距遞增（預設約 11,923 點）。
+                * **基準市值與點位**：優先由 `stock-app/data/大盤估值基準.csv` 帶入（如截圖 `126.05` 兆、`48000` 點、`7.8` 兆），亦可於上方輸入框微調。
+                * **五級估值公式**：`對應總市值 = 預估全年淨利 × 倍數`；`對應指數 = 基準點位 × (對應總市值 ÷ 基準市值)`。
                 """
             )
+
     else:
         _tab4_fund = fetch_stock_fundamentals(stock_id)
         _fb_eps4q, _fb_q1, _fb_q_labels, _fb_q_vals = _fetch_fubon_4q_eps(stock_id)
