@@ -1,0 +1,42 @@
+name: 每週更新大盤估值基準
+
+on:
+  schedule:
+    # 每週六台灣時間 09:00（UTC 01:00）
+    - cron: "0 1 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install requests pandas openpyxl xlrd
+
+      - name: Run update_from_week_zip.py
+        run: |
+          python scripts/update_from_week_zip.py
+
+      - name: Commit and push updated CSV
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain 資料/大盤估值基準.csv 股票應用程式/資料/大盤估值基準.csv 2>/dev/null)" ]; then
+            git add -f 資料/大盤估值基準.csv 股票應用程式/資料/大盤估值基準.csv 2>/dev/null || true
+            git commit -m "chore: update 大盤估值基準.csv from TWSE week.zip"
+            git push
+          else
+            echo "CSV 無變更，略過 commit"
+          fi
