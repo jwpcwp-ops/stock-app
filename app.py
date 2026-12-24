@@ -8172,7 +8172,6 @@ elif app_mode == "📊 基本面與圖表":
             </div>
             """
             st.markdown(_mkt_pe_html, unsafe_allow_html=True)
-
             _cap_text = (
                 f"📄 基準來源：<code>data/大盤估值基準.csv</code>"
                 f"（{_mkt_csv.get('source') or 'CSV'}｜基準 {_base_cap:.2f}兆 / {_base_pts:,.0f}點"
