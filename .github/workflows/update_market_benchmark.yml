@@ -23,9 +23,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas openpyxl requests beautifulsoup4 lxml
+          pip install pandas openpyxl xlrd requests beautifulsoup4 lxml
 
       - name: Run TWSE week.zip benchmark updater
+        env:
+          WEEK_ZIP_URL: ${{ vars.WEEK_ZIP_URL || secrets.WEEK_ZIP_URL }}
         run: |
           python scripts/update_from_week_zip.py
 
