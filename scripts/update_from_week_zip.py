@@ -8,182 +8,228 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-CANDIDATE_ZIP_URLS = [
-    "https://wwwc.twse.com.tw/zh/trading/statistics/week.zip",
-    "https://www.twse.com.tw/zh/trading/statistics/week.zip",
-    "https://wwwc.twse.com.tw/rwd/zh/trading/statistics/week.zip",
-    "https://www.twse.com.tw/rwd/zh/trading/statistics/week.zip",
+WEEK_ZIP_URLS = [
+    "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX_WEEK?response=zip",
+    "https://www.twse.com.tw/zh/page/afterTrading/MI_INDEX_WEEK.html",
+    "https://www.twse.com.tw/rwd/zh/afterTrading/week?response=zip",
 ]
-CANDIDATE_CSV = [
+
+CANDIDATE_CSVS = [
     Path("data/大盤估值基準.csv"),
     Path("資料/大盤估值基準.csv"),
     Path("股票應用程式/資料/大盤估值基準.csv"),
 ]
 
+TARGET_COLS = [
+    "日期",
+    "基準市值_兆",
+    "市值_億元",
+    "基準點位",
+    "全年淨利預估_兆",
+    "資料來源",
+    "更新時間",
+]
 
-def resolve_csv_path() -> Path:
-    for p in CANDIDATE_CSV:
-        if p.exists():
-            return p
-    return Path("資料/大盤估值基準.csv")
+
+def _to_float(val):
+    if val is None:
+        return None
+    s = str(val).replace(",", "").replace(" ", "").strip()
+    m = re.search(r"-?\d+(?:\.\d+)?", s)
+    if not m:
+        return None
+    try:
+        return float(m.group(0))
+    except ValueError:
+        return None
 
 
-def _looks_like_zip(data: bytes) -> bool:
-    return len(data) >= 4 and data[:2] == b"PK"
-
-
-def try_download_week_zip() -> bytes | None:
+def download_week_zip() -> bytes:
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Referer": "https://www.twse.com.tw/zh/trading/statistics/week.html",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.twse.com.tw/",
     }
-    for u in CANDIDATE_ZIP_URLS:
-        try:
-            resp = requests.get(u, headers=headers, timeout=30)
-            if resp.ok and _looks_like_zip(resp.content):
-                print(f"ZIP 下載成功：{u}")
-                return resp.content
-        except Exception as e:
-            print(f"ZIP 嘗試失敗 {u}：{e}")
-    return None
-
-
-def fetch_latest_taiex_from_fmtqik() -> tuple[float, str] | None:
-    """備援：從證交所 FMTQIK 抓最新交易日的發行量加權股價指數。"""
-    headers = {"User-Agent": "Mozilla/5.0"}
-    now = datetime.now()
-    months = [now.strftime("%Y%m01")]
-    prev_month = (now.replace(day=1) - pd.Timedelta(days=1)).strftime("%Y%m01")
-    months.append(prev_month)
-
-    for ym in months:
-        url = f"https://www.twse.com.tw/exchangeReport/FMTQIK?response=json&date={ym}"
+    last_err = None
+    for url in WEEK_ZIP_URLS:
         try:
             resp = requests.get(url, headers=headers, timeout=30)
-            data = resp.json()
-            rows = data.get("data") or []
-            for row in reversed(rows):
-                if len(row) >= 5:
-                    val = str(row[4]).replace(",", "").strip()
-                    m = re.search(r"\d+(?:\.\d+)?", val)
-                    if m:
-                        idx_pts = float(m.group(0))
-                        if 5000.0 <= idx_pts <= 150000.0:
-                            return round(idx_pts, 2), f"FMTQIK:{row[0]}"
+            resp.raise_for_status()
+            content = resp.content
+            if zipfile.is_zipfile(io.BytesIO(content)):
+                print(f"[INFO] 成功下載 week.zip: {url} ({len(content)} bytes)")
+                return content
         except Exception as e:
-            print(f"FMTQIK 查詢失敗 ({ym})：{e}")
+            last_err = e
+            print(f"[WARN] 下載失敗 {url}: {e}")
+    raise RuntimeError(f"無法取得有效的 TWSE week.zip: {last_err}")
+
+
+def _parse_text_or_csv(member_name: str, raw_bytes: bytes):
+    text = None
+    for enc in ("utf-8-sig", "cp950", "big5", "utf-8"):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        return None
+
+    cap_trillion = None
+    idx_pts = None
+
+    # 嘗試從「上市股票總市值」/「總市值」與「發行量加權股價指數」擷取
+    for line in text.splitlines():
+        clean = line.replace('"', "").strip()
+        if any(k in clean for k in ("上市股票總市值", "股票總市值", "總市值")):
+            nums = [_to_float(x) for x in re.split(r"[,\t|]+", clean)]
+            nums = [n for n in nums if n is not None and n > 1000]
+            if nums:
+                val = nums[0]
+                if "百萬元" in clean or "百萬" in clean:
+                    cap_trillion = val / 1_000_000.0
+                elif "千元" in clean:
+                    cap_trillion = val / 1_000_000_000.0
+                elif "億元" in clean or "億" in clean:
+                    cap_trillion = val / 10_000.0
+                elif val > 10_000_000:
+                    # TWSE 週報常見以「百萬元」表示（例如 126,051,872 百萬元 = 126.0519 兆）
+                    cap_trillion = val / 1_000_000.0
+                else:
+                    cap_trillion = val / 10_000.0
+
+        if any(k in clean for k in ("發行量加權股價指數", "加權指數", "TAIEX")):
+            nums = [_to_float(x) for x in re.split(r"[,\t|]+", clean)]
+            nums = [n for n in nums if n is not None and 5000 < n < 200000]
+            if nums:
+                idx_pts = nums[0]
+
+    if cap_trillion is not None or idx_pts is not None:
+        return cap_trillion, idx_pts
     return None
 
 
-def read_table_from_zip(zip_bytes: bytes) -> tuple[str, pd.DataFrame]:
+def parse_week_zip(zip_bytes: bytes):
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         names = zf.namelist()
-        target = next((n for n in names if n.lower().endswith((".csv", ".xls", ".xlsx"))), None)
-        if not target:
-            raise RuntimeError(f"ZIP 內沒有可解析的表格檔：{names}")
-        raw = zf.read(target)
-        ext = Path(target).suffix.lower()
-        if ext == ".xlsx":
-            return target, pd.read_excel(io.BytesIO(raw))
-        if ext == ".xls":
-            return target, pd.read_excel(io.BytesIO(raw), engine="xlrd")
-        for enc in ("utf-8-sig", "cp950", "big5"):
-            try:
-                return target, pd.read_csv(io.StringIO(raw.decode(enc)))
-            except UnicodeDecodeError:
+        print(f"[INFO] ZIP 內容: {names}")
+        for name in names:
+            if name.endswith("/"):
                 continue
-        raise RuntimeError(f"{target} 無法解碼")
+            data = zf.read(name)
+            lower = name.lower()
+            if lower.endswith((".csv", ".txt", ".tsv")):
+                parsed = _parse_text_or_csv(name, data)
+                if parsed:
+                    cap_t, idx = parsed
+                    return name, round(cap_t, 4) if cap_t else None, idx
+            elif lower.endswith((".xls", ".xlsx")):
+                try:
+                    xls = pd.ExcelFile(io.BytesIO(data))
+                    for sheet in xls.sheet_names:
+                        df = xls.parse(sheet).astype(str)
+                        blob = "\n".join(",".join(row) for row in df.values.tolist())
+                        parsed = _parse_text_or_csv(f"{name}:{sheet}", blob.encode("utf-8"))
+                        if parsed:
+                            cap_t, idx = parsed
+                            return f"{name}:{sheet}", round(cap_t, 4) if cap_t else None, idx
+                except Exception as e:
+                    print(f"[WARN] 解析 Excel 失敗 {name}: {e}")
+    return None, None, None
 
 
-def extract_number(val) -> float | None:
-    if pd.isna(val):
-        return None
-    s = str(val).replace(",", "").strip()
-    m = re.search(r"-?\d+(?:\.\d+)?", s)
-    return float(m.group(0)) if m else None
+def load_existing_benchmark():
+    for path in CANDIDATE_CSVS:
+        if path.exists():
+            try:
+                df = pd.read_csv(path, encoding="utf-8-sig")
+                print(f"[INFO] 讀取既有基準檔: {path} ({len(df)} 列)")
+                return path, df
+            except Exception as e:
+                print(f"[WARN] 讀取 {path} 失敗: {e}")
+    default_path = CANDIDATE_CSVS[0]
+    default_path.parent.mkdir(parents=True, exist_ok=True)
+    return default_path, pd.DataFrame(columns=TARGET_COLS)
 
 
-def parse_cap_and_index(df: pd.DataFrame) -> tuple[float, float]:
-    cap_val = None
-    cap_col = ""
-    idx_val = None
-    for col in df.columns:
-        col_str = str(col)
-        if cap_val is None and any(k in col_str for k in ("總市值", "上市總市值", "市值")):
-            nums = [extract_number(v) for v in df[col].dropna()]
-            nums = [n for n in nums if n and n > 0]
-            if nums:
-                cap_val, cap_col = nums[-1], col_str
-        if idx_val is None and any(k in col_str for k in ("發行量加權股價指數", "加權指數", "收盤指數", "指數")):
-            nums = [extract_number(v) for v in df[col].dropna()]
-            nums = [n for n in nums if n and n > 0]
-            if nums:
-                idx_val = nums[-1]
-    if cap_val is None or idx_val is None:
-        raise RuntimeError(f"無法對應欄位：{list(df.columns)}")
-    if "百萬" in cap_col:
-        cap_t = cap_val / 1e6
-    elif "千元" in cap_col:
-        cap_t = cap_val / 1e9
-    elif "億" in cap_col:
-        cap_t = cap_val / 1e4
-    elif cap_val > 1e10:
-        cap_t = cap_val / 1e12
-    else:
-        cap_t = cap_val
-    return round(cap_t, 4), round(idx_val, 2)
+def main():
+    target_path, bench = load_existing_benchmark()
 
+    prev_cap = 126.0519
+    prev_idx = 48000.0
+    est_profit_t = 7.8
 
-def atomic_write_csv(df: pd.DataFrame, target_path: Path) -> None:
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_suffix(".csv.tmp")
-    df.to_csv(tmp_path, index=False, encoding="utf-8-sig")
-    os.replace(tmp_path, target_path)
+    if not bench.empty:
+        last = bench.iloc[-1]
+        for col in ("基準市值_兆", "基準市值", "base_cap_t"):
+            if col in bench.columns and _to_float(last.get(col)) is not None:
+                prev_cap = _to_float(last.get(col))
+                break
+        for col in ("基準點位", "base_idx_pts"):
+            if col in bench.columns and _to_float(last.get(col)) is not None:
+                prev_idx = _to_float(last.get(col))
+                break
+        for col in ("全年淨利預估_兆", "est_profit_t"):
+            if col in bench.columns and _to_float(last.get(col)) is not None:
+                est_profit_t = _to_float(last.get(col))
+                break
 
+    cap_trillion = None
+    idx_pts = None
+    source_member = "fallback_prev"
 
-def main() -> None:
-    csv_path = resolve_csv_path()
-    if csv_path.exists():
-        bench = pd.read_csv(csv_path, encoding="utf-8-sig")
-    else:
-        bench = pd.DataFrame(
-            columns=["updated_at", "base_cap_t", "base_idx_pts", "est_profit_t", "source_member"]
-        )
+    try:
+        zip_bytes = download_week_zip()
+        member, parsed_cap, parsed_idx = parse_week_zip(zip_bytes)
+        if member:
+            source_member = member
+        if parsed_cap is not None and parsed_cap > 0:
+            cap_trillion = parsed_cap
+        if parsed_idx is not None and parsed_idx > 0:
+            idx_pts = parsed_idx
+    except Exception as e:
+        print(f"[WARN] 抓取或解析 week.zip 失敗，沿用前值: {e}")
 
-    prev_cap = float(bench["base_cap_t"].iloc[-1]) if "base_cap_t" in bench.columns and not bench.empty else 157.0
-    prev_idx = float(bench["base_idx_pts"].iloc[-1]) if "base_idx_pts" in bench.columns and not bench.empty else 48000.0
-    est_profit_t = float(bench["est_profit_t"].iloc[-1]) if "est_profit_t" in bench.columns and not bench.empty else 7.8
+    if cap_trillion is None:
+        cap_trillion = round(prev_cap, 4)
+    if idx_pts is None:
+        idx_pts = round(prev_idx, 2)
 
-    zip_bytes = try_download_week_zip()
-    if zip_bytes is not None:
-        member_name, df = read_table_from_zip(zip_bytes)
-        cap_trillion, idx_pts = parse_cap_and_index(df)
-    else:
-        fallback = fetch_latest_taiex_from_fmtqik()
-        if fallback is None:
-            raise RuntimeError("week.zip 與 FMTQIK 備援皆無法取得資料")
-        idx_pts, member_name = fallback
-        # 以既有基準比例推估市值，避免完全停擺；若想嚴格只收官方總市值可改為保留 prev_cap
-        ratio = (idx_pts / prev_idx) if prev_idx > 0 else 1.0
-        cap_trillion = round(prev_cap * ratio, 4)
-        print(f"改用備援指數：{member_name} ({idx_pts})，推估市值={cap_trillion} 兆元")
+    now = datetime.now()
+    today_str = now.strftime("%Y/%m/%d")
+    cap_100m = round(cap_trillion * 10000.0, 2)
 
-    today = datetime.now().strftime("%Y-%m-%d")
     new_row = {
-        "updated_at": today,
-        "base_cap_t": cap_trillion,
-        "base_idx_pts": idx_pts,
-        "est_profit_t": est_profit_t,
-        "source_member": member_name,
+        "日期": today_str,
+        "基準市值_兆": round(float(cap_trillion), 4),
+        "市值_億元": cap_100m,
+        "基準點位": round(float(idx_pts), 2),
+        "全年淨利預估_兆": round(float(est_profit_t), 4),
+        "資料來源": source_member,
+        "更新時間": now.strftime("%Y/%m/%d %H:%M:%S"),
     }
 
-    if not bench.empty and "updated_at" in bench.columns and str(bench["updated_at"].iloc[-1]) == today:
-        bench.iloc[-1] = new_row
+    if bench.empty or "日期" not in bench.columns:
+        out_df = pd.DataFrame([new_row], columns=TARGET_COLS)
     else:
-        bench = pd.concat([bench, pd.DataFrame([new_row])], ignore_index=True)
+        out_df = bench.copy()
+        for c in TARGET_COLS:
+            if c not in out_df.columns:
+                out_df[c] = None
+        last_date = str(out_df["日期"].iloc[-1]).strip().replace("-", "/")
+        if last_date == today_str:
+            for k, v in new_row.items():
+                out_df.loc[out_df.index[-1], k] = v
+        else:
+            out_df = pd.concat([out_df, pd.DataFrame([new_row])], ignore_index=True)
+        out_df = out_df[TARGET_COLS]
 
-    atomic_write_csv(bench, csv_path)
-    print(f"已更新：{csv_path} -> {new_row}")
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    out_df.to_csv(target_path, index=False, encoding="utf-8-sig")
+    print(f"[OK] 已寫入 {target_path}: {new_row}")
 
 
 if __name__ == "__main__":
