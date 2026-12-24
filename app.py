@@ -8050,7 +8050,7 @@ elif app_mode == "📊 基本面與圖表":
                 for m in _pe_mults
             ]
 
-_mkt_pe_html = f"""
+            _mkt_pe_html = f"""
             <style>
               .mkt-wrap {{
                 background-color: #f8fafc;
@@ -8171,7 +8171,7 @@ _mkt_pe_html = f"""
               </table>
             </div>
             """
-st.markdown(_mkt_pe_html, unsafe_allow_html=True)
+            st.markdown(_mkt_pe_html, unsafe_allow_html=True)
 
             _cap_text = (
                 f"📄 基準來源：<code>data/大盤估值基準.csv</code>"
