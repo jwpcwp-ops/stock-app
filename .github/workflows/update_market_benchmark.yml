@@ -2,8 +2,7 @@ name: 每週更新大盤估值基準
 
 on:
   schedule:
-    # 每週六台灣時間 09:00（UTC 01:00）
-    - cron: "0 1 * * 6"
+    - cron: "0 10 * * 6" # 每週六 18:00 (UTC+8) = 10:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -23,9 +22,10 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install requests pandas openpyxl xlrd
+          python -m pip install --upgrade pip
+          pip install pandas openpyxl requests beautifulsoup4 lxml
 
-      - name: Run update_from_week_zip.py
+      - name: Run TWSE week.zip benchmark updater
         run: |
           python scripts/update_from_week_zip.py
 
@@ -33,8 +33,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -n "$(git status --porcelain 資料/大盤估值基準.csv 股票應用程式/資料/大盤估值基準.csv 2>/dev/null)" ]; then
-            git add -f 資料/大盤估值基準.csv 股票應用程式/資料/大盤估值基準.csv 2>/dev/null || true
+          PATHS="data/大盤估值基準.csv 資料/大盤估值基準.csv 股票應用程式/資料/大盤估值基準.csv"
+          if [ -n "$(git status --porcelain $PATHS 2>/dev/null)" ]; then
+            for p in $PATHS; do
+              [ -e "$p" ] && git add -f "$p"
+            done
             git commit -m "chore: update 大盤估值基準.csv from TWSE week.zip"
             git push
           else
