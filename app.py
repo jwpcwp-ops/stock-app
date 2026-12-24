@@ -8171,7 +8171,7 @@ _mkt_pe_html = f"""
               </table>
             </div>
             """
-            st.markdown(_mkt_pe_html, unsafe_allow_html=True)
+st.markdown(_mkt_pe_html, unsafe_allow_html=True)
 
             _cap_text = (
                 f"📄 基準來源：<code>data/大盤估值基準.csv</code>"
