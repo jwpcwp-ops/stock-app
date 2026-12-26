@@ -202,22 +202,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-
-st.markdown(
-    """
-    <script>
-    </script>
-    <style>
-        html, body, [data-testid="stAppViewContainer"], .main, .block-container {
-            overflow: auto !important;
-            max-height: none !important;
-            height: auto !important;
-        }
-    </style>
-    """ if (st.session_state.get("app_mode_state") == "📊 基本面與圖表" or IS_MOBILE_UI) else "",
-    unsafe_allow_html=True,
-)
-
 # ---------------------------------------------------------
 # 3. 字型與通用輔助函式
 # ---------------------------------------------------------
@@ -437,7 +421,7 @@ def _series_with_fallback(vals, fallback_vals):
 # ---------------------------------------------------------
 @st.cache_data
 def load_stock_list():
-    for cand_path in ["StockIDs.xlsx", os.path.join(r"D:\2026Q1\下載網站\代碼設置", "StockIDs.xlsx")]:
+    for cand_path in ["StockIDs.xlsx", os.path.join("D:\2026Q1\下載網站\代碼設置", "StockIDs.xlsx")]:
         if os.path.exists(cand_path):
             try:
                 df = pd.read_excel(cand_path, sheet_name="StockIDs", dtype={"代碼": str})
