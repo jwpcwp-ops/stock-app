@@ -9,6 +9,11 @@ import base64
 from datetime import datetime
 from bs4 import BeautifulSoup
 from io import BytesIO, StringIO
+import json
+import os
+import ssl
+import urllib.request
+import certifi
 import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
@@ -220,7 +225,7 @@ st.markdown(
                 min-width: 48px !important;
                 color: #ffffff !important;
             }
-            div[data-testid="stPopoverBody"] ul[role="listbox"] li {
+            div[data-baseweb="popover"] ul[role="listbox"] li {
                 min-height: 36px !important;
                 font-size: 14px !important;
                 padding: 6px 10px !important;
