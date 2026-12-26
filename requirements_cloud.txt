@@ -1,0 +1,14 @@
+streamlit
+pandas
+numpy
+matplotlib
+openpyxl
+yfinance
+pdfplumber
+mplfinance
+plotly
+requests
+beautifulsoup4
+lxml
+certifi
+urllib3
