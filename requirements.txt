@@ -7,3 +7,8 @@ yfinance
 pdfplumber
 mplfinance
 plotly
+requests
+beautifulsoup4
+lxml
+certifi
+urllib3
