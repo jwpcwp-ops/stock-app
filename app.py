@@ -9,11 +9,6 @@ import base64
 from datetime import datetime
 from bs4 import BeautifulSoup
 from io import BytesIO, StringIO
-import json
-import os
-import ssl
-import urllib.request
-import certifi
 import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
@@ -249,8 +244,6 @@ st.markdown(
             height: 34px !important;
             min-height: 34px !important;
             font-size: 13px !important;
-        }
-        @media (max-width: 820px) {
         }
         /* 手機直向/橫向自適應一屏完整顯示（上端3行：官方列+兩排工具列 + 4格圖表不截切） */
         @media (max-width: 1024px), (max-height: 560px) {
@@ -3352,6 +3345,7 @@ def render_fundamental_tab_stock(
                 fontsize=6.8,
                 color="#FF8888",
             )
+        plt.close(fig1_ext)
         
         # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
