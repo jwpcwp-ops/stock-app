@@ -9,6 +9,11 @@ import base64
 from datetime import datetime
 from bs4 import BeautifulSoup
 from io import BytesIO, StringIO
+import json
+import os
+import ssl
+import urllib.request
+import certifi
 import matplotlib.font_manager as fm
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
@@ -3327,6 +3332,27 @@ def render_fundamental_tab_stock(
         roe_q_labels = [x[0] for x in roe_asc_list] if roe_asc_list else quarters[-5:]
         roe_q_values = [x[1] for x in roe_asc_list] if roe_asc_list else [0.0] * len(roe_q_labels)
 
+        fig1_ext, ax1_ext = plt.subplots(figsize=(4.2, 1.6))
+        ax1_ext.plot(
+            roe_q_labels,
+            roe_q_values,
+            marker="o",
+            markersize=3.5,
+            color="#FF5555",
+            linewidth=1.4,
+            label="近四季ROE(%)",
+        )
+        for xi, yi in enumerate(roe_q_values):
+            ax1_ext.annotate(
+                f"{yi:.2f}%",
+                (xi, yi),
+                textcoords="offset points",
+                xytext=(0, 5),
+                ha="center",
+                fontsize=6.8,
+                color="#FF8888",
+            )
+        
         # 圖1：股息 + 盈餘分配率
         fig2_div, ax2_div = plt.subplots(figsize=(4.2, 1.65))
         bars_div = ax2_div.bar(
@@ -3534,12 +3560,14 @@ def _fetch_fubon_4q_eps(stock_id):
         print(f"富邦近4季EPS抓取失敗 ({clean_id}): {e}")
     return None, None, [], []
 
+@st.cache_data(ttl=1800)
 
 def _fetch_mops_listed_net_income_t():
     """
     嘗試由公開資訊觀測站 (MOPS) 彙總報表查詢上市公司已公布稅後淨利總額（單位：兆元）。
     若查詢或解析未成功，回傳 (None, "")，由呼叫端保留預設/既有值並顯示提示。
     """
+    import re
     urls = [
         "https://mops.twse.com.tw/mops/web/t163sb04",
         "https://mops.twse.com.tw/mops/web/ajax_t163sb04",
