@@ -220,7 +220,7 @@ st.markdown(
                 min-width: 48px !important;
                 color: #ffffff !important;
             }
-            div[data-baseweb="popover"] ul[role="listbox"] li {
+            div[data-testid="stPopoverBody"] ul[role="listbox"] li {
                 min-height: 36px !important;
                 font-size: 14px !important;
                 padding: 6px 10px !important;
@@ -824,6 +824,22 @@ def mount_keyboard_and_auto_flip(total_count: int, auto_active: bool, interval_s
 # ---------------------------------------------------------
 # 8. 頂部導航列（iPhone 精簡頂部列 vs 桌機原版佈局）
 # ---------------------------------------------------------
+# 防呆：若第 4 節股票清單尚未載入，先補齊預設值避免 NameError
+if "ID_TO_NAME" not in globals():
+    ID_TO_NAME = {"99991": "加權指數"}
+
+if "stock_options" not in globals() or not stock_options:
+    stock_options = [f"99991 {ID_TO_NAME.get('99991', '加權指數')}"]
+
+if "find_stock_index_by_code" not in globals():
+    def find_stock_index_by_code(code: str) -> int:
+        target = str(code or "").strip()
+        for idx, opt in enumerate(stock_options):
+            head = opt.split()[0].strip() if opt.split() else opt.strip()
+            if head == target:
+                return idx
+        return -1
+
 AUTO_FLIP_SECONDS = 15 #更新秒數數據
 flip_on = bool(st.session_state.auto_flip_active)
 
