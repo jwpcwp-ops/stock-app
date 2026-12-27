@@ -6486,7 +6486,7 @@ if app_mode == "📈 個股籌碼圖表":
       const ctx = canvas.getContext("2d");
 
       const stockCode = {json.dumps(stock_id)};
-      const stockName = {json.dumps(stock_name)};
+      const stockName = {json.dumps(locals().get("stock_name") or "加權指數")};
       const isFourPane = {str(is_four_pane).lower()};
       const totalBars = rows.length;
       const xMinBar = {x_min_bar};
