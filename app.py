@@ -5324,18 +5324,18 @@ with m_row1[4]:
                     st.rerun()
             else:
     # === 桌機原版頂部導航列（完全保持原樣） ===
-    top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-        with top_cols[0]:
-        if st.session_state.selected_index >= len(stock_options):
-            st.session_state.selected_index = 0
-        selected_stock = st.selectbox(
-            "股票選單",
-            stock_options,
-            index=st.session_state.selected_index,
-            label_visibility="collapsed",
-            key=f"stock_select_box_top_{st.session_state.stock_select_version}",
-        )
-        try:
+        top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+            with top_cols[0]:
+            if st.session_state.selected_index >= len(stock_options):
+                st.session_state.selected_index = 0
+            selected_stock = st.selectbox(
+                "股票選單",
+                stock_options,
+                index=st.session_state.selected_index,
+                label_visibility="collapsed",
+                key=f"stock_select_box_top_{st.session_state.stock_select_version}",
+            )
+            try:
             st.session_state.selected_index = stock_options.index(selected_stock)
         except Exception:
             st.session_state.selected_index = 0
