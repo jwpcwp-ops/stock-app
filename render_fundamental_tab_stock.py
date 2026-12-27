@@ -139,6 +139,79 @@ def cap_growth_rate_30(growth_pct, cap=30.0):
     return float(min(max(float(growth_pct), 0.0), float(cap)))
 
 
+def _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals_5y, threshold=1.0):
+    """評估連續 5 年稀釋 EPS 是否皆大於指定門檻（預設 > 1.0）。"""
+    yrs = list(yr_cols or [])[:5]
+    vals = list(eps_vals_5y or [])[:5]
+    while len(yrs) < 5:
+        yrs.append("--")
+    while len(vals) < 5:
+        vals.append("--")
+
+    parsed = []
+    passed_flags = []
+    missing_years = []
+    failed_years = []
+
+    for yr, raw_v in zip(yrs, vals):
+        fv = _parse_pos_float(raw_v)
+        parsed.append(fv)
+        if fv is None:
+            passed_flags.append(False)
+            missing_years.append(yr)
+        elif fv > threshold:
+            passed_flags.append(True)
+        else:
+            passed_flags.append(False)
+            failed_years.append(f"{yr}({fv:.2f})")
+
+    passed_count = sum(1 for f in passed_flags if f)
+    all_pass = all(passed_flags)
+
+    if all_pass:
+        status_text = f"符合（連5年 EPS > {threshold:.0f}）"
+        badge_bg = "#dcfce7"
+        badge_fg = "#15803d"
+        border_color = "#22c55e"
+    elif missing_years:
+        status_text = f"待確認（{passed_count}/5 達標，缺漏：{', '.join(missing_years)}）"
+        badge_bg = "#fef3c7"
+        badge_fg = "#b45309"
+        border_color = "#f59e0b"
+    else:
+        status_text = f"未達標（{passed_count}/5 達標，未過關：{', '.join(failed_years)}）"
+        badge_bg = "#fee2e2"
+        badge_fg = "#dc2626"
+        border_color = "#ef4444"
+
+    return {
+        "threshold": threshold,
+        "all_pass": all_pass,
+        "passed_count": passed_count,
+        "parsed_vals": parsed,
+        "passed_flags": passed_flags,
+        "missing_years": missing_years,
+        "failed_years": failed_years,
+        "status_text": status_text,
+        "badge_bg": badge_bg,
+        "badge_fg": badge_fg,
+        "border_color": border_color,
+    }
+
+
+def filter_eps_gt_1(candidates, threshold=1.0):
+    """篩選出連續 5 年稀釋 EPS 皆大於指定門檻的股票清單。"""
+    matched = []
+    for item in (candidates or []):
+        if isinstance(item, dict):
+            yr_cols = item.get("yr_cols") or item.get("cols_5y") or []
+            eps_vals = item.get("eps_vals_5y") or item.get("eps_5y") or []
+            res = _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals, threshold=threshold)
+            if res["all_pass"]:
+                matched.append(item)
+    return matched
+
+
 def classify_valuation_tier(current_price, tiers):
     if current_price is None or current_price <= 0:
         return {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
@@ -1343,13 +1416,33 @@ def render_fundamental_tab_stock(
     payout_cells = div_5y_pack["payout_cells"]
     avg_payout_5y = div_5y_pack["avg_payout_5y"]
 
+    # 連續 5 年稀釋 EPS > 1 評估、Banner 與達標著色儲存格
+    eps_5y_eval = _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals_5y, threshold=1.0)
+    eps_5y_banner_html = (
+        f'<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;'
+        f' flex-wrap:wrap; padding:5px 8px; background:{eps_5y_eval["badge_bg"]};'
+        f' border-top:2px solid {eps_5y_eval["border_color"]}; border-bottom:1px solid #93c5fd;'
+        f' font-size:12px; font-weight:800; color:{eps_5y_eval["badge_fg"]};">'
+        f'<span>📌 稀釋 EPS 檢核門檻：連續 5 年皆 &gt; 1.00</span>'
+        f'<span>{eps_5y_eval["status_text"]}</span>'
+        f'</div>'
+    )
+    eps_5y_td_html = "".join(
+        (
+            f"<td style='background:#dcfce7; color:#15803d; font-weight:900;'>{val}</td>"
+            if passed
+            else f"<td style='background:#fee2e2; color:#dc2626; font-weight:900;'>{val}</td>"
+        )
+        for val, passed in zip(eps_vals_5y, eps_5y_eval["passed_flags"])
+    )
+
     est_future_eps_disp = (
         f"{est_future_eps_num:.2f}"
         if est_future_eps_num is not None
         else "--"
     )
     top_roe = roe_rows_calc[0][3] if roe_rows_calc else 0.0
-    eval_pass = (top_roe >= 15.0) and (capped_growth > 0)
+    eval_pass = (top_roe >= 15.0) and (capped_growth > 0) and eps_5y_eval["all_pass"]
     eval_text = "符合標準" if eval_pass else "未達標準"
     eval_bg = "#dcfce7" if eval_pass else "#ffffff"
     eval_fg = "#15803d" if eval_pass else "#dc2626"
@@ -1395,6 +1488,7 @@ def render_fundamental_tab_stock(
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%｜股利動態依網站年度載回）</div>
+    {eps_5y_banner_html}
     <div class="grid2">
       <table>
         <tr><td class="hdr">季度</td><td class="qhdr">近四季淨利</td><td class="qhdr">近四季均權益</td><td class="b-right">近四季ROE</td></tr>
@@ -1406,7 +1500,7 @@ def render_fundamental_tab_stock(
           <td class="qhdr">{yr_cols[0]}股利</td><td class="qhdr">{yr_cols[1]}股利</td><td class="qhdr">{yr_cols[2]}股利</td><td class="qhdr">{yr_cols[3]}股利</td><td class="qhdr">{yr_cols[4]}股利</td>
         </tr>
         <tr><td class="b-right">股息</td><td>{div_vals_5y[0]}</td><td>{div_vals_5y[1]}</td><td>{div_vals_5y[2]}</td><td>{div_vals_5y[3]}</td><td>{div_vals_5y[4]}</td></tr>
-        <tr><td class="b-right">EPS</td><td>{eps_vals_5y[0]}</td><td>{eps_vals_5y[1]}</td><td>{eps_vals_5y[2]}</td><td>{eps_vals_5y[3]}</td><td>{eps_vals_5y[4]}</td></tr>
+        <tr><td class="b-right">EPS</td>{eps_5y_td_html}</tr>
         <tr><td class="hdr">分配率</td><td>{payout_cells[0]}</td><td>{payout_cells[1]}</td><td>{payout_cells[2]}</td><td>{payout_cells[3]}</td><td>{payout_cells[4]}</td></tr>
         <tr><td class="hdr">成長率</td><td>{eps_growth_disp}</td><td class="b-right">近4季EPS</td><td>{left_disp_val}</td><td class="hdr">5年均配</td><td>{avg_payout_5y}</td></tr>
         <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">{est_future_eps_disp}</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>{eps_growth_disp}</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:{eval_bg};color:{eval_fg};font-weight:900;">{eval_text}</td></tr>
@@ -1416,4 +1510,4 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-    components.html(fig1_roe_html, height=620, scrolling=True)
+    components.html(fig1_roe_html, height=650, scrolling=True)
