@@ -776,10 +776,13 @@ def get_eps_gt1_badge(code: str, eps_codes: set, color_map: dict):
     norm = _norm_code_eps(code)
     is_gt1 = norm in eps_codes
     text_color = color_map.get(norm) or ("#F5D061" if is_gt1 else "#E6EDF3")
+    glow_yellow = "#FFFF00"
     badge_html = (
-        f'<span style="display:inline-flex;align-items:center;height:21px;padding:0 7px;'
-        f'border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;'
-        f'color:{text_color};border:1px solid {text_color};background:rgba(245,208,97,0.12);">'
+        f'<span style="display:inline-flex;align-items:center;justify-content:center;'
+        f'width:100%;height:100%;padding:0 10px;box-sizing:border-box;'
+        f'font-size:13.5px;font-weight:900;letter-spacing:0.5px;white-space:nowrap;'
+        f'color:{glow_yellow};'
+        f'text-shadow:0 0 8px rgba(255,255,0,0.95),0 0 18px rgba(250,204,21,0.75);">'
         f'EPS &gt; 1 元</span>'
         if is_gt1 else ""
     )
@@ -5381,10 +5384,14 @@ else:
     _pre_code = (stock_options[_pre_idx].split()[0].strip() if stock_options and stock_options[_pre_idx].split() else "")
     _pre_meta = get_eps_gt1_badge(_pre_code, _eps_codes, _eps_color_map)
     if _pre_meta["badge_html"]:
-        top_cols = st.columns([0.62, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+        top_cols = st.columns([0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
         with top_cols[0]:
             st.markdown(
-                f'<div style="display:flex;align-items:center;justify-content:center;width:100%;height:21px;">{_pre_meta["badge_html"]}</div>',
+                f'<div style="display:flex;align-items:center;justify-content:center;'
+                f'width:100%;height:38px;border-radius:10px;'
+                f'background:#1B1D20;border:1px solid rgba(255,255,255,0.18);'
+                f'box-shadow:inset 0 0 0 1px rgba(255,255,0,0.08),0 0 10px rgba(255,230,0,0.16);'
+                f'overflow:hidden;">{_pre_meta["badge_html"]}</div>',
                 unsafe_allow_html=True,
             )
         _nav_offset = 1
