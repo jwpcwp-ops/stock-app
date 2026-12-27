@@ -5294,7 +5294,7 @@ with m_row1[2]:
                 st.session_state.auto_flip_active = not flip_on
                 st.rerun()
 
-    with m_row1[3]:
+with m_row1[3]:
         actual_chart_period = st.selectbox(
             "週期",
             ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
