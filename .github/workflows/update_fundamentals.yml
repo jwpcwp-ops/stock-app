@@ -34,7 +34,7 @@ jobs:
           pip install pandas openpyxl requests beautifulsoup4 lxml certifi numpy urllib3
 
       - name: 4. 抓取上市櫃近60日本益比與淨值比平均
-        run: python 抓取上市櫃近60日本益比淨值比平均.py
+        run: python 抓取上市櫃近60日本益比與淨值比平均.py
 
       - name: 5. 增量抓取富邦股利合計與完全稀釋EPS並合併CSV
         env:
@@ -42,11 +42,21 @@ jobs:
           FUBON_BATCH_LIMIT: '500'
         run: python 抓取富邦股利與完全稀釋EPS.py
 
-      - name: 6. 同步遠端並將產出的 CSV 與快取推回 GitHub 倉庫
+      - name: 6. 同步 StockIDs.xlsx 的 5 年稀釋 EPS>1 標記
+        run: python sync_stock_ids_eps.py
+
+      - name: 7. 同步遠端並將產出的 CSV、快取與 StockIDs 推回 GitHub 倉庫
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add data/
-          git diff --staged --quiet || git commit -m "自動更新：60日本益比淨值比與富邦股利稀釋EPS總表"
-          git pull --rebase origin main || (git checkout --theirs data/ && git add data/ && git rebase --continue)
+          TARGETS=""
+          for p in data 資料 StockIDs.xlsx; do
+            [ -e "$p" ] && TARGETS="$TARGETS $p"
+          done
+          [ -n "$TARGETS" ] && git add $TARGETS
+          git diff --staged --quiet || git commit -m "自動更新：60日本益比淨值比、富邦股利稀釋EPS總表與StockIDs標記"
+          if ! git pull --rebase origin main; then
+            [ -n "$TARGETS" ] && git checkout --theirs $TARGETS && git add $TARGETS
+            git rebase --continue
+          fi
           git push
