@@ -5324,7 +5324,7 @@ with m_row1[4]:
                     st.rerun()
             else:
     # === 桌機原版頂部導航列（完全保持原樣） ===
-    top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
     with top_cols[0]:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
