@@ -5682,6 +5682,9 @@ if app_mode == "📈 個股籌碼圖表":
     ma_map = st.session_state.ma_active_map
 
     pan_offset_choice = int(st.session_state.get("k_pan_offset", 0))
+    if "stock_id" not in locals():
+        _src = locals().get("selected_stock") or "99991 加權"
+        stock_id = str(_src).split()[0].strip()
     df, big_holder, sheep_holder, cur_vol, cur_20ma, v_ratio = (
         get_continuous_stock_df(
             stock_id,
