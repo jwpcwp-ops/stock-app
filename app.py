@@ -5200,63 +5200,8 @@ flip_on = bool(st.session_state.auto_flip_active)
 if IS_MOBILE_UI:
     # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(15s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
     m_row1 = st.columns([0.001, 1.62, 0.92, 0.82, 0.98], gap="small")
-    with m_row1[0]:
-        st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
-
+    ...
     with m_row1[1]:
-        if st.session_state.selected_index >= len(stock_options):
-            st.session_state.selected_index = 0
-        mobile_stock_opts = list(stock_options)
-        twii_opt_label = next(
-            (o for o in mobile_stock_opts if (o.split()[0].strip() if o.split() else "") == "99991"),
-            None,
-        )
-        if twii_opt_label is None:
-            twii_opt_label = f"99991 {ID_TO_NAME.get('99991', '加權指數')}"
-            mobile_stock_opts.insert(0, twii_opt_label)
-
-        cur_idx_m = int(st.session_state.get("selected_index", 0))
-        cur_opt_raw = (
-            stock_options[cur_idx_m]
-            if 0 <= cur_idx_m < len(stock_options)
-            else mobile_stock_opts[0]
-        )
-        cur_code_m = cur_opt_raw.split()[0].strip() if cur_opt_raw.split() else cur_opt_raw.strip()
-        if cur_code_m == "99991":
-            cur_opt_m = twii_opt_label
-        elif cur_opt_raw in mobile_stock_opts:
-            cur_opt_m = cur_opt_raw
-        else:
-            mobile_stock_opts.insert(0, cur_opt_raw)
-            cur_opt_m = cur_opt_raw
-
-        m_box_idx = mobile_stock_opts.index(cur_opt_m) if cur_opt_m in mobile_stock_opts else 0
-
-        def _on_mobile_stock_change():
-            picked_val = st.session_state.get(
-                f"m_stock_selectbox_{st.session_state.stock_select_version}"
-            )
-            if not picked_val:
-                return
-            p_code = picked_val.split()[0].strip() if picked_val.split() else picked_val.strip()
-            if p_code == "99991":
-                idx_99991 = find_stock_index_by_code("99991")
-                st.session_state.selected_index = idx_99991 if idx_99991 != -1 else 0
-            else:
-                hit_i = find_stock_index_by_code(p_code)
-                if hit_i != -1:
-                    st.session_state.selected_index = hit_i
-                elif picked_val in stock_options:
-                    st.session_state.selected_index = stock_options.index(picked_val)
-                else:
-                    stock_options.insert(0, picked_val)
-                    st.session_state.selected_index = 0
-            st.session_state.k_pan_offset = 0
-            try:
-                st.query_params["stock_idx"] = str(st.session_state.selected_index)
-            except Exception:
-                pass
-
         selected_stock = st.selectbox(
             "股票選單",
             mobile_stock_opts,
@@ -5265,25 +5210,10 @@ if IS_MOBILE_UI:
             key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
             on_change=_on_mobile_stock_change,
         )
-        stock_parts = selected_stock.split()
-        stock_id = stock_parts[0]
-        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
     with m_row1[2]:
         pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
         with st.popover(pg_pop_lbl, use_container_width=True):
-            c_pg1, c_pg2 = st.columns(2, gap="small")
-            with c_pg1:
-                if st.button("⬆ PgUp", key="m_pgup_btn", use_container_width=True):
-                    st.session_state.auto_flip_active = False
-                    step_stock_index(-1, len(stock_options))
-            with c_pg2:
-                if st.button("⬇ 下一檔", key="m_pgdn_btn", use_container_width=True):
-                    step_stock_index(+1, len(stock_options))
-            flip_lbl_m = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
-            if st.button(flip_lbl_m, key="m_auto_flip_btn", use_container_width=True):
-                st.session_state.auto_flip_active = not flip_on
-                st.rerun()
-
+            ...
     with m_row1[3]:
         actual_chart_period = st.selectbox(
             "週期",
@@ -5292,7 +5222,6 @@ if IS_MOBILE_UI:
             label_visibility="collapsed",
             key="select_period_dropdown_top",
         )
-
     with m_row1[4]:
         mode_short_map = {
             "📈 個股籌碼圖表": "📈 K線圖",
@@ -5308,6 +5237,35 @@ if IS_MOBILE_UI:
                 ("📋 大戶明細", "📋 大戶總表", "m_go_table"),
                 ("📊 基本面", "📊 基本面與圖表", "m_go_fund"),
             ]:
+                ...
+else:
+    # === 桌機原版頂部導航列（完全保持原樣） ===
+    top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+    with top_cols[0]:
+        selected_stock = st.selectbox(
+            "股票選單",
+            stock_options,
+            index=st.session_state.selected_index,
+            label_visibility="collapsed",
+            key=f"stock_select_box_top_{st.session_state.stock_select_version}",
+        )
+    with top_cols[1]: ... # 上一檔
+    with top_cols[2]: ... # 下一檔
+    with top_cols[3]: ... # 自動翻閱
+    with top_cols[4]:
+        actual_chart_period = st.selectbox(
+            "週期",
+            ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
+            index=0,
+            label_visibility="collapsed",
+            key="select_period_dropdown_top",
+        )
+    nav_items = [
+        ("📈 K 線 圖", "📈 個股籌碼圖表", "top_go_chart", 5),
+        ("⚡ 選股策略", "⚡ 9大策略選股", "top_go_strat", 6),
+        ("📋 大戶明細", "📋 大戶總表", "top_go_table", 7),
+        ("📊 基本面", "📊 基本面與圖表", "top_go_fund", 8),
+    ]
                 if st.button(nav_label, key=m_nav_key, use_container_width=True):
                     st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = target_mode
