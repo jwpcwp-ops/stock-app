@@ -5409,8 +5409,7 @@ else:
         )
     _nav_offset = 1
     
-        top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-        _nav_offset = 0
+        
     with top_cols[_nav_offset]:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
