@@ -5336,7 +5336,7 @@ with m_row1[4]:
                     key=f"stock_select_box_top_{st.session_state.stock_select_version}",
                 )
             try:
-            st.session_state.selected_index = stock_options.index(selected_stock)
+                st.session_state.selected_index = stock_options.index(selected_stock)
         except Exception:
             st.session_state.selected_index = 0
         stock_parts = selected_stock.split()
