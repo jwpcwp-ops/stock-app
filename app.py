@@ -5261,7 +5261,9 @@ if IS_MOBILE_UI:
                 st.query_params["stock_idx"] = str(st.session_state.selected_index)
             except Exception:
                 pass
-
+        eps_filter = st.selectbox("EPS", ["全部", "EPS>1元"], key="m_eps_filter")
+    if eps_filter == "EPS>1元":
+        mobile_stock_opts = [o for o in mobile_stock_opts if o.startswith("99991")]
         selected_stock = st.selectbox(
             "股票選單",
             mobile_stock_opts,
