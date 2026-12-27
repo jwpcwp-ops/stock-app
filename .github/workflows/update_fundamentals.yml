@@ -2,7 +2,6 @@ name: 自動更新基本面與60日本益比淨值比
 
 on:
   schedule:
-    # 台灣時間 (UTC+8) 每日 18:30 執行（UTC 10:30），證交所與櫃買中心 18:00 已公告完成
     - cron: '30 10 * * 1-5'
   workflow_dispatch:
     inputs:
@@ -17,6 +16,9 @@ permissions:
 jobs:
   update-fundamentals:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
     steps:
       - name: 1. 檢出 GitHub 倉庫程式碼
         uses: actions/checkout@v4
