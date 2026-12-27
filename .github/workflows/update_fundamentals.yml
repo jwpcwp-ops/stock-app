@@ -16,9 +16,6 @@ permissions:
 jobs:
   update-fundamentals:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: .
     steps:
       - name: 1. 檢出 GitHub 倉庫程式碼
         uses: actions/checkout@v4
@@ -36,7 +33,10 @@ jobs:
           pip install pandas openpyxl requests beautifulsoup4 lxml certifi numpy urllib3
 
       - name: 4. 抓取上市櫃近60日本益比與淨值比平均
-        run: python 抓取上市櫃近60日本益比與淨值比平均.py
+        run: |
+          pwd
+          ls -la
+          python 抓取上市櫃近60日本益比與淨值比平均.py
 
       - name: 5. 增量抓取富邦股利合計與完全稀釋EPS並合併CSV
         env:
