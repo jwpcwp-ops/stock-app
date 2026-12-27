@@ -5266,18 +5266,18 @@ if eps_filter == "EPS>1元":
         mobile_stock_opts = [o for o in mobile_stock_opts if o.startswith("99991")]
         if not mobile_stock_opts:
             mobile_stock_opts = ["99991 加權"]
-_m_idx = m_box_idx if isinstance(m_box_idx, int) and 0 <= m_box_idx < len(mobile_stock_opts) else 0
-selected_stock = st.selectbox(
+    _m_idx = m_box_idx if isinstance(m_box_idx, int) and 0 <= m_box_idx < len(mobile_stock_opts) else 0
+    selected_stock = st.selectbox(
         "股票選單",
         mobile_stock_opts,
         index=_m_idx,
-            label_visibility="collapsed",
-            key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
-            on_change=_on_mobile_stock_change,
-        )
-        stock_parts = selected_stock.split()
-        stock_id = stock_parts[0]
-        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+        label_visibility="collapsed",
+        key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
+        on_change=_on_mobile_stock_change,
+    )
+    stock_parts = selected_stock.split()
+    stock_id = stock_parts[0]
+    stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
     with m_row1[2]:
         pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
         with st.popover(pg_pop_lbl, use_container_width=True):
