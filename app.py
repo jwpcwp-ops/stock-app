@@ -5303,7 +5303,7 @@ with m_row1[3]:
             key="select_period_dropdown_top",
         )
 
-    with m_row1[4]:
+with m_row1[4]:
         mode_short_map = {
             "📈 個股籌碼圖表": "📈 K線圖",
             "⚡ 9大策略選股": "⚡ 策略",
