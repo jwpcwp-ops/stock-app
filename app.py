@@ -5322,7 +5322,7 @@ with m_row1[4]:
                     st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = target_mode
                     st.rerun()
-            else:
+                    else:
     # === 桌機原版頂部導航列（完全保持原樣） ===
         top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
             with top_cols[0]:
