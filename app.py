@@ -777,17 +777,20 @@ def get_eps_gt1_badge(code: str, eps_codes: set, color_map: dict):
     is_gt1 = norm in eps_codes
     text_color = color_map.get(norm) or ("#F5D061" if is_gt1 else "#E6EDF3")
     glow_yellow = "#FFFF00"
-    badge_html = (
-        f'<span style="display:inline-flex;align-items:center;justify-content:center;'
-        f'width:100%;height:100%;padding:0 10px;box-sizing:border-box;'
-        f'font-size:13.5px;font-weight:900;letter-spacing:0.5px;white-space:nowrap;'
-        f'color:{glow_yellow};'
-        f'text-shadow:0 0 8px rgba(255,255,0,0.95),0 0 18px rgba(250,204,21,0.75);">'
-        f'EPS &gt; 1 元</span>'
-        if is_gt1 else ""
-    )
-    return {"is_gt1": is_gt1, "text_color": text_color, "badge_html": badge_html}
 
+    if is_gt1:
+        badge_html = (
+            f'<span style="display:inline-flex;align-items:center;justify-content:center;'
+            f'width:100%;height:100%;padding:0 10px;box-sizing:border-box;'
+            f'font-size:13.5px;font-weight:900;letter-spacing:0.5px;white-space:nowrap;'
+            f'color:{glow_yellow};'
+            f'text-shadow:0 0 8px rgba(255,255,0,0.95),0 0 18px rgba(250,204,21,0.75);">'
+            f'EPS &gt; 1 元</span>'
+        )
+    else:
+        badge_html = ""
+
+    return {"is_gt1": is_gt1, "text_color": text_color, "badge_html": badge_html}
 # ---------------------------------------------------------
 # 4. 股票清單與導航輔助
 # ---------------------------------------------------------
@@ -5385,16 +5388,26 @@ else:
     _pre_meta = get_eps_gt1_badge(_pre_code, _eps_codes, _eps_color_map)
     if _pre_meta["badge_html"]:
         top_cols = st.columns([0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-        with top_cols[0]:
-            st.markdown(
-                f'<div style="display:flex;align-items:center;justify-content:center;'
-                f'width:100%;height:38px;border-radius:10px;'
-                f'background:#1B1D20;border:1px solid rgba(255,255,255,0.18);'
-                f'box-shadow:inset 0 0 0 1px rgba(255,255,0,0.08),0 0 10px rgba(255,230,0,0.16);'
-                f'overflow:hidden;">{_pre_meta["badge_html"]}</div>',
-                unsafe_allow_html=True,
+    with top_cols[0]:
+        if _pre_meta["is_gt1"]:
+            box_style = (
+                "width:100%;height:38px;border-radius:10px;"
+                "background:#141619;border:1.5px solid rgba(255,255,0,0.85);"
+                "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 12px rgba(255,230,0,0.35);"
+                "overflow:hidden;"
             )
-        _nav_offset = 1
+        else:
+            box_style = (
+                "width:100%;height:38px;border-radius:10px;"
+                "background:#111315;border:1px solid rgba(255,255,255,0.18);"
+                "box-shadow:none;overflow:hidden;"
+            )
+        st.markdown(
+            f'<div style="display:flex;align-items:center;justify-content:center;{box_style}">'
+            f'{_pre_meta["badge_html"]}</div>',
+            unsafe_allow_html=True,
+        )
+    _nav_offset = 1
     else:
         top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
         _nav_offset = 0
