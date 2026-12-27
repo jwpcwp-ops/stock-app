@@ -42,18 +42,11 @@ jobs:
           FUBON_BATCH_LIMIT: '500'
         run: python 抓取富邦股利與完全稀釋EPS.py
 
-      - name: 6. 同步 StockIDs.xlsx 的 5 年稀釋 EPS>1 標記
-        run: python sync_stock_ids_eps.py
-
-      - name: 7. 同步遠端並將產出的 CSV 與 StockIDs 推回 GitHub 倉庫
+      - name: 6. 同步遠端並將產出的 CSV 與快取推回 GitHub 倉庫
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          TARGETS=""
-          for p in data StockIDs.xlsx; do
-            [ -e "$p" ] && TARGETS="$TARGETS $p"
-          done
-          [ -n "$TARGETS" ] && git add $TARGETS
-          git diff --staged --quiet || git commit -m "自動更新：60日本益比淨值比、富邦股利稀釋EPS總表與StockIDs標記"
-          git pull --rebase origin main || (git checkout --theirs data/ StockIDs.xlsx 2>/dev/null || true; git add data/ StockIDs.xlsx 2>/dev/null || true; git rebase --continue)
+          git add data/
+          git diff --staged --quiet || git commit -m "自動更新：60日本益比淨值比與富邦股利稀釋EPS總表"
+          git pull --rebase origin main || (git checkout --theirs data/ && git add data/ && git rebase --continue)
           git push
