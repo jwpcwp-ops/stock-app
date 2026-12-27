@@ -5278,9 +5278,9 @@ selected_stock = st.selectbox(
 stock_parts = selected_stock.split()
 stock_id = stock_parts[0]
 stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-    with m_row1[2]:
-        pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
-        with st.popover(pg_pop_lbl, use_container_width=True):
+with m_row1[2]:
+pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
+with st.popover(pg_pop_lbl, use_container_width=True):
             c_pg1, c_pg2 = st.columns(2, gap="small")
             with c_pg1:
                 if st.button("⬆ PgUp", key="m_pgup_btn", use_container_width=True):
