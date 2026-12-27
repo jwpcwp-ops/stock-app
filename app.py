@@ -5335,13 +5335,13 @@ with m_row1[4]:
                     label_visibility="collapsed",
                     key=f"stock_select_box_top_{st.session_state.stock_select_version}",
                 )
-                    try:
-                        st.session_state.selected_index = stock_options.index(selected_stock)
-                    except Exception:
-                        st.session_state.selected_index = 0
-                    stock_parts = selected_stock.split()
-                    stock_id = stock_parts[0]
-                    stock_name = stock_parts[1] if len(stock_parts) > 1 else ""       
+                try:
+                    st.session_state.selected_index = stock_options.index(selected_stock)
+                except Exception:
+                    st.session_state.selected_index = 0
+                stock_parts = selected_stock.split()
+                stock_id = stock_parts[0]
+                stock_name = stock_parts[1] if len(stock_parts) > 1 else ""       
     with top_cols[1]:
         if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help=""):
             st.session_state.auto_flip_active = False
