@@ -5261,24 +5261,19 @@ if IS_MOBILE_UI:
                 st.query_params["stock_idx"] = str(st.session_state.selected_index)
             except Exception:
                 pass
-        eps_filter = st.selectbox("EPS", ["全部", "EPS>1元"], key="m_eps_filter")
-if eps_filter == "EPS>1元":
-        mobile_stock_opts = [o for o in mobile_stock_opts if o.startswith("99991")]
-        if not mobile_stock_opts:
-            mobile_stock_opts = ["99991 加權"]
-_m_idx = m_box_idx if isinstance(m_box_idx, int) and 0 <= m_box_idx < len(mobile_stock_opts) else 0
-selected_stock = st.selectbox(
-        "股票選單",
-        mobile_stock_opts,
-        index=_m_idx,
-        label_visibility="collapsed",
-        key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
-        on_change=_on_mobile_stock_change,
-    )
-stock_parts = selected_stock.split()
-stock_id = stock_parts[0]
-stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-with m_row1[2]:
+
+        selected_stock = st.selectbox(
+            "股票選單",
+            mobile_stock_opts,
+            index=m_box_idx,
+            label_visibility="collapsed",
+            key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
+            on_change=_on_mobile_stock_change,
+        )
+        stock_parts = selected_stock.split()
+        stock_id = stock_parts[0]
+        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+    with m_row1[2]:
         pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
         with st.popover(pg_pop_lbl, use_container_width=True):
             c_pg1, c_pg2 = st.columns(2, gap="small")
@@ -5294,7 +5289,7 @@ with m_row1[2]:
                 st.session_state.auto_flip_active = not flip_on
                 st.rerun()
 
-with m_row1[3]:
+    with m_row1[3]:
         actual_chart_period = st.selectbox(
             "週期",
             ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
@@ -5303,7 +5298,7 @@ with m_row1[3]:
             key="select_period_dropdown_top",
         )
 
-with m_row1[4]:
+    with m_row1[4]:
         mode_short_map = {
             "📈 個股籌碼圖表": "📈 K線圖",
             "⚡ 9大策略選股": "⚡ 策略",
@@ -5322,26 +5317,27 @@ with m_row1[4]:
                     st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = target_mode
                     st.rerun()
-            else:
-                # === 桌機原版頂部導航列（完全保持原樣） ===
-                top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-            with top_cols[0]:
-                if st.session_state.selected_index >= len(stock_options):
-                    st.session_state.selected_index = 0
-                selected_stock = st.selectbox(
-                    "股票選單",
-                    stock_options,
-                    index=st.session_state.selected_index,
-                    label_visibility="collapsed",
-                    key=f"stock_select_box_top_{st.session_state.stock_select_version}",
-                )
-                try:
-                    st.session_state.selected_index = stock_options.index(selected_stock)
-                except Exception:
-                    st.session_state.selected_index = 0
-                stock_parts = selected_stock.split()
-                stock_id = stock_parts[0]
-                stock_name = stock_parts[1] if len(stock_parts) > 1 else ""       
+else:
+    # === 桌機原版頂部導航列（完全保持原樣） ===
+    top_cols = st.columns([1.85, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+    with top_cols[0]:
+        if st.session_state.selected_index >= len(stock_options):
+            st.session_state.selected_index = 0
+        selected_stock = st.selectbox(
+            "股票選單",
+            stock_options,
+            index=st.session_state.selected_index,
+            label_visibility="collapsed",
+            key=f"stock_select_box_top_{st.session_state.stock_select_version}",
+        )
+        try:
+            st.session_state.selected_index = stock_options.index(selected_stock)
+        except Exception:
+            st.session_state.selected_index = 0
+        stock_parts = selected_stock.split()
+        stock_id = stock_parts[0]
+        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+
     with top_cols[1]:
         if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help=""):
             st.session_state.auto_flip_active = False
@@ -5684,9 +5680,6 @@ if app_mode == "📈 個股籌碼圖表":
     ma_map = st.session_state.ma_active_map
 
     pan_offset_choice = int(st.session_state.get("k_pan_offset", 0))
-    if "stock_id" not in locals():
-        _src = locals().get("selected_stock") or "99991 加權"
-        stock_id = str(_src).split()[0].strip()
     df, big_holder, sheep_holder, cur_vol, cur_20ma, v_ratio = (
         get_continuous_stock_df(
             stock_id,
@@ -6488,7 +6481,7 @@ if app_mode == "📈 個股籌碼圖表":
       const ctx = canvas.getContext("2d");
 
       const stockCode = {json.dumps(stock_id)};
-      const stockName = {json.dumps(locals().get("stock_name") or "加權指數")};
+      const stockName = {json.dumps(stock_name)};
       const isFourPane = {str(is_four_pane).lower()};
       const totalBars = rows.length;
       const xMinBar = {x_min_bar};
