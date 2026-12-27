@@ -33,16 +33,13 @@ jobs:
           pip install pandas openpyxl requests beautifulsoup4 lxml certifi numpy urllib3
 
       - name: 4. 抓取上市櫃近60日本益比與淨值比平均
-        run: |
-          pwd
-          ls -la
-          python 抓取上市櫃近60日本益比與淨值比平均.py
+        run: python "抓取上市櫃近60日本益比淨值比平均.py"
 
       - name: 5. 增量抓取富邦股利合計與完全稀釋EPS並合併CSV
         env:
           FORCE_REFRESH_ALL: ${{ github.event.inputs.force_refresh_all || '0' }}
           FUBON_BATCH_LIMIT: '500'
-        run: python 抓取富邦股利與完全稀釋EPS.py
+        run: python "抓取富邦股利與完全稀釋 EPS.py"
 
       - name: 6. 同步 StockIDs.xlsx 的 5 年稀釋 EPS>1 標記
         run: python sync_stock_ids_eps.py
