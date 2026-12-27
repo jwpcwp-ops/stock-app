@@ -5275,7 +5275,7 @@ selected_stock = st.selectbox(
         key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
         on_change=_on_mobile_stock_change,
     )
-    stock_parts = selected_stock.split()
+stock_parts = selected_stock.split()
     stock_id = stock_parts[0]
     stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
     with m_row1[2]:
