@@ -5262,12 +5262,15 @@ if IS_MOBILE_UI:
             except Exception:
                 pass
         eps_filter = st.selectbox("EPS", ["全部", "EPS>1元"], key="m_eps_filter")
-    if eps_filter == "EPS>1元":
+if eps_filter == "EPS>1元":
         mobile_stock_opts = [o for o in mobile_stock_opts if o.startswith("99991")]
-        selected_stock = st.selectbox(
-            "股票選單",
-            mobile_stock_opts,
-            index=m_box_idx,
+        if not mobile_stock_opts:
+            mobile_stock_opts = ["99991 加權"]
+_m_idx = m_box_idx if isinstance(m_box_idx, int) and 0 <= m_box_idx < len(mobile_stock_opts) else 0
+selected_stock = st.selectbox(
+        "股票選單",
+        mobile_stock_opts,
+        index=_m_idx,
             label_visibility="collapsed",
             key=f"m_stock_selectbox_{st.session_state.stock_select_version}",
             on_change=_on_mobile_stock_change,
