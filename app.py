@@ -5267,7 +5267,7 @@ if eps_filter == "EPS>1元":
         if not mobile_stock_opts:
             mobile_stock_opts = ["99991 加權"]
 _m_idx = m_box_idx if isinstance(m_box_idx, int) and 0 <= m_box_idx < len(mobile_stock_opts) else 0
-    selected_stock = st.selectbox(
+selected_stock = st.selectbox(
         "股票選單",
         mobile_stock_opts,
         index=_m_idx,
