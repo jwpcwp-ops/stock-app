@@ -5337,11 +5337,11 @@ with m_row1[4]:
                 )
             try:
                 st.session_state.selected_index = stock_options.index(selected_stock)
-        except Exception:
+            except Exception:
             st.session_state.selected_index = 0
-        stock_parts = selected_stock.split()
-        stock_id = stock_parts[0]
-        stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+            stock_parts = selected_stock.split()
+            stock_id = stock_parts[0]
+            stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
 
     with top_cols[1]:
         if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help=""):
