@@ -789,10 +789,9 @@ def load_eps_gt1_meta():
             for _, row in df_eps.iterrows():
                 code_norm = _norm_code_eps(row.get(code_col, ""))
                 eps_val = _parse_eps_num(row.get(latest_eps_col, ""))
-        if code_norm and eps_val is not None and eps_val > 1.0:
-            eps_codes.add(code_norm)         
-            loaded_from_csv = True
-            break
+                if code_norm and eps_val is not None and eps_val > 1.0:
+                    eps_codes.add(code_norm)
+                    loaded_from_csv = True
 
     # 2. 缺檔或抓不到才退回 data/eps_gt1_codes.json
     if not loaded_from_csv:
@@ -5315,14 +5314,20 @@ AUTO_FLIP_SECONDS = 15 #更新秒數數據
 flip_on = bool(st.session_state.auto_flip_active)
 
 if IS_MOBILE_UI:
-    # === iPhone 第一排（畫面第2行，官方選單在最上方第1行）：1.股票選單 ｜ 2.PgUp/Dn(15s翻閱) ｜ 3.K線週期 ｜ 4.功能切換(閉合) ===
-    m_row1 = st.columns([0.001, 1.62, 0.92, 0.82, 0.98], gap="small")
+    # 載入稀釋 EPS > 1 燈號資料（與桌機版共用，不影響 99991 與既有快取）
+    _m_eps_codes, _m_eps_color_map = load_eps_gt1_meta()
+    if st.session_state.selected_index >= len(stock_options):
+        st.session_state.selected_index = 0
+    _m_pre_opt = stock_options[int(st.session_state.get("selected_index", 0))]
+    _m_pre_code = _m_pre_opt.split()[0].strip() if _m_pre_opt.split() else ""
+    _m_eps_meta = get_eps_gt1_badge(_m_pre_code, _m_eps_codes, _m_eps_color_map)
+
+    # === iPhone 第一排（畫面第2行，4欄）：1.股票選單 ｜ 2.稀釋EPS>1原地燈號 ｜ 3.K線週期 ｜ 4.功能切換 ===
+    m_row1 = st.columns([0.001, 1.55, 0.82, 0.98], gap="small")
     with m_row1[0]:
         st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
 
     with m_row1[1]:
-        if st.session_state.selected_index >= len(stock_options):
-            st.session_state.selected_index = 0
         mobile_stock_opts = list(stock_options)
         twii_opt_label = next(
             (o for o in mobile_stock_opts if (o.split()[0].strip() if o.split() else "") == "99991"),
@@ -5385,32 +5390,37 @@ if IS_MOBILE_UI:
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-    with m_row1[2]:
-        pg_pop_lbl = f"⏸{AUTO_FLIP_SECONDS}s" if flip_on else "PgUp/Dn"
-        with st.popover(pg_pop_lbl, use_container_width=True):
-            c_pg1, c_pg2 = st.columns(2, gap="small")
-            with c_pg1:
-                if st.button("⬆ PgUp", key="m_pgup_btn", use_container_width=True):
-                    st.session_state.auto_flip_active = False
-                    step_stock_index(-1, len(stock_options))
-            with c_pg2:
-                if st.button("⬇ 下一檔", key="m_pgdn_btn", use_container_width=True):
-                    step_stock_index(+1, len(stock_options))
-            flip_lbl_m = f"⏸ 停住({AUTO_FLIP_SECONDS}s)" if flip_on else f"▶ {AUTO_FLIP_SECONDS}s翻閱"
-            if st.button(flip_lbl_m, key="m_auto_flip_btn", use_container_width=True):
-                st.session_state.auto_flip_active = not flip_on
-                st.rerun()
 
-    with m_row1[3]:
-        actual_chart_period = st.selectbox(
-            "週期",
-            ["日線", "5分", "10分", "15分", "30分", "60分", "週線", "月線"],
-            index=0,
-            label_visibility="collapsed",
-            key="select_period_dropdown_top",
+        # 切檔後以實際選到的 stock_id 重新同步稀釋 EPS > 1 燈號
+        _m_eps_meta = get_eps_gt1_badge(stock_id, _m_eps_codes, _m_eps_color_map)
+
+    with m_row1[2]:
+        # 原「翻閱秒數 / PgUp/Dn」已刪除，原地改為「稀釋 EPS > 1」亮燈顯示
+        if _m_eps_meta["is_gt1"]:
+            m_box_style = (
+                "box-sizing:border-box;display:flex;align-items:center;justify-content:center;"
+                "width:100%;height:32px;margin:0;padding:0 4px;border-radius:6px;"
+                "background:#141619;border:1.5px solid rgba(255,255,0,0.88);"
+                "box-shadow:0 0 8px rgba(255,230,0,0.28);overflow:hidden;white-space:nowrap;"
+            )
+            m_badge = (
+                '<span style="font-size:10.5px;font-weight:900;color:#FFFF00;'
+                'text-shadow:0 0 6px rgba(255,255,0,0.85);">EPS&gt;1</span>'
+            )
+        else:
+            m_box_style = (
+                "box-sizing:border-box;display:flex;align-items:center;justify-content:center;"
+                "width:100%;height:32px;margin:0;padding:0 4px;border-radius:6px;"
+                "background:#111315;border:1px solid rgba(255,255,255,0.16);"
+                "overflow:hidden;white-space:nowrap;"
+            )
+            m_badge = '<span style="font-size:10px;color:#64748B;">EPS≤1</span>'
+        st.markdown(
+            f'<div style="{m_box_style}">{m_badge}</div>',
+            unsafe_allow_html=True,
         )
 
-    with m_row1[4]:
+    with m_row1[3]:
         mode_short_map = {
             "📈 個股籌碼圖表": "📈 K線圖",
             "⚡ 9大策略選股": "⚡ 策略",
@@ -5429,6 +5439,13 @@ if IS_MOBILE_UI:
                     st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = target_mode
                     st.rerun()
+            if flip_on:
+                if st.button(f"⏹ 一鍵停住自動翻閱 ({AUTO_FLIP_SECONDS}s)", key="m_stop_flip_btn", use_container_width=True):
+                    st.session_state.auto_flip_active = False
+                    st.rerun()
+
+    # 週期選單緊接在 m_row1 之後（若需要可保留 key="select_period_dropdown_top"）
+    actual_chart_period = st.session_state.get("select_period_dropdown_top", "日線")
 else:
     # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈） ===
     _eps_codes, _eps_color_map = load_eps_gt1_meta()
