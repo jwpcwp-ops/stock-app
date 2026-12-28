@@ -5442,10 +5442,13 @@ else:
     with top_cols[0]:
         if _pre_meta["is_gt1"]:
             box_style = (
-                "width:100%;height:38px;border-radius:10px;" #
+                "box-sizing:border-box;"
+                "display:flex;align-items:center;justify-content:center;"
+                "width:100%;height:38px;border-radius:10px;"
                 "background:#141619;border:1.5px solid rgba(255,255,0,0.85);"
                 "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 12px rgba(255,230,0,0.35);"
                 "overflow:hidden;"
+            )
             )
         else:
             box_style = (
