@@ -5447,38 +5447,15 @@ if IS_MOBILE_UI:
     # 週期選單緊接在 m_row1 之後（若需要可保留 key="select_period_dropdown_top"）
     actual_chart_period = st.session_state.get("select_period_dropdown_top", "日線")
 else:
-    # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈） ===
+    # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈；先佔位、切檔後同步並對齊高度） ===
     _eps_codes, _eps_color_map = load_eps_gt1_meta()
-    _pre_idx = int(st.session_state.get("selected_index", 0))
-    if _pre_idx >= len(stock_options):
-        _pre_idx = 0
-    _pre_code = (stock_options[_pre_idx].split()[0].strip() if stock_options and stock_options[_pre_idx].split() else "")
-    _pre_meta = get_eps_gt1_badge(_pre_code, _eps_codes, _eps_color_map)
+    top_cols = st.columns(
+        [0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30],
+        vertical_alignment="center",
+    )
+    _eps_badge_slot = top_cols[0].empty()
+    _nav_offset = 1
 
-    top_cols = st.columns([0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
-    with top_cols[0]:
-        if _pre_meta["is_gt1"]:
-            box_style = (
-                "box-sizing:border-box;"
-                "display:flex;align-items:center;justify-content:center;"
-                "width:100%;height:30px;margin:0;padding:0 10px;border-radius:10px;"
-                "background:#141619;border:1.5px solid rgba(255,255,0,0.85);"
-                "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 8px rgba(255,230,0,0.25);"
-                "overflow:hidden;white-space:nowrap;"
-            )
-            
-        else:
-            box_style = (
-                "width:100%;height:38px;border-radius:10px;"
-                "background:#111315;border:1px solid rgba(255,255,255,0.18);"
-                "box-shadow:none;overflow:hidden;"
-            )
-        st.markdown(
-            f'<div style="display:flex;align-items:center;justify-content:center;{box_style}">'
-            f'{_pre_meta["badge_html"]}</div>',
-            unsafe_allow_html=True,
-        )
-    _nav_offset = 1        
     with top_cols[_nav_offset]:
         if st.session_state.selected_index >= len(stock_options):
             st.session_state.selected_index = 0
@@ -5496,6 +5473,31 @@ else:
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
+
+    _cur_meta = get_eps_gt1_badge(stock_id, _eps_codes, _eps_color_map)
+    _base_box = (
+        "box-sizing:border-box;"
+        "display:flex;align-items:center;justify-content:center;"
+        "width:100%;height:38px;min-height:38px;max-height:38px;"
+        "margin:0;padding:0 10px;border-radius:10px;"
+        "line-height:1;overflow:hidden;white-space:nowrap;"
+    )
+    if _cur_meta["is_gt1"]:
+        _box_style = (
+            _base_box + "background:#141619;"
+            "border:1.5px solid rgba(255,255,0,0.85);"
+            "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 8px rgba(255,230,0,0.25);"
+        )
+    else:
+        _box_style = (
+            _base_box + "background:#111315;"
+            "border:1px solid rgba(255,255,255,0.18);"
+            "box-shadow:none;"
+        )
+    _eps_badge_slot.markdown(
+        f'<div style="{_box_style}">{_cur_meta["badge_html"]}</div>',
+        unsafe_allow_html=True,
+    )
 
     with top_cols[1 + _nav_offset]:
         if st.button("上一檔", key="top_pgup_btn", use_container_width=True, help=""):
