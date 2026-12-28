@@ -836,7 +836,7 @@ def get_eps_gt1_badge(code: str, eps_codes: set, color_map: dict):
             f'font-size:13.5px;font-weight:900;letter-spacing:0.5px;white-space:nowrap;'
             f'color:{glow_yellow};'
             f'text-shadow:0 0 8px rgba(255,255,0,0.95),0 0 18px rgba(250,204,21,0.75);">'
-            f'稀釋EPS &gt; 1 元</span>'
+            f' 稀 釋 EPS &gt; 1 元</span>'
         )
     else:
         badge_html = ""
