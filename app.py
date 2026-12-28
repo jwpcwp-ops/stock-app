@@ -789,8 +789,8 @@ def load_eps_gt1_meta():
             for _, row in df_eps.iterrows():
                 code_norm = _norm_code_eps(row.get(code_col, ""))
                 eps_val = _parse_eps_num(row.get(latest_eps_col, ""))
-               if code_norm and eps_val is not None and eps_val > 1.0:
-    eps_codes.add(code_norm)
+        if code_norm and eps_val is not None and eps_val > 1.0:
+            eps_codes.add(code_norm)         
             loaded_from_csv = True
             break
 
