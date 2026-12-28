@@ -5148,12 +5148,12 @@ DEFAULTS = {
     "chip_1w_threshold_val": 0.00,
     "auto_flip_active": False,
     "auto_flip_interval": 20,#設定秒數位置
-    "k_pan_offset": 0,#以下設置開機直接產生顯示目前20日啟動 其餘關閉
+    "k_pan_offset": 0,#以下設置開機直接產生顯示目前20日啟動True 其餘關閉False
     "ma_active_map": {
         "5": False,
         "10": False,
-        "20": True,
-        "35": False,
+        "20": False,
+        "35": True,
         "60": False,
         "120": False,
         "200": False,
