@@ -5468,7 +5468,7 @@ else:
                 f'{_badge_html}</div>',
                 unsafe_allow_html=True,
             )
-            _nav_offset = 1
+                _nav_offset = 1
     
         
     with top_cols[_nav_offset]:
