@@ -5140,7 +5140,7 @@ DEFAULTS = {
     "stock_select_version": 0,
     "selected_synth_strat": "主力底部吃貨",
     "app_mode_state": "📈 個股籌碼圖表",
-    "k_bars_count": 80 if IS_MOBILE_UI else 100,  # 手機預設80根、桌機維持100根
+    "k_bars_count": 60 if IS_MOBILE_UI else 100,  # 手機預設80根、桌機維持100根
     "mobile_k_inited": IS_MOBILE_UI,
     "screened_results": [],
     "default_indicator_override": None,
@@ -5634,7 +5634,7 @@ if app_mode == "📈 個股籌碼圖表":
             pan_tag = f"(-{pan_cur})" if pan_cur > 0 else ""
             with st.popover(f"K線:{st.session_state.k_bars_count}{pan_tag}", use_container_width=True):
                 p_cols = st.columns(4, gap="small")
-                for idx_p, p_val in enumerate([80, 120, 250, 500]):
+                for idx_p, p_val in enumerate([60, 120, 250, 500]):#手機板顯示K線數量
                     with p_cols[idx_p]:
                         if st.button(str(p_val), key=f"m_preset_{p_val}", use_container_width=True):
                             st.session_state.k_bars_count = p_val
