@@ -5457,7 +5457,7 @@ else:
                     "background:#111315;border:1px solid rgba(255,255,255,0.18);"
                     "box-shadow:none;overflow:hidden;"
                 )
-            _badge_html = (
+                _badge_html = (
                 str(_pre_meta.get("badge_html", ""))
                 .replace("EPS > 1 元", "稀釋EPS>1元")
                 .replace("EPS >1 元", "稀釋EPS>1元")
