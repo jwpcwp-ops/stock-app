@@ -5444,10 +5444,10 @@ else:
             box_style = (
                 "box-sizing:border-box;"
                 "display:flex;align-items:center;justify-content:center;"
-                "width:100%;height:38px;border-radius:10px;"
+                "width:100%;height:40px;margin:0;padding:0 10px;border-radius:10px;"
                 "background:#141619;border:1.5px solid rgba(255,255,0,0.85);"
-                "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 12px rgba(255,230,0,0.35);"
-                "overflow:hidden;"
+                "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 8px rgba(255,230,0,0.25);"
+                "overflow:hidden;white-space:nowrap;"
             )
             
         else:
