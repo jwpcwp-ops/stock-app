@@ -5438,7 +5438,7 @@ else:
     _pre_code = (stock_options[_pre_idx].split()[0].strip() if stock_options and stock_options[_pre_idx].split() else "")
     _pre_meta = get_eps_gt1_badge(_pre_code, _eps_codes, _eps_color_map)
 
-    top_cols = st.columns([1.18, 1.40, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.25])
+    top_cols = st.columns([0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
     with top_cols[0]:
         if _pre_meta["is_gt1"]:
             box_style = (
