@@ -5449,7 +5449,7 @@ else:
                 "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 12px rgba(255,230,0,0.35);"
                 "overflow:hidden;"
             )
-            )
+                )
         else:
             box_style = (
                 "width:100%;height:38px;border-radius:10px;"
