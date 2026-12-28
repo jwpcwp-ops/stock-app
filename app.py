@@ -5405,7 +5405,7 @@ if IS_MOBILE_UI:
             )
             m_badge = (
                 '<span style="font-size:13.5px;font-weight:900;color:#FFFF00;'# 手機板框內EPS文字放大 原先10.5PX
-                'text-shadow:0 0 6px rgba(255,255,0,0.85);">稀釋EPS&gt;1</span>'
+                'text-shadow:0 0 6px rgba(255,255,0,0.85);">稀 釋 EPS&gt;1</span>'
             )
         else:
             m_box_style = (
