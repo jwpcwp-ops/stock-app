@@ -5463,7 +5463,7 @@ else:
                 .replace("EPS >1 元", "稀釋EPS>1元")
                 .replace("EPS>1元", "稀釋EPS>1元")
             )
-            st.markdown(
+                st.markdown(
                 f'<div style="display:flex;align-items:center;justify-content:center;{box_style}">'
                 f'{_badge_html}</div>',
                 unsafe_allow_html=True,
