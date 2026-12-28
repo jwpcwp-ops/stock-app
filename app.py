@@ -5451,17 +5451,24 @@ else:
             )
             
         else:
-            box_style = (
-                "width:100%;height:38px;border-radius:10px;"
-                "background:#111315;border:1px solid rgba(255,255,255,0.18);"
-                "box-shadow:none;overflow:hidden;"
+                box_style = (
+                    "box-sizing:border-box;"
+                    "width:100%;height:38px;margin:0;border-radius:10px;"
+                    "background:#111315;border:1px solid rgba(255,255,255,0.18);"
+                    "box-shadow:none;overflow:hidden;"
+                )
+            _badge_html = (
+                str(_pre_meta.get("badge_html", ""))
+                .replace("EPS > 1 元", "稀釋EPS>1元")
+                .replace("EPS >1 元", "稀釋EPS>1元")
+                .replace("EPS>1元", "稀釋EPS>1元")
             )
-        st.markdown(
-            f'<div style="display:flex;align-items:center;justify-content:center;{box_style}">'
-            f'{_pre_meta["badge_html"]}</div>',
-            unsafe_allow_html=True,
-        )
-    _nav_offset = 1
+            st.markdown(
+                f'<div style="display:flex;align-items:center;justify-content:center;{box_style}">'
+                f'{_badge_html}</div>',
+                unsafe_allow_html=True,
+            )
+            _nav_offset = 1
         
     with top_cols[_nav_offset]:
         if st.session_state.selected_index >= len(stock_options):
