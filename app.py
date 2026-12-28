@@ -5323,8 +5323,7 @@ if IS_MOBILE_UI:
     _m_eps_meta = get_eps_gt1_badge(_m_pre_code, _m_eps_codes, _m_eps_color_map)
 
     # === iPhone 第一排（畫面第2行，4欄）：1.股票選單 ｜ 2.稀釋EPS>1原地燈號 ｜ 3.K線週期 ｜ 4.功能切換 ===
-    MOBILE_PERIOD_OPTS = ["日線", "週線", "月線", "5分", "15分", "30分", "60分"]
-    m_row1 = st.columns([0.001, 1.45, 0.78, 0.92, 0.95], gap="small")
+    m_row1 = st.columns([0.001, 1.55, 0.82, 0.98], gap="small")
     with m_row1[0]:
         st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
 
@@ -5422,21 +5421,30 @@ if IS_MOBILE_UI:
         )
 
     with m_row1[3]:
-        cur_m_period = st.session_state.get("select_period_dropdown_top", "日線")
-        if cur_m_period not in MOBILE_PERIOD_OPTS:
-            cur_m_period = "日線"
-            st.session_state["select_period_dropdown_top"] = "日線"
-        picked_m_period = st.selectbox(
-            "K線週期",
-            MOBILE_PERIOD_OPTS,
-            index=MOBILE_PERIOD_OPTS.index(cur_m_period),
-            label_visibility="collapsed",
-            key="m_period_dropdown_select",
-        )
-        if picked_m_period != cur_m_period:
-            st.session_state["select_period_dropdown_top"] = picked_m_period
-            st.session_state["k_pan_offset"] = 0
-            st.rerun()
+        mode_short_map = {
+            "📈 個股籌碼圖表": "📈 K線圖",
+            "⚡ 9大策略選股": "⚡ 策略",
+            "📋 大戶總表": "📋 明細",
+            "📊 基本面與圖表": "📊 基本面",
+        }
+        cur_m_lbl = mode_short_map.get(st.session_state.app_mode_state, "📈 K線圖")
+        with st.popover(cur_m_lbl, use_container_width=True):
+            for nav_label, target_mode, m_nav_key in [
+                ("📈 K 線 圖", "📈 個股籌碼圖表", "m_go_chart"),
+                ("⚡ 選股策略", "⚡ 9大策略選股", "m_go_strat"),
+                ("📋 大戶明細", "📋 大戶總表", "m_go_table"),
+                ("📊 基本面", "📊 基本面與圖表", "m_go_fund"),
+            ]:
+                if st.button(nav_label, key=m_nav_key, use_container_width=True):
+                    st.session_state.auto_flip_active = False
+                    st.session_state.app_mode_state = target_mode
+                    st.rerun()
+            if flip_on:
+                if st.button(f"⏹ 一鍵停住自動翻閱 ({AUTO_FLIP_SECONDS}s)", key="m_stop_flip_btn", use_container_width=True):
+                    st.session_state.auto_flip_active = False
+                    st.rerun()
+
+    # 週期選單緊接在 m_row1 之後（若需要可保留 key="select_period_dropdown_top"）
     actual_chart_period = st.session_state.get("select_period_dropdown_top", "日線")
 else:
     # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈；先佔位、切檔後同步並對齊高度） ===
