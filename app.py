@@ -5438,11 +5438,11 @@ else:
     _pre_code = (stock_options[_pre_idx].split()[0].strip() if stock_options and stock_options[_pre_idx].split() else "")
     _pre_meta = get_eps_gt1_badge(_pre_code, _eps_codes, _eps_color_map)
 
-    top_cols = st.columns([0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30])
+    top_cols = st.columns([1.18, 1.40, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.25])
     with top_cols[0]:
         if _pre_meta["is_gt1"]:
             box_style = (
-                "width:100%;height:38px;border-radius:10px;"
+                "width:100%;height:38px;border-radius:10px;" #
                 "background:#141619;border:1.5px solid rgba(255,255,0,0.85);"
                 "box-shadow:inset 0 0 8px rgba(255,230,0,0.18),0 0 12px rgba(255,230,0,0.35);"
                 "overflow:hidden;"
