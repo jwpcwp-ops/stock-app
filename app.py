@@ -7863,18 +7863,16 @@ elif app_mode == "⚡ 9大策略選股":
 
         qt_suffix = "｜QT參考" if is_bottom_qt_strat else ""
         
-try:
-                    _strat = locals().get("selected_strat", st.session_state.get("selected_strat", ""))
-                    if _strat == "5年EPS連增" and "filtered_df" in locals() and not filtered_df.empty:
-                        if "稀釋EPS" in filtered_df.columns:
-                            _eps_num = pd.to_numeric(filtered_df["稀釋EPS"], errors="coerce")
-                            filtered_df = filtered_df.assign(_eps_sort=_eps_num).sort_values(
-                                by=["_eps_sort", "代碼"], ascending=[False, True], na_position="last"
-                            ).drop(columns=["_eps_sort"]).reset_index(drop=True)
-                        elif "代碼" in filtered_df.columns:
-                            filtered_df = filtered_df.sort_values(by=["代碼"], ascending=[True]).reset_index(drop=True)
-                except NameError:
-                    pass
+selected_strat = locals().get("selected_strat", st.session_state.get("selected_strat", ""))
+filtered_df = locals().get("filtered_df", None)
+if selected_strat == "5年EPS連增" and filtered_df is not None and not filtered_df.empty:
+    if "稀釋EPS" in filtered_df.columns:
+        _eps_num = pd.to_numeric(filtered_df["稀釋EPS"], errors="coerce")
+        filtered_df = filtered_df.assign(_eps_sort=_eps_num).sort_values(
+            by=["_eps_sort", "代碼"], ascending=[False, True], na_position="last"
+        ).drop(columns=["_eps_sort"]).reset_index(drop=True)
+    elif "代碼" in filtered_df.columns:
+        filtered_df = filtered_df.sort_values(by=["代碼"], ascending=[True]).reset_index(drop=True)
 
         status_msg = (
             f"【{selected_strat}｜完整顯示{qt_suffix}】{len(filtered_df)}檔"
