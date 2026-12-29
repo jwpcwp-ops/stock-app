@@ -116,7 +116,7 @@ ALL_STRATEGIES = [
     "均線與MACD篩選",
     "波段買點",
     "多空轉折信號",
-    "5均線匯集",
+    "5年EPS連增",  # 原為 "5均線匯集"
     "底部量大強漲",
 ]
 
@@ -7723,31 +7723,49 @@ elif app_mode == "⚡ 9大策略選股":
 
     selected_strat = st.session_state.selected_synth_strat
 
-    vol_mult_options = [500 * (2**i) for i in range(6)]
+    vol_mult_options = [4000, 8000, 16000]
     val_up_options = [1.4, 1.8]
 
     dw_choice_cur = st.session_state.get("dw_choice_select", "日")
-    min_dw_vol_cur = st.session_state.get("dw_vol_mult", 500)
+    min_dw_vol_cur = st.session_state.get("dw_vol_mult", 4000)
     min_dw_val_cur = st.session_state.get("dw_val_up_sel", 1.4)
 
-    is_dw_active = (min_dw_vol_cur != 500) or (
+    is_dw_active = (min_dw_vol_cur != 4000) or (
         abs(float(min_dw_val_cur) - 1.4) > 1e-6
     )
     tag_cls = "gold-tag-active" if is_dw_active else "gold-tag-idle"
 
-    if os.path.exists(OUTPUT_CSV):
-        try:
-            df_res = pd.read_csv(OUTPUT_CSV, dtype={"代碼": str})
-        except Exception:
-            df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
+    is_eps_5y_strat = (selected_strat == "5年EPS連增")
+    if is_eps_5y_strat:
+        eps_list_path = Path(__file__).resolve().parent / "data" / "eps_5y_growth_list.csv"
+        if eps_list_path.is_file():
+            try:
+                raw_strat_df = pd.read_csv(eps_list_path, dtype={"代碼": str}, encoding="utf-8-sig")
+                if "策略名稱" not in raw_strat_df.columns:
+                    raw_strat_df.insert(0, "策略名稱", selected_strat)
+            except Exception:
+                raw_strat_df = pd.DataFrame(columns=["策略名稱", "代碼"])
+        else:
+            _eps_gt1, _, _growth_5y = load_eps_gt1_meta()
+            _both = sorted(_eps_gt1 & _growth_5y)
+            raw_strat_df = pd.DataFrame([
+                {"策略名稱": selected_strat, "代碼": c, "名稱": ID_TO_NAME.get(c, "")}
+                for c in _both
+            ])
     else:
-        df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
+        if os.path.exists(OUTPUT_CSV):
+            try:
+                df_res = pd.read_csv(OUTPUT_CSV, dtype={"代碼": str})
+            except Exception:
+                df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
+        else:
+            df_res = pd.DataFrame(columns=["策略名稱", "代碼"])
 
-    raw_strat_df = (
-        df_res[df_res["策略名稱"] == selected_strat].copy()
-        if not df_res.empty and "策略名稱" in df_res.columns
-        else pd.DataFrame(columns=["策略名稱", "代碼"])
-    )
+        raw_strat_df = (
+            df_res[df_res["策略名稱"] == selected_strat].copy()
+            if not df_res.empty and "策略名稱" in df_res.columns
+            else pd.DataFrame(columns=["策略名稱", "代碼"])
+        )
 
     has_raw_candidates = not (
         raw_strat_df.empty
@@ -7839,29 +7857,26 @@ elif app_mode == "⚡ 9大策略選股":
                     ],
                     axis=1,
                 )
-                keep_mask = pd.Series([True] * len(filtered_df))
-                if col_v_name in filtered_df.columns:
-                    keep_mask = keep_mask & (
-                        filtered_df[col_v_name].fillna(0) > min_dw_vol_cur
-                    )
-                if col_val_name in filtered_df.columns:
-                    keep_mask = keep_mask & (
-                        filtered_df[col_val_name].fillna(0.0)
-                        > float(min_dw_val_cur)
-                    )
-                if is_bottom_qt_strat and "_qt_ok" in filtered_df.columns:
-                    keep_mask = keep_mask & filtered_df["_qt_ok"].fillna(False)
-
-                filtered_df = filtered_df[keep_mask].reset_index(drop=True)
+                # 完整顯示所有好股，不以日/周量比或成交量門檻剔除
                 if "_qt_ok" in filtered_df.columns:
                     filtered_df = filtered_df.drop(columns=["_qt_ok"])
 
-        qt_suffix = "｜QT>均線且連3日↑" if is_bottom_qt_strat else ""
+        qt_suffix = "｜QT參考" if is_bottom_qt_strat else ""
+        
+if selected_strat == "5年EPS連增" and not filtered_df.empty:
+    if "稀釋EPS" in filtered_df.columns:
+        _eps_num = pd.to_numeric(filtered_df["稀釋EPS"], errors="coerce")
+        filtered_df = filtered_df.assign(_eps_sort=_eps_num).sort_values(
+            by=["_eps_sort", "代碼"], ascending=[False, True], na_position="last"
+        ).drop(columns=["_eps_sort"]).reset_index(drop=True)
+    elif "代碼" in filtered_df.columns:
+        filtered_df = filtered_df.sort_values(by=["代碼"], ascending=[True]).reset_index(drop=True)
+
         status_msg = (
-            f"【{selected_strat}｜{dw_choice_cur}{qt_suffix}】{len(filtered_df)}檔"
+            f"【{selected_strat}｜完整顯示{qt_suffix}】{len(filtered_df)}檔"
             if not filtered_df.empty
             else (
-                f"【{selected_strat}｜{dw_choice_cur}{qt_suffix}】0檔"
+                f"【{selected_strat}｜完整顯示{qt_suffix}】0檔"
                 if has_raw_candidates
                 else f"【{selected_strat}】尚無符合"
             )
