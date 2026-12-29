@@ -7872,7 +7872,7 @@ try:
                 ).drop(columns=["_eps_sort"]).reset_index(drop=True)
             elif "代碼" in filtered_df.columns:
                 filtered_df = filtered_df.sort_values(by=["代碼"], ascending=[True]).reset_index(drop=True)
-    except NameError:
+        except NameError:
         pass
 
         status_msg = (
