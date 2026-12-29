@@ -774,7 +774,13 @@ def _check_5y_consecutive_eps_growth(eps_vals_newest_first) -> bool:
         return False
     asc = list(reversed(five_newest))
     return all(asc[i] < asc[i + 1] for i in range(len(asc) - 1))
-
+def _eps_col_sort_key(col_name: str):
+    m = re.match(r"^稀釋EPS_Y(\d+)_(\d{4})$", col_name)
+    if not m:
+        return (0, 0)
+    y_idx = int(m.group(1))
+    year = int(m.group(2))
+    return (year, -y_idx)  # 年份越新越前面；同年則 Y1 優先
 @st.cache_data(ttl=300)
 def load_eps_gt1_meta():
     base_dir = Path(__file__).resolve().parent
@@ -806,7 +812,9 @@ def load_eps_gt1_meta():
         code_col = next((c for c in df_eps.columns if "代碼" in c or "代號" in c), None)
         eps_y_cols_desc = sorted(
             [c for c in df_eps.columns if re.match(r"^稀釋EPS_Y\d+_\d{4}$", c)],
+            key=_eps_col_sort_key,
             reverse=True,
+        )
         )
         if code_col and eps_y_cols_desc:
             latest_eps_col = eps_y_cols_desc[0]
