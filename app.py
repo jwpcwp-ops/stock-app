@@ -229,6 +229,14 @@ st.markdown(
                 padding: 6px 10px !important;
             }
         }
+        @media (max-width: 820px) {
+            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-testid="stSelectbox"] div[data-baseweb="select"],
+            div[data-testid="stHorizontalBlock"]:has(.iphone-row1-anchor) [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+                height: 32px !important;
+                min-height: 32px !important;
+                font-size: 12px !important;
+            }
+        }
         /* iPhone Popover 內部的 selectbox 需恢復正常高度與清晰字色，避免被外層工具列 button 高度規則壓扁 */
         div[data-testid="stPopoverBody"] [data-baseweb="select"],
         div[data-testid="stPopoverBody"] [data-baseweb="select"] > div {
@@ -5322,8 +5330,8 @@ if IS_MOBILE_UI:
     _m_pre_code = _m_pre_opt.split()[0].strip() if _m_pre_opt.split() else ""
     _m_eps_meta = get_eps_gt1_badge(_m_pre_code, _m_eps_codes, _m_eps_color_map)
 
-    # === iPhone 第一排（畫面第2行，4欄）：1.股票選單 ｜ 2.稀釋EPS>1原地燈號 ｜ 3.K線週期 ｜ 4.功能切換 ===
-    m_row1 = st.columns([0.001, 1.55, 0.82, 0.98], gap="small")
+    # === iPhone 第一排（畫面第2行，5欄）：股票選單 ｜ 稀釋EPS>1 ｜ 週期(日/周/月/5/15/30/60) ｜ 功能切換 ===
+    m_row1 = st.columns([0.001, 1.38, 0.72, 0.78, 0.88], gap="small")
     with m_row1[0]:
         st.markdown('<span class="iphone-row1-anchor" style="display:none;"></span>', unsafe_allow_html=True)
 
@@ -5390,12 +5398,9 @@ if IS_MOBILE_UI:
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-
-        # 切檔後以實際選到的 stock_id 重新同步稀釋 EPS > 1 燈號
         _m_eps_meta = get_eps_gt1_badge(stock_id, _m_eps_codes, _m_eps_color_map)
 
     with m_row1[2]:
-        # 原「翻閱秒數 / PgUp/Dn」已刪除，原地改為「稀釋 EPS > 1」亮燈顯示
         if _m_eps_meta["is_gt1"]:
             m_box_style = (
                 "box-sizing:border-box;display:flex;align-items:center;justify-content:center;"
@@ -5404,7 +5409,7 @@ if IS_MOBILE_UI:
                 "box-shadow:0 0 8px rgba(255,230,0,0.28);overflow:hidden;white-space:nowrap;"
             )
             m_badge = (
-                '<span style="font-size:13.5px;font-weight:900;color:#FFFF00;'# 手機板框內EPS文字放大 原先10.5PX
+                '<span style="font-size:13.5px;font-weight:900;color:#FFFF00;'
                 'text-shadow:0 0 6px rgba(255,255,0,0.85);">稀 釋 EPS&gt;1</span>'
             )
         else:
@@ -5421,6 +5426,36 @@ if IS_MOBILE_UI:
         )
 
     with m_row1[3]:
+        # 手機版補回 日 / 周 / 月 / 5 / 15 / 30 / 60 分線下拉選單
+        mobile_period_opts = ["日線", "周", "月線", "5分", "15分", "30分", "60分"]
+        mobile_period_labels = {
+            "日線": "日線",
+            "周": "周線",
+            "月線": "月線",
+            "5分": "5分",
+            "15分": "15分",
+            "30分": "30分",
+            "60分": "60分",
+        }
+        cur_p = st.session_state.get("select_period_dropdown_top", "日線")
+        if cur_p == "週線":
+            cur_p = "周"
+        p_idx = mobile_period_opts.index(cur_p) if cur_p in mobile_period_opts else 0
+
+        def _on_mobile_period_change():
+            st.session_state.k_pan_offset = 0
+
+        actual_chart_period = st.selectbox(
+            "週期",
+            mobile_period_opts,
+            index=p_idx,
+            format_func=lambda v: mobile_period_labels.get(v, v),
+            label_visibility="collapsed",
+            key="select_period_dropdown_top",
+            on_change=_on_mobile_period_change,
+        )
+
+    with m_row1[4]:
         mode_short_map = {
             "📈 個股籌碼圖表": "📈 K線圖",
             "⚡ 9大策略選股": "⚡ 策略",
@@ -5443,9 +5478,6 @@ if IS_MOBILE_UI:
                 if st.button(f"⏹ 一鍵停住自動翻閱 ({AUTO_FLIP_SECONDS}s)", key="m_stop_flip_btn", use_container_width=True):
                     st.session_state.auto_flip_active = False
                     st.rerun()
-
-    # 週期選單緊接在 m_row1 之後（若需要可保留 key="select_period_dropdown_top"）
-    actual_chart_period = st.session_state.get("select_period_dropdown_top", "日線")
 else:
     # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈；先佔位、切檔後同步並對齊高度） ===
     _eps_codes, _eps_color_map = load_eps_gt1_meta()
