@@ -303,6 +303,19 @@ st.markdown(
                 gap: 1px !important;
             }
         }
+        /* 策略頁底部直達按鈕：解除 17px 壓扁，確保手機好點 */
+        div[data-testid="stHorizontalBlock"]:has(.strat-goto-anchor) {
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+            margin-top: 6px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.strat-goto-anchor) button {
+            height: 38px !important;
+            min-height: 38px !important;
+            line-height: 36px !important;
+            font-size: 12.5px !important;
+            padding: 0 8px !important;
+        }
         .sub-header-14 {
             font-size: 16px !important;
             font-weight: bold !important;
@@ -7949,7 +7962,8 @@ elif app_mode == "⚡ 9大策略選股":
                 st.session_state.selected_index = matched_idx
                 st.session_state.stock_select_version += 1
 
-            display_code = raw_code.zfill(4) if raw_code.isdigit() else raw_code
+            clean_code = raw_code.zfill(4) if raw_code.isdigit() else raw_code
+            display_code = clean_code
             st.markdown("---")
             st.markdown(
                 f"👉 您目前選中：**`{display_code}` {target_name}**，請選擇要直達的功能區："
@@ -7957,31 +7971,36 @@ elif app_mode == "⚡ 9大策略選股":
 
             nav_col1, nav_col2, nav_col3 = st.columns(3)
             with nav_col1:
+                st.markdown('<span class="strat-goto-anchor" style="display:none;"></span>', unsafe_allow_html=True)
                 if st.button(
                     "📈 1. 直達個股籌碼圖表",
-                    key="go_chart_from_strat",
+                    key=f"go_chart_from_strat_{clean_code}",
                     use_container_width=True,
                 ):
                     if matched_idx != -1:
                         st.session_state.selected_index = matched_idx
                         st.session_state.stock_select_version += 1
+                    st.session_state.k_pan_offset = 0
+                    st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = "📈 個股籌碼圖表"
                     st.rerun()
             with nav_col2:
                 if st.button(
                     "📊 2. 直達基本面與圖表",
-                    key="go_fund_from_strat",
+                    key=f"go_fund_from_strat_{clean_code}",
                     use_container_width=True,
                 ):
                     if matched_idx != -1:
                         st.session_state.selected_index = matched_idx
                         st.session_state.stock_select_version += 1
+                    st.session_state.k_pan_offset = 0
+                    st.session_state.auto_flip_active = False
                     st.session_state.app_mode_state = "📊 基本面與圖表"
                     st.rerun()
             with nav_col3:
                 if st.button(
                     "⚡ 3. 留在9大策略選股",
-                    key="stay_strat",
+                    key=f"stay_strat_{clean_code}",
                     use_container_width=True,
                 ):
                     st.rerun()
