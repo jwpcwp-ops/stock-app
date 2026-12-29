@@ -760,16 +760,32 @@ def _parse_eps_num(val):
     except Exception:
         return None
 
+def _check_5y_consecutive_eps_growth(eps_vals_newest_first) -> bool:
+    """
+    判斷是否符合「EPS 年年成長信號：連續 5 年成長且排除負數」。
+    輸入為由新到舊（如 Y1, Y2, Y3, Y4, Y5）的 EPS 數值清單。
+    需至少 5 筆有效數值（代表連續 5 個年度），每筆皆 > 0，且由舊到新嚴格遞增（e_old < e_next）。
+    """
+    vals = [v for v in eps_vals_newest_first if v is not None and np.isfinite(v)]
+    if len(vals) < 5:
+        return False
+    five_newest = vals[:5]
+    if any(v <= 0 for v in five_newest):
+        return False
+    asc = list(reversed(five_newest))
+    return all(asc[i] < asc[i + 1] for i in range(len(asc) - 1))
+
 @st.cache_data(ttl=300)
 def load_eps_gt1_meta():
     base_dir = Path(__file__).resolve().parent
     eps_codes = set()
+    growth_5y_codes = set()
     color_map = {}
 
-    # 1. 優先讀 data/基本面與估價總表.csv（抓 代碼 與最新年度 稀釋EPS_Y1_* > 1）
     csv_candidates = [
         base_dir / "data" / "基本面與估價總表.csv",
         base_dir / "股票應用程式" / "資料" / "基本面與估價總表.csv",
+        base_dir / "基本面與估價總表.csv",
     ]
     loaded_from_csv = False
     for csv_path in csv_candidates:
@@ -788,20 +804,26 @@ def load_eps_gt1_meta():
 
         df_eps.columns = [str(c).replace("\r", "").replace("\n", "").strip() for c in df_eps.columns]
         code_col = next((c for c in df_eps.columns if "代碼" in c or "代號" in c), None)
-        eps_y1_cols = sorted(
-            [c for c in df_eps.columns if re.match(r"^稀釋EPS_Y1_\d{4}$", c)],
+        eps_y_cols_desc = sorted(
+            [c for c in df_eps.columns if re.match(r"^稀釋EPS_Y\d+_\d{4}$", c)],
             reverse=True,
-        ) 
-        if code_col and eps_y1_cols:
-            latest_eps_col = eps_y1_cols[0]
+        )
+        if code_col and eps_y_cols_desc:
+            latest_eps_col = eps_y_cols_desc[0]
+            top5_eps_cols = eps_y_cols_desc[:5]
             for _, row in df_eps.iterrows():
                 code_norm = _norm_code_eps(row.get(code_col, ""))
+                if not code_norm:
+                    continue
                 eps_val = _parse_eps_num(row.get(latest_eps_col, ""))
-                if code_norm and eps_val is not None and eps_val > 1.0:
+                if eps_val is not None and eps_val > 1.0:
                     eps_codes.add(code_norm)
                     loaded_from_csv = True
+                series_5y = [_parse_eps_num(row.get(c, "")) for c in top5_eps_cols]
+                if _check_5y_consecutive_eps_growth(series_5y):
+                    growth_5y_codes.add(code_norm)
+                    loaded_from_csv = True
 
-    # 2. 缺檔或抓不到才退回 data/eps_gt1_codes.json
     if not loaded_from_csv:
         for p in (base_dir / "data" / "eps_gt1_codes.json", base_dir / "eps_gt1_codes.json"):
             if p.is_file():
@@ -813,7 +835,6 @@ def load_eps_gt1_meta():
                 except Exception:
                     pass
 
-    # 3. 色票讀 data/stock_colors.json
     for p in (
         base_dir / "data" / "stock_colors.json",
         base_dir / "stock_colors.json",
@@ -828,27 +849,50 @@ def load_eps_gt1_meta():
             except Exception:
                 pass
 
-    return eps_codes, color_map
+    return eps_codes, color_map, growth_5y_codes
 
-def get_eps_gt1_badge(code: str, eps_codes: set, color_map: dict):
+def get_eps_gt1_badge(code: str, eps_codes: set, color_map: dict, growth_5y_codes: set = None):
     norm = _norm_code_eps(code)
     is_gt1 = norm in eps_codes
+    is_5y_growth = bool(growth_5y_codes and (norm in growth_5y_codes))
     text_color = color_map.get(norm) or ("#F5D061" if is_gt1 else "#E6EDF3")
     glow_yellow = "#FFFF00"
+    star_color = "#FF4D4D"  # * 號專用醒目亮紅色
+
+    star_prefix = (
+        f'<span style="color:{star_color};font-size:15px;font-weight:900;margin-right:2px;'
+        f'text-shadow:0 0 8px rgba(255,77,77,0.95);">*</span>'
+        if is_5y_growth
+        else ""
+    )
 
     if is_gt1:
         badge_html = (
             f'<span style="display:inline-flex;align-items:center;justify-content:center;'
-            f'width:100%;height:100%;padding:0 10px;box-sizing:border-box;'
+            f'width:100%;height:100%;padding:0 8px;box-sizing:border-box;'
             f'font-size:13.5px;font-weight:900;letter-spacing:0.5px;white-space:nowrap;'
             f'color:{glow_yellow};'
             f'text-shadow:0 0 8px rgba(255,255,0,0.95),0 0 18px rgba(250,204,21,0.75);">'
-            f' 稀 釋 EPS &gt; 1 元</span>'
+            f'{star_prefix}稀 釋 EPS &gt; 1 元</span>'
+        )
+    elif is_5y_growth:
+        badge_html = (
+            f'<span style="display:inline-flex;align-items:center;justify-content:center;'
+            f'width:100%;height:100%;padding:0 8px;box-sizing:border-box;'
+            f'font-size:12.5px;font-weight:900;letter-spacing:0.4px;white-space:nowrap;'
+            f'color:#38BDF8;">'
+            f'{star_prefix}5年EPS連增</span>'
         )
     else:
         badge_html = ""
 
-    return {"is_gt1": is_gt1, "text_color": text_color, "badge_html": badge_html}
+    return {
+        "is_gt1": is_gt1,
+        "is_5y_growth": is_5y_growth,
+        "star_color": star_color,
+        "text_color": text_color,
+        "badge_html": badge_html,
+    }
 # ---------------------------------------------------------
 # 4. 股票清單與導航輔助
 # ---------------------------------------------------------
@@ -5323,12 +5367,12 @@ flip_on = bool(st.session_state.auto_flip_active)
 
 if IS_MOBILE_UI:
     # 載入稀釋 EPS > 1 燈號資料（與桌機版共用，不影響 99991 與既有快取）
-    _m_eps_codes, _m_eps_color_map = load_eps_gt1_meta()
+    _m_eps_codes, _m_eps_color_map, _m_growth_5y_codes = load_eps_gt1_meta()
     if st.session_state.selected_index >= len(stock_options):
         st.session_state.selected_index = 0
     _m_pre_opt = stock_options[int(st.session_state.get("selected_index", 0))]
     _m_pre_code = _m_pre_opt.split()[0].strip() if _m_pre_opt.split() else ""
-    _m_eps_meta = get_eps_gt1_badge(_m_pre_code, _m_eps_codes, _m_eps_color_map)
+    _m_eps_meta = get_eps_gt1_badge(_m_pre_code, _m_eps_codes, _m_eps_color_map, _m_growth_5y_codes)
 
     # === iPhone 第一排（畫面第2行，5欄）：股票選單 ｜ 稀釋EPS>1 ｜ 週期(日/周/月/5/15/30/60) ｜ 功能切換 ===
     m_row1 = st.columns([0.001, 1.38, 0.72, 0.78, 0.88], gap="small")
@@ -5398,7 +5442,7 @@ if IS_MOBILE_UI:
         stock_parts = selected_stock.split()
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
-        _m_eps_meta = get_eps_gt1_badge(stock_id, _m_eps_codes, _m_eps_color_map)
+        _m_eps_meta = get_eps_gt1_badge(stock_id, _m_eps_codes, _m_eps_color_map, _m_growth_5y_codes)
 
     with m_row1[2]:
         if _m_eps_meta["is_gt1"]:
@@ -5408,9 +5452,14 @@ if IS_MOBILE_UI:
                 "background:#141619;border:1.5px solid rgba(255,255,0,0.88);"
                 "box-shadow:0 0 8px rgba(255,230,0,0.28);overflow:hidden;white-space:nowrap;"
             )
+            m_star = (
+                f'<span style="color:{_m_eps_meta["star_color"]};font-size:14.5px;font-weight:900;margin-right:2px;">*</span>'
+                if _m_eps_meta["is_5y_growth"]
+                else ""
+            )
             m_badge = (
-                '<span style="font-size:13.5px;font-weight:900;color:#FFFF00;'
-                'text-shadow:0 0 6px rgba(255,255,0,0.85);">稀 釋 EPS&gt;1</span>'
+                f'<span style="font-size:13.5px;font-weight:900;color:#FFFF00;'
+                f'text-shadow:0 0 6px rgba(255,255,0,0.85);">{m_star}稀 釋 EPS&gt;1</span>'
             )
         else:
             m_box_style = (
@@ -5480,7 +5529,7 @@ if IS_MOBILE_UI:
                     st.rerun()
 else:
     # === 桌機原版頂部導航列（固定留框，EPS > 1 元亮黃燈；先佔位、切檔後同步並對齊高度） ===
-    _eps_codes, _eps_color_map = load_eps_gt1_meta()
+    _eps_codes, _eps_color_map, _growth_5y_codes = load_eps_gt1_meta()
     top_cols = st.columns(
         [0.95, 1.48, 0.44, 0.44, 0.95, 0.88, 1.25, 1.25, 1.05, 1.30],
         vertical_alignment="center",
@@ -5506,7 +5555,7 @@ else:
         stock_id = stock_parts[0]
         stock_name = stock_parts[1] if len(stock_parts) > 1 else ""
 
-    _cur_meta = get_eps_gt1_badge(stock_id, _eps_codes, _eps_color_map)
+    _cur_meta = get_eps_gt1_badge(stock_id, _eps_codes, _eps_color_map, _growth_5y_codes)
     _base_box = (
         "box-sizing:border-box;"
         "display:flex;align-items:center;justify-content:center;"
