@@ -1358,6 +1358,7 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
+    components.html(dual_cards_html, height=455, scrolling=True)
 
     fubon_url = (
         f"https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcq/zcq_{stock_id}.djhtm"
@@ -1415,6 +1416,7 @@ def render_fundamental_tab_stock(
     payout_cells = div_5y_pack["payout_cells"]
     avg_payout_5y = div_5y_pack["avg_payout_5y"]
 
+    # 連續 5 年稀釋 EPS > 1 評估、Banner 與達標著色儲存格
     eps_5y_eval = _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals_5y, threshold=1.0)
     eps_5y_banner_html = (
         f'<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;'
@@ -1508,21 +1510,4 @@ def render_fundamental_tab_stock(
 </body>
 </html>
 """
-    if "show_valuation_panel" not in st.session_state:
-        st.session_state["show_valuation_panel"] = True
-
-    # 位置 A：放在【ROE試算區】同列右側，控制雙估價卡顯示／收合
-    roe_hdr_c1, roe_hdr_c2 = st.columns([0.82, 0.18])
-    with roe_hdr_c1:
-        st.markdown(f"**【ROE試算區】[{stock_id}] {stock_name}**")
-    with roe_hdr_c2:
-        btn_label = "收合估價" if st.session_state["show_valuation_panel"] else "估價"
-        if st.button(btn_label, key=f"btn_val_{stock_id}", use_container_width=True):
-            st.session_state["show_valuation_panel"] = not st.session_state["show_valuation_panel"]
-
-    # 圖 1：ROE 試算區（保留原高度 650 避免裁切）
     components.html(fig1_roe_html, height=650, scrolling=True)
-
-    # 圖 2：雙估價卡（由「估價」按鈕控制顯示）
-    if st.session_state["show_valuation_panel"]:
-        components.html(dual_cards_html, height=455, scrolling=True)
