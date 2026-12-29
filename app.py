@@ -815,7 +815,7 @@ def load_eps_gt1_meta():
             key=_eps_col_sort_key,
             reverse=True,
         )
-        )
+    
         if code_col and eps_y_cols_desc:
             latest_eps_col = eps_y_cols_desc[0]
             top5_eps_cols = eps_y_cols_desc[:5]
