@@ -57,7 +57,7 @@ def _resolve_fund_summary_csv(csv_path: str | os.PathLike | None = None) -> str 
     return None
 
 
-def _is_missing_val(val: Any) -> bool:
+def _is_missing(val: Any) -> bool:
     if val is None:
         return True
     if isinstance(val, (float, np.floating)):
@@ -67,7 +67,7 @@ def _is_missing_val(val: Any) -> bool:
 
 
 def _parse_pos_float(val: Any) -> float | None:
-    if _is_missing_val(val):
+    if _is_missing(val):
         return None
     s = str(val).replace(",", "").replace("%", "").strip()
     try:
@@ -78,7 +78,7 @@ def _parse_pos_float(val: Any) -> float | None:
 
 
 def _clean_num_fubon(text: Any) -> float | None:
-    if _is_missing_val(text):
+    if _is_missing(text):
         return None
     t = str(text).strip().replace(",", "").replace("−", "-").replace("－", "-").strip()
     try:
@@ -92,7 +92,7 @@ def _clean_num_fubon(text: Any) -> float | None:
 
 
 def _format_yield_display(val: Any) -> str:
-    if _is_missing_val(val):
+    if _is_missing(val):
         return "—"
     s = str(val).strip()
     if "%" in s:
@@ -193,6 +193,15 @@ def _load_summary_8q_map_cached(csv_path: str | None = None) -> dict[str, dict[s
     if not ni_cols:
         ni_cols = _match_quarter_value_cols(cols, ("單季淨利", "歸屬母公司淨利"), limit=8)
 
+    # Positional fallback for exports where 股東權益 / 單季淨利 headers are followed by unprefixed quarter columns
+    if not eq_cols or not ni_cols:
+        for idx_c, c in enumerate(cols):
+            cs = str(c).strip()
+            if not eq_cols and cs in ("股東權益", "母公司股東權益合計"):
+                eq_cols = cols[idx_c + 1 : idx_c + 9]
+            elif not ni_cols and cs in ("單季淨利", "歸屬母公司淨利", "歸屬母公司淨利（損）"):
+                ni_cols = cols[idx_c + 1 : idx_c + 9]
+
     def _q_lbl(col_name: str) -> str:
         base = re.sub(r"\.\d+$", "", str(col_name).strip())
         m = _Q_BASE_RE.match(base)
@@ -232,10 +241,11 @@ def _load_summary_8q_map_cached(csv_path: str | None = None) -> dict[str, dict[s
         eq_vals = [eq_raw[i] for i in order_idx[:8]] + [None] * 8
         ni_vals = [ni_raw[i] for i in order_idx[:8]] + [None] * 8
 
-        # 單欄安置備援：若某季別欄名直接出現在 row（如 2026.3Q），且對應位置為 None 則補齊
         for idx_q, q_lbl in enumerate(periods_8[:8]):
             if eq_vals[idx_q] is None and q_lbl in row:
                 eq_vals[idx_q] = _clean_num_fubon(row.get(q_lbl))
+            if ni_vals[idx_q] is None and q_lbl in row:
+                ni_vals[idx_q] = _clean_num_fubon(row.get(q_lbl))
 
         eps_y_map, eps_y_list = {}, []
         for yr, col_name in sorted(eps_y_cols, key=lambda x: x[0], reverse=True):
@@ -253,9 +263,9 @@ def _load_summary_8q_map_cached(csv_path: str | None = None) -> dict[str, dict[s
 
         pe_60d = _parse_pos_float(row.get(pe60_col)) if pe60_col else None
         pb_60d = _parse_pos_float(row.get(pb60_col)) if pb60_col else None
-        yld_raw = "" if _is_missing_val(row.get(yield_col)) else str(row.get(yield_col)).strip() if yield_col else ""
-        pepb_date = "" if _is_missing_val(row.get(pepb_date_col)) else str(row.get(pepb_date_col)).strip() if pepb_date_col else ""
-        market_lbl = "" if _is_missing_val(row.get(market_col)) else str(row.get(market_col)).strip() if market_col else ""
+        yld_raw = "" if _is_missing(row.get(yield_col)) else str(row.get(yield_col)).strip() if yield_col else ""
+        pepb_date = "" if _is_missing(row.get(pepb_date_col)) else str(row.get(pepb_date_col)).strip() if pepb_date_col else ""
+        market_lbl = "" if _is_missing(row.get(market_col)) else str(row.get(market_col)).strip() if market_col else ""
 
         has_any = (
             any(v is not None for v in eq_vals[:8])
@@ -389,6 +399,18 @@ def _eval_5y_diluted_eps_gt_1(yr_cols: list[str], eps_vals_5y: list[str], thresh
         "badge_fg": badge_fg,
         "border_color": border_color,
     }
+
+
+def filter_eps_gt_1(candidates: list[dict[str, Any]] | None, threshold: float = 1.0) -> list[dict[str, Any]]:
+    return [
+        item for item in (candidates or [])
+        if isinstance(item, dict)
+        and _eval_5y_diluted_eps_gt_1(
+            item.get("yr_cols") or item.get("cols_5y") or [],
+            item.get("eps_vals_5y") or item.get("eps_5y") or [],
+            threshold=threshold,
+        )["all_pass"]
+    ]
 
 
 def classify_valuation_tier(current_price: float | None, tiers: dict[str, float | None]) -> dict[str, Any]:
@@ -820,7 +842,7 @@ def render_fundamental_tab_stock(
     )
 
     mobile_default_css = (
-        ".valuation-card:not([data-table-key='known']) { display: none; }"
+        ".valuation-card:not([data-table-key=\x27known\x27]) { display: none; }"
         if is_mobile else ""
     )
 
@@ -1023,7 +1045,7 @@ def render_fundamental_tab_stock(
           <td class="qhdr">{yr_cols[0]}股利</td><td class="qhdr">{yr_cols[1]}股利</td><td class="qhdr">{yr_cols[2]}股利</td><td class="qhdr">{yr_cols[3]}股利</td><td class="qhdr">{yr_cols[4]}股利</td>
         </tr>
         <tr><td class="b-right">股息</td><td>{div_vals_5y[0]}</td><td>{div_vals_5y[1]}</td><td>{div_vals_5y[2]}</td><td>{div_vals_5y[3]}</td><td>{div_vals_5y[4]}</td></tr>
-        <tr><td class="b-right">EPS</td>{eps_5y_td_html}</tr>
+        <tr><td class="b-right">EPS</td>{eps_5y_td_html}</td></tr>
         <tr><td class="hdr">分配率</td><td>{payout_cells[0]}</td><td>{payout_cells[1]}</td><td>{payout_cells[2]}</td><td>{payout_cells[3]}</td><td>{payout_cells[4]}</td></tr>
         <tr><td class="hdr">成長率</td><td>{eps_growth_disp}</td><td class="b-right">近4季EPS</td><td>{left_band["disp"]}</td><td class="hdr">5年均配</td><td>{avg_payout_5y}</td></tr>
         <tr><td style="background:#a5f3fc;font-weight:900;">預估EPS</td><td class="bval">{est_future_eps_disp}</td><td style="background:#fef3c7;font-weight:800;">成長率</td><td>{eps_growth_disp}</td><td style="background:#a5f3fc;font-weight:900;">評價</td><td style="background:{eval_bg};color:{eval_fg};font-weight:900;">{eval_text}</td></tr>
