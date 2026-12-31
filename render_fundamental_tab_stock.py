@@ -12,6 +12,113 @@ import streamlit.components.v1 as components
 import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+import glob
+import os
+
+FUND_SUMMARY_CSV_CANDIDATES = [
+    "基本面與估價總表.csv",
+    "data/基本面與估價總表.csv",
+    "股票應用程式/資料/基本面與估價總表.csv",
+    r"D:\網站資源\新財報管線\基本面與估價總表.csv",
+    r"D:\2026Q1\下載網站\基本面與估價總表.csv",
+]
+
+_Q_BASE_RE = re.compile(r"^(20\d{2})\s*\.?\s*([1-4])\s*Q", re.IGNORECASE)
+
+
+def _resolve_fund_summary_csv():
+    for p in FUND_SUMMARY_CSV_CANDIDATES:
+        if p and os.path.exists(p):
+            return p
+    for pat in ("**/基本面與估價總表.csv",):
+        hits = glob.glob(pat, recursive=True)
+        if hits:
+            return hits[0]
+    return None
+
+
+@st.cache_data(ttl=600)
+def _load_summary_8q_map_cached(csv_path=None):
+    """從 基本面與估價總表.csv 讀取「股東權益」與「單季淨利」各 8 季欄位，保留原欄位順序並支援 fallback。"""
+    target = csv_path or _resolve_fund_summary_csv()
+    if not target or not os.path.exists(target):
+        return {}
+
+    df = None
+    for enc in ("utf-8-sig", "utf-8", "cp950", "big5"):
+        try:
+            df = pd.read_csv(target, dtype=str, encoding=enc)
+            break
+        except Exception:
+            continue
+    if df is None or df.empty:
+        return {}
+
+    cols = list(df.columns)
+    code_col = "代碼" if "代碼" in cols else next(
+        (c for c in cols if any(k in str(c) for k in ("代號", "股票", "stock_id", "code"))),
+        cols[0],
+    )
+
+    eq_cols = []
+    ni_cols = []
+    mode = None
+    for c in cols:
+        cs = str(c).strip()
+        if cs == "股東權益":
+            mode = "eq"
+            continue
+        if cs == "單季淨利":
+            mode = "ni"
+            continue
+        if mode == "eq" and len(eq_cols) < 8:
+            eq_cols.append(c)
+        elif mode == "ni" and len(ni_cols) < 8:
+            ni_cols.append(c)
+
+    # 若未找到精準標記欄，退回正則掃描
+    if not eq_cols and not ni_cols:
+        for c in cols:
+            cs = str(c).strip()
+            if "股東權益" in cs and _Q_BASE_RE.search(cs) and len(eq_cols) < 8:
+                eq_cols.append(c)
+            elif ("單季淨利" in cs or "歸屬母公司淨利" in cs) and _Q_BASE_RE.search(cs) and len(ni_cols) < 8:
+                ni_cols.append(c)
+
+    if len(eq_cols) < 4 and len(ni_cols) < 4:
+        return {}
+
+    def _q_lbl(col_name):
+        base = str(col_name).strip()
+        base = re.sub(r"\.\d+$", "", base)
+        m = _Q_BASE_RE.match(base)
+        if m:
+            return f"{m.group(1)}.{m.group(2)}Q"
+        m2 = re.search(r"(20\d{2})\s*\.?\s*([1-4])\s*Q", base, re.IGNORECASE)
+        return f"{m2.group(1)}.{m2.group(2)}Q" if m2 else base
+
+    periods_8 = [_q_lbl(c) for c in (eq_cols or ni_cols)[:8]]
+
+    out = {}
+    for _, row in df.iterrows():
+        cid = str(row.get(code_col, "") or "").strip().replace(".0", "")
+        if not cid:
+            continue
+        eq_vals = [_clean_num_fubon(row.get(c)) for c in eq_cols[:8]]
+        ni_vals = [_clean_num_fubon(row.get(c)) for c in ni_cols[:8]]
+        while len(eq_vals) < 8:
+            eq_vals.append(0.0)
+        while len(ni_vals) < 8:
+            ni_vals.append(0.0)
+        if any(v != 0.0 for v in eq_vals) or any(v != 0.0 for v in ni_vals):
+            out[cid] = {
+                "periods_8": periods_8,
+                "equity_8": eq_vals[:8],
+                "ni_8": ni_vals[:8],
+                "source_csv": os.path.basename(target),
+            }
+    return out
+
 
 ROLLING_MULTS = [0.618, 0.800, 1.000, 1.200, 1.382]
 FIXED_BAND_RATIOS = [0.0, 0.25, 0.50, 0.75, 1.0]
@@ -1067,11 +1174,15 @@ def render_fundamental_tab_stock(
         )
 
     _fb_fig1 = _fetch_fubon_fig1_bundle_cached(stock_id)
-    _p8 = _fb_fig1.get("periods_8") or []
-    _eq8 = [_clean_num_fubon(x) for x in (_fb_fig1.get("equity_8") or [])[:8]]
+    _cid_norm = str(stock_id or "").strip().replace(".0", "")
+    _csv_8q = _load_summary_8q_map_cached().get(_cid_norm)
+    _p8 = (_csv_8q or {}).get("periods_8") or _fb_fig1.get("periods_8") or []
+    _eq8_src = (_csv_8q or {}).get("equity_8") or _fb_fig1.get("equity_8") or []
+    _ni8_src = (_csv_8q or {}).get("ni_8") or _fb_fig1.get("ni_8") or []
+    _eq8 = [_clean_num_fubon(x) for x in _eq8_src[:8]]
     while len(_eq8) < 8:
         _eq8.append(0.0)
-    _ni8 = [_clean_num_fubon(x) for x in (_fb_fig1.get("ni_8") or [])[:8]]
+    _ni8 = [_clean_num_fubon(x) for x in _ni8_src[:8]]
     while len(_ni8) < 8:
         _ni8.append(0.0)
     _div_years = _fb_fig1.get("div_years") or []
@@ -1116,6 +1227,8 @@ def render_fundamental_tab_stock(
     yield_disp = tab4_fund.get("yield_str", "--")
     left_disp_val = left_band["disp"]
     src_lbl_val = ex_60d["source_label"]
+    if _csv_8q:
+        src_lbl_val = f"{src_lbl_val}｜8季財報:{_csv_8q.get('source_csv', '基本面與估價總表.csv')}"
 
     q8_dyn = _build_dynamic_quarters_8(_p8, zcq_data.get("periods") or [])
     quarter_tag = q8_dyn[0] if q8_dyn else "近4季"
