@@ -1,8 +1,3 @@
-
-
-
-「PY」圖示
-render_fundamental_tab_stock
 from __future__ import annotations
 
 from datetime import datetime
@@ -498,6 +493,67 @@ def evaluate_stock_valuation_method(
     }
 
 
+
+def load_csv_fundamental_row(df: pd.DataFrame, stock_id: str) -> dict[str, Any] | None:
+    """從 基本面與估價總表.csv 擷取單一股票代號的正規化基本面與 8 季 ROE 試算資料。"""
+    if df is None or df.empty:
+        return None
+    sid = str(stock_id or "").strip().replace(".0", "")
+    if not sid:
+        return None
+    code_col = "代碼" if "代碼" in df.columns else df.columns[0]
+    sub = df[df[code_col].astype(str).str.strip().str.replace(".0", "", regex=False) == sid]
+    if sub.empty:
+        return None
+    r = sub.iloc[0]
+
+    quarters_8 = ["2026.3Q", "2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q", "2025.2Q", "2025.1Q", "2024.4Q"]
+    eq_8 = [_clean_num_fubon(r.get(q)) for q in quarters_8]
+    ni_8 = [_clean_num_fubon(r.get(f"{q}.1")) for q in quarters_8]
+
+    roe_4q: list[float] = []
+    for i in range(4):
+        ni_slice = [v for v in ni_8[i : i + 4] if v is not None]
+        eq_slice = [v for v in eq_8[i : i + 4] if v is not None]
+        if len(ni_slice) == 4 and len(eq_slice) == 4:
+            eq_avg = sum(eq_slice) / 4.0
+            roe_4q.append(round((sum(ni_slice) / eq_avg) * 100.0, 2) if eq_avg != 0 else 0.0)
+        else:
+            roe_4q.append(0.0)
+
+    eps_actual_4q = _parse_pos_float(r.get("近4季實際EPS合計"))
+    eps_est_4q = _parse_pos_float(r.get("預估近4季EPS"))
+    pe_60d = _parse_pos_float(r.get("近60日平均本益比"))
+    pb_60d = _parse_pos_float(r.get("近60日平均淨值比"))
+    yield_pct = _parse_pos_float(r.get("最新殖利率"))
+    growth_raw = _parse_pos_float(r.get("累計年增率"))
+    growth_capped = cap_growth_rate_30(growth_raw, cap=30.0)
+
+    return {
+        "code": sid,
+        "name": str(r.get("名稱", "") or "").strip(),
+        "quarters_8": quarters_8,
+        "equity_8": eq_8,
+        "ni_8": ni_8,
+        "roe_4q": roe_4q,
+        "eps_actual_4q": eps_actual_4q,
+        "eps_est_4q": eps_est_4q,
+        "pe_60d": pe_60d,
+        "pb_60d": pb_60d,
+        "yield_pct": yield_pct,
+        "growth_capped": growth_capped,
+        "pepb_date": str(r.get("PEPB截止日", "") or "").strip(),
+        "div_5y": [
+            _parse_pos_float(r.get(c))
+            for c in ["股利_Y1_2025", "股利_Y2_2024", "股利_Y3_2023", "股利_Y4_2022", "股利_Y5_2021"]
+        ],
+        "eps_5y": [
+            _parse_pos_float(r.get(c))
+            for c in ["稀釋EPS_Y1_2025", "稀釋EPS_Y2_2024", "稀釋EPS_Y3_2023", "稀釋EPS_Y4_2022", "稀釋EPS_Y5_2021"]
+        ],
+    }
+
+
 def render_fundamental_tab_stock(
     stock_id: str,
     stock_name: str,
@@ -595,10 +651,3 @@ def render_fundamental_tab_stock(
             "equity_8": _eq8,
             "ni_8": _ni8,
         })
-正在分析
-建立資料夾
-永久刪除
-移出資料夾
-
-
-
