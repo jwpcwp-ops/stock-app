@@ -1,6 +1,11 @@
+
+
+
+「PY」圖示
+render_fundamental_tab_stock
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 import glob
 import os
 import re
@@ -25,9 +30,7 @@ FUND_SUMMARY_CSV_CANDIDATES = [
 
 _Q_BASE_RE = re.compile(r"^(20\d{2})\s*\.?\s*([1-4])\s*Q", re.IGNORECASE)
 _MISSING_TOKENS = {"", "-", "--", "—", "N/A", "NA", "NONE", "NAN", "NULL", "INF", "-INF"}
-
 ROLLING_MULTS = [0.618, 0.800, 1.000, 1.200, 1.382]
-FIXED_BAND_RATIOS = [0.0, 0.25, 0.50, 0.75, 1.0]
 
 
 def _get_dividend_search_years(count: int = 8) -> list[str]:
@@ -345,4 +348,257 @@ def _eval_5y_diluted_eps_gt_1(yr_cols: list[str], eps_vals_5y: list[str], thresh
     return {
         "threshold": threshold,
         "all_pass": all_pass,
-        "has_
+        "has_missing": bool(missing_years),
+        "passed_count": passed_count,
+        "parsed_vals": parsed,
+        "passed_flags": passed_flags,
+        "missing_years": missing_years,
+        "failed_years": failed_years,
+        "status_text": status_text,
+        "badge_bg": badge_bg,
+        "badge_fg": badge_fg,
+        "border_color": border_color,
+    }
+
+
+def classify_valuation_tier(current_price: float | None, tiers: dict[str, float | None]) -> dict[str, Any]:
+    if current_price is None or current_price <= 0:
+        return {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None}
+    sp, ch, fa, ex, cr = (
+        tiers.get("special"), tiers.get("cheap"), tiers.get("fair"),
+        tiers.get("expensive"), tiers.get("crazy")
+    )
+    if sp is not None and current_price <= sp:
+        tier, color = "特價區", "#16A34A"
+    elif ch is not None and current_price <= ch:
+        tier, color = "便宜區", "#22C55E"
+    elif fa is not None and current_price <= fa:
+        tier, color = "合理區", "#b47b00"
+    elif ex is not None and current_price <= ex:
+        tier, color = "昂貴區", "#EA580C"
+    elif cr is not None and current_price <= cr:
+        tier, color = "瘋狂區", "#DC2626"
+    else:
+        tier, color = "瘋狂之上", "#B91C1C"
+    gap_cheap = round(((current_price - ch) / ch) * 100.0, 2) if (ch and ch > 0) else None
+    return {"tier": tier, "color": color, "gap_to_cheap_pct": gap_cheap}
+
+
+@st.cache_data(ttl=1800)
+def _fetch_exchange_60d_pe_pb_cached(stock_id: str, days_target: int = 60) -> dict[str, Any]:
+    cid = str(stock_id or "").strip().replace(".0", "")
+    empty_out = {"avg_pe_60d": None, "avg_pb_60d": None, "source_label": "備援推算", "count_days": 0}
+    if not cid or cid == "99991":
+        return empty_out
+    headers = {"User-Agent": "Mozilla/5.0"}
+    pe_vals, pb_vals = [], []
+    matched_market = None
+    try:
+        r = requests.get("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL", headers=headers, verify=False, timeout=8)
+        if r.status_code == 200:
+            for item in (r.json() or []):
+                if str(item.get("Code", "")).strip() == cid:
+                    matched_market = "TWSE"
+                    pv = _parse_pos_float(item.get("PEratio"))
+                    bv = _parse_pos_float(item.get("PBratio"))
+                    if pv and pv > 0:
+                        pe_vals.append(pv)
+                    if bv and bv > 0:
+                        pb_vals.append(bv)
+                    break
+    except Exception:
+        pass
+    avg_pe = round(float(np.mean(pe_vals)), 2) if pe_vals else None
+    avg_pb = round(float(np.mean(pb_vals)), 2) if pb_vals else None
+    n_cnt = max(len(pe_vals), len(pb_vals))
+    return {
+        "avg_pe_60d": avg_pe,
+        "avg_pb_60d": avg_pb,
+        "source_label": f"{matched_market} {n_cnt}日均" if matched_market else "備援推算",
+        "count_days": n_cnt,
+    }
+
+
+def _build_dividend_5y_table(
+    div_map: dict[str, Any],
+    eps_y_map: dict[str, Any],
+    eps_y_list: list[Any],
+    div_years: list[str] | None = None,
+) -> dict[str, Any]:
+    candidate_years: list[str] = []
+    for y in (div_years or []) + _get_dividend_search_years(count=8):
+        if y not in candidate_years:
+            candidate_years.append(y)
+    cols_5y = (candidate_years[:5] + ["—"] * 5)[:5]
+    curr_yr_str = str(datetime.today().year)
+    div_vals_5y, eps_vals_5y, payout_nums, payout_cells = [], [], [], []
+    for idx_y, yr in enumerate(cols_5y):
+        if yr == "—":
+            div_vals_5y.append("—")
+            eps_vals_5y.append("—")
+            payout_cells.append("—")
+            continue
+        d_val = _parse_pos_float((div_map or {}).get(yr))
+        e_val = _parse_pos_float((eps_y_map or {}).get(yr))
+        if e_val is None and idx_y < len(eps_y_list or []):
+            e_val = _parse_pos_float(eps_y_list[idx_y])
+        div_vals_5y.append(f"{d_val:.2f}" if d_val is not None else ("未公布" if yr == curr_yr_str else "—"))
+        eps_vals_5y.append(f"{e_val:.2f}" if e_val is not None else "—")
+        if d_val is not None and e_val is not None and e_val > 0:
+            p_pct = round((d_val / e_val) * 100.0, 2)
+            payout_nums.append(p_pct)
+            payout_cells.append(f"{p_pct:.2f}%")
+        else:
+            payout_cells.append("—")
+    return {
+        "cols_5y": cols_5y,
+        "div_vals_5y": div_vals_5y,
+        "eps_vals_5y": eps_vals_5y,
+        "payout_cells": payout_cells,
+        "avg_payout": round(float(np.mean(payout_nums)), 2) if payout_nums else None,
+    }
+
+
+def evaluate_stock_valuation_method(
+    mode: str = "rolling",
+    metric_num: float | None = None,
+    avg_mult_60d: float | None = None,
+    latest_close_val: float | None = None,
+) -> dict[str, Any]:
+    empty_b = {
+        "mode": mode,
+        "disp": "—",
+        "mult_cells": ["—"] * 5,
+        "pr_cells": ["—"] * 5,
+        "tier_info": {"tier": "資料不足", "color": "#94A3B8", "gap_to_cheap_pct": None},
+        "gap_str": "—",
+    }
+    if not (metric_num and metric_num > 0 and avg_mult_60d and avg_mult_60d > 0):
+        return empty_b
+    mult_list = [avg_mult_60d * m for m in ROLLING_MULTS]
+    pr_list = [int(round(metric_num * p)) for p in mult_list]
+    t_info = classify_valuation_tier(
+        latest_close_val,
+        {
+            "special": float(pr_list[0]),
+            "cheap": float(pr_list[1]),
+            "fair": float(pr_list[2]),
+            "expensive": float(pr_list[3]),
+            "crazy": float(pr_list[4]),
+        },
+    )
+    gap_val = t_info.get("gap_to_cheap_pct")
+    return {
+        "mode": mode,
+        "disp": f"{metric_num:.2f}",
+        "mult_cells": [f"{p:.2f}" for p in mult_list],
+        "pr_cells": [f"{pr}" for pr in pr_list],
+        "tier_info": t_info,
+        "gap_str": f"{gap_val:+.2f}%" if gap_val is not None else "—",
+    }
+
+
+def render_fundamental_tab_stock(
+    stock_id: str,
+    stock_name: str,
+    tab4_fund: dict[str, Any] | None,
+    fb_eps4q: float | str | None,
+    fb_q_labels: list[str] | None,
+    fb_q_vals: list[Any] | None,
+    hist_60: list[dict[str, Any]] | None,
+    *,
+    summary_csv_path: str | os.PathLike | None = None,
+    is_mobile: bool | None = None,
+    debug_2330: bool = False,
+) -> None:
+    tab4_fund = tab4_fund or {}
+    _cid_norm = str(stock_id or "").strip().replace(".0", "")
+    _csv_map = _load_summary_8q_map_cached(str(summary_csv_path) if summary_csv_path else None)
+    _csv_8q = _csv_map.get(_cid_norm)
+
+    if not _csv_8q:
+        st.warning(f"已停止渲染：基本面與估價總表.csv 找不到 [{_cid_norm}]，請先確認檔案路徑與代碼欄位。")
+        st.stop()
+
+    _p8 = _csv_8q.get("periods_8") or []
+    _eq8 = (list((_csv_8q.get("equity_8") or [])[:8]) + [None] * 8)[:8]
+    _ni8 = (list((_csv_8q.get("ni_8") or [])[:8]) + [None] * 8)[:8]
+    q8_dyn = _build_dynamic_quarters_8(_p8, fb_q_labels or [])
+    q_top, q_bot = q8_dyn[:4], q8_dyn[4:8]
+
+    eq_top = [f"{int(round(x)):,}" if x is not None else "—" for x in _eq8[:4]]
+    eq_bot = [f"{int(round(x)):,}" if x is not None else "—" for x in _eq8[4:8]]
+    ni_top = [f"{int(round(x)):,}" if x is not None else "—" for x in _ni8[:4]]
+    ni_bot = [f"{int(round(x)):,}" if x is not None else "—" for x in _ni8[4:8]]
+
+    # 4-quarter ROE calculation (sum of quarterly net profit / average equity)
+    ni_4q_vals = [x for x in _ni8[:4] if x is not None]
+    eq_4q_vals = [x for x in _eq8[:4] if x is not None]
+    roe_4q_str = "—"
+    if len(ni_4q_vals) == 4 and len(eq_4q_vals) == 4 and np.mean(eq_4q_vals) > 0:
+        roe_4q_str = f"{(sum(ni_4q_vals) / float(np.mean(eq_4q_vals))) * 100.0:.2f}%"
+
+    # 5-year dividend & EPS check
+    div_tbl = _build_dividend_5y_table(
+        _csv_8q.get("div_map") or {},
+        _csv_8q.get("eps_y_map") or {},
+        _csv_8q.get("eps_y_list") or [],
+        _csv_8q.get("div_years") or [],
+    )
+    eps_5y_eval = _eval_5y_diluted_eps_gt_1(div_tbl["cols_5y"], div_tbl["eps_vals_5y"], threshold=1.0)
+
+    # Latest close & valuation tiers
+    latest_close = None
+    if hist_60:
+        for rec in reversed(hist_60):
+            c_val = _parse_pos_float((rec or {}).get("close"))
+            if c_val is not None and c_val > 0:
+                latest_close = c_val
+                break
+
+    eps_4q_num = _parse_pos_float(fb_eps4q)
+    avg_pe_60d = _csv_8q.get("avg_pe_60d")
+    if avg_pe_60d is None:
+        ex_info = _fetch_exchange_60d_pe_pb_cached(_cid_norm)
+        avg_pe_60d = ex_info.get("avg_pe_60d")
+
+    pe_eval = evaluate_stock_valuation_method("rolling", eps_4q_num, avg_pe_60d, latest_close)
+
+    fig1_roe_html = (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'/><style>"
+        "body{font-family:'微軟正黑體','新細明體',sans-serif;margin:0;padding:4px;}"
+        "table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:12px;}"
+        "td{border:1px solid #93c5fd;padding:4px 2px;}"
+        ".hdr{background:#f1f5f9;font-weight:900;}"
+        "</style></head><body><table>"
+        f"<tr><td class='hdr'>季度</td><td>{q_top[0]}</td><td>{q_top[1]}</td><td>{q_top[2]}</td><td>{q_top[3]}</td></tr>"
+        f"<tr><td class='hdr'>股東權益</td><td>{eq_top[0]}</td><td>{eq_top[1]}</td><td>{eq_top[2]}</td><td>{eq_top[3]}</td></tr>"
+        f"<tr><td class='hdr'>單季淨利</td><td>{ni_top[0]}</td><td>{ni_top[1]}</td><td>{ni_top[2]}</td><td>{ni_top[3]}</td></tr>"
+        f"<tr><td class='hdr'>季度</td><td>{q_bot[0]}</td><td>{q_bot[1]}</td><td>{q_bot[2]}</td><td>{q_bot[3]}</td></tr>"
+        f"<tr><td class='hdr'>股東權益</td><td>{eq_bot[0]}</td><td>{eq_bot[1]}</td><td>{eq_bot[2]}</td><td>{eq_bot[3]}</td></tr>"
+        f"<tr><td class='hdr'>單季淨利</td><td>{ni_bot[0]}</td><td>{ni_bot[1]}</td><td>{ni_bot[2]}</td><td>{ni_bot[3]}</td></tr>"
+        "</table></body></html>"
+    )
+
+    st.caption(
+        f"{_cid_norm} {stock_name}｜來源：{_csv_8q.get('source_csv', '基本面與估價總表.csv')}｜"
+        f"近4季ROE：{roe_4q_str}｜5年EPS>1：{eps_5y_eval['status_text']}｜"
+        f"估價區間：{pe_eval['tier_info']['tier']}（便宜價距：{pe_eval['gap_str']}）"
+    )
+    components.html(fig1_roe_html, height=240, scrolling=True)
+
+    if debug_2330 and _cid_norm == "2330":
+        st.json({
+            "periods_8": _p8,
+            "eq_cols_used": _csv_8q.get("eq_cols_used"),
+            "ni_cols_used": _csv_8q.get("ni_cols_used"),
+            "equity_8": _eq8,
+            "ni_8": _ni8,
+        })
+正在分析
+建立資料夾
+永久刪除
+移出資料夾
+
+
+
