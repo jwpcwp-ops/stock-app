@@ -1,4 +1,3 @@
-render_fundamental_tab_stock
 import csv
 from datetime import datetime
 import os
@@ -183,7 +182,6 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
                 return str(target_row[idx]).strip()
         return ""
 
-    # 動態擷取「股利_Y*_*」與「稀釋EPS_Y*_*」（依 CSV 欄位順序：2025, 2024, 2023, 2022, 2021）
     div_years, div_map = [], {}
     eps_y_years, eps_y_map, eps_y_list = [], {}, []
 
@@ -205,43 +203,37 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
             eps_y_map[yr] = pv
             eps_y_list.append(pv if pv is not None else 0.0)
 
-    # 精準對應「股東權益」與「單季淨利」各自後方 8 季（避開重複季別欄名錯位 + 邊界守衛）
     eq_anchor = next((i for i, h in enumerate(norm_headers) if h == "股東權益"), -1)
     ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利" and i > eq_anchor), -1)
     if ni_anchor == -1:
         ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利"), -1)
 
-    eq_start = eq_anchor + 1 if eq_anchor >= 0 else -1
-    ni_start = ni_anchor + 1 if ni_anchor >= 0 else -1
-
     periods_8 = []
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
 
-    if eq_start >= 0:
+    def _take_8_after_anchor(anchor_idx, target_list, collect_periods=False):
+        if anchor_idx < 0:
+            return
         for k in range(8):
-            idx = eq_start + k
+            idx = anchor_idx + 1 + k
             if idx >= len(norm_headers):
                 break
-            h_raw = norm_headers[idx]
-            if k > 0 and h_raw in ("股東權益", "單季淨利", "Q1_EPS"):
-                break
-            q_lbl = _norm_q_str(h_raw)
-            if q_lbl:
-                periods_8.append(q_lbl)
+            if collect_periods:
+                q_lbl = _norm_q_str(norm_headers[idx])
+                if q_lbl:
+                    periods_8.append(q_lbl)
             if idx < len(target_row):
-                equity_8[k] = _clean_num_csv(target_row[idx])
+                target_list[k] = _clean_num_csv(target_row[idx])
 
-    if ni_start >= 0:
-        for k in range(8):
-            idx = ni_start + k
-            if idx >= len(norm_headers):
-                break
-            h_raw = norm_headers[idx]
-            if k > 0 and h_raw in ("股東權益", "單季淨利", "Q1_EPS"):
-                break
-            if idx < len(target_row):
-                ni_8[k] = _clean_num_csv(target_row[idx])
+    _take_8_after_anchor(eq_anchor, equity_8, collect_periods=True)
+    _take_8_after_anchor(ni_anchor, ni_8, collect_periods=False)
+
+    if not any(v != 0.0 for v in equity_8) and len(norm_headers) > 48:
+        periods_8 = []
+        _take_8_after_anchor(40, equity_8, collect_periods=True)
+    if not any(v != 0.0 for v in ni_8) and len(norm_headers) > 57:
+        _take_8_after_anchor(49, ni_8, collect_periods=False)
 
     return {
         "found": True,
@@ -269,7 +261,6 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
 
 
 def _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals_5y, threshold=1.0):
-    """評估連續 5 年稀釋 EPS 是否皆大於指定門檻（預設 > 1.0）。"""
     yrs = list(yr_cols or [])[:5]
     vals = list(eps_vals_5y or [])[:5]
     while len(yrs) < 5:
@@ -932,12 +923,12 @@ def render_fundamental_tab_stock(
       <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_top[0]:,}</td><td class="bval">{eq_top[1]:,}</td><td class="bval">{eq_top[2]:,}</td><td class="bval">{eq_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="q_bot[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="q_top[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="q_bot[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%｜年度直接對齊 CSV 欄位）</div>
