@@ -123,7 +123,7 @@ def cap_growth_rate_30(growth_pct, cap=30.0):
 
 @st.cache_data(ttl=300)
 def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
-    """直接從 基本面與估價總表.csv 讀取單一股票全部基本面與估價資料（不再連線富邦網頁）。"""
+    """唯一資料來源：直接從 基本面與估價總表.csv 讀取單一股票基本面與估價資料。"""
     cid = _norm_cid(stock_id)
     empty_bundle = {
         "found": False,
@@ -141,6 +141,7 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         "periods_8": [],
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
+        "has_roe_data": False,
         "div_years": [],
         "div_map": {},
         "eps_y_map": {},
@@ -182,39 +183,51 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
                 return str(target_row[idx]).strip()
         return ""
 
-    div_years, div_map = [], {}
-    eps_y_years, eps_y_map, eps_y_list = [], {}, []
+    div_items = []
+    eps_items = []
 
     for i, hs in enumerate(norm_headers):
         raw_v = str(target_row[i]).strip() if i < len(target_row) else ""
-        m_div = re.match(r"^股利_Y\d+_(\d{4})$", hs)
+        m_div = re.match(r"^股利_Y(\d+)_(\d{4})$", hs)
         if m_div:
-            yr = m_div.group(1)
-            if yr not in div_years:
-                div_years.append(yr)
-            div_map[yr] = _parse_pos_float(raw_v)
+            div_items.append((int(m_div.group(1)), m_div.group(2), _parse_pos_float(raw_v)))
             continue
-        m_eps = re.match(r"^稀釋EPS_Y\d+_(\d{4})$", hs)
+        m_eps = re.match(r"^稀釋EPS_Y(\d+)_(\d{4})$", hs)
         if m_eps:
-            yr = m_eps.group(1)
-            if yr not in eps_y_years:
-                eps_y_years.append(yr)
-            pv = _parse_pos_float(raw_v)
-            eps_y_map[yr] = pv
-            eps_y_list.append(pv if pv is not None else 0.0)
+            eps_items.append((int(m_eps.group(1)), m_eps.group(2), _parse_pos_float(raw_v)))
 
-    eq_anchor = next((i for i, h in enumerate(norm_headers) if h == "股東權益"), -1)
-    ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利" and i > eq_anchor), -1)
+    div_items.sort(key=lambda x: x[0])
+    eps_items.sort(key=lambda x: x[0])
+
+    div_years, div_map = [], {}
+    for _, yr, pv in div_items:
+        if yr not in div_years:
+            div_years.append(yr)
+        div_map[yr] = pv
+
+    eps_y_map, eps_y_list = {}, []
+    for _, yr, pv in eps_items:
+        eps_y_map[yr] = pv
+        eps_y_list.append(pv if pv is not None else 0.0)
+
+    eq_anchor = next((i for i, h in enumerate(norm_headers) if "股東權益" in h), -1)
+    ni_anchor = next(
+        (i for i, h in enumerate(norm_headers) if "單季淨利" in h and i > eq_anchor),
+        -1,
+    )
     if ni_anchor == -1:
-        ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利"), -1)
+        ni_anchor = next((i for i, h in enumerate(norm_headers) if "單季淨利" in h), -1)
 
     periods_8 = []
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
+    non_empty_eq = 0
+    non_empty_ni = 0
 
     def _take_8_after_anchor(anchor_idx, target_list, collect_periods=False):
+        cnt = 0
         if anchor_idx < 0:
-            return
+            return cnt
         for k in range(8):
             idx = anchor_idx + 1 + k
             if idx >= len(norm_headers):
@@ -224,16 +237,18 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
                 if q_lbl:
                     periods_8.append(q_lbl)
             if idx < len(target_row):
-                target_list[k] = _clean_num_csv(target_row[idx])
+                raw_s = str(target_row[idx]).strip()
+                if raw_s not in ("", "-", "--", "N/A", "nan", "None"):
+                    cnt += 1
+                target_list[k] = _clean_num_csv(raw_s)
+        return cnt
 
-    _take_8_after_anchor(eq_anchor, equity_8, collect_periods=True)
-    _take_8_after_anchor(ni_anchor, ni_8, collect_periods=False)
+    non_empty_eq = _take_8_after_anchor(eq_anchor, equity_8, collect_periods=True)
+    non_empty_ni = _take_8_after_anchor(ni_anchor, ni_8, collect_periods=False)
 
-    if not any(v != 0.0 for v in equity_8) and len(norm_headers) > 48:
-        periods_8 = []
-        _take_8_after_anchor(40, equity_8, collect_periods=True)
-    if not any(v != 0.0 for v in ni_8) and len(norm_headers) > 57:
-        _take_8_after_anchor(49, ni_8, collect_periods=False)
+    has_roe_data = (non_empty_eq >= 4 and non_empty_ni >= 4) and (
+        any(v != 0.0 for v in equity_8) or any(v != 0.0 for v in ni_8)
+    )
 
     return {
         "found": True,
@@ -251,11 +266,12 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         "periods_8": periods_8,
         "equity_8": equity_8,
         "ni_8": ni_8,
+        "has_roe_data": has_roe_data,
         "div_years": div_years,
         "div_map": div_map,
         "eps_y_map": eps_y_map,
         "eps_y_list": eps_y_list,
-        "updated_at": col_val("富邦更新時間"),
+        "updated_at": col_val("更新時間") or col_val("富邦更新時間"),
         "status": col_val("資料狀態"),
     }
 
@@ -560,19 +576,17 @@ def render_fundamental_tab_stock(
     )
 
     latest_close_val = None
+    latest_hist_date = ""
     if hist_60:
         for item_h in reversed(hist_60):
             c_tmp = _parse_pos_float(item_h.get("close"))
             if c_tmp is not None and c_tmp > 0:
                 latest_close_val = float(c_tmp)
+                latest_hist_date = str(item_h.get("date", "")).split(" ")[0]
                 break
 
     close_disp = f"{latest_close_val:.2f}" if latest_close_val is not None else "--"
-    raw_date_str = (
-        str(hist_60[-1].get("date", "")).split(" ")[0]
-        if hist_60
-        else (csv_bundle.get("pepb_date") or datetime.today().strftime("%Y/%m/%d"))
-    )
+    raw_date_str = latest_hist_date or csv_bundle.get("pepb_date") or datetime.today().strftime("%Y/%m/%d")
     m_dt = re.search(r"(\d{1,2})/(\d{1,2})$", raw_date_str.replace("-", "/"))
     base_date_str = f"{int(m_dt.group(1)):02d}/{int(m_dt.group(2)):02d}" if m_dt else raw_date_str
 
@@ -597,6 +611,7 @@ def render_fundamental_tab_stock(
     _ni8 = [_clean_num_csv(x) for x in (csv_bundle.get("ni_8") or [])[:8]]
     while len(_ni8) < 8:
         _ni8.append(0.0)
+    has_roe_data = bool(csv_bundle.get("has_roe_data"))
 
     _div_years = csv_bundle.get("div_years") or []
     _dmap = csv_bundle.get("div_map") or {}
@@ -847,7 +862,7 @@ def render_fundamental_tab_stock(
             q_lbl = f"近第{idx_r + 1}季"
             s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
             avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
-            r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
+            r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if (has_roe_data and avg_eq4 != 0) else 0.0
             roe_rows_calc.append((q_lbl, s_ni4, int(round(avg_eq4)), r_pct))
 
     roe_trs_html = "".join(
@@ -855,7 +870,7 @@ def render_fundamental_tab_stock(
         f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#f8fafc; font-weight:900;'>{rq}</td>"
         f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff;'>{s_ni:,}</td>"
         f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff;'>{a_eq:,}</td>"
-        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff; color:#dc2626; font-weight:900;'>{r_pct:.2f}</td>"
+        f"<td style='border:1px solid #93c5fd; padding:3px 2px; background:#ffffff; color:#dc2626; font-weight:900;'>{'--' if not has_roe_data else f'{r_pct:.2f}'}</td>"
         f"</tr>"
         for rq, s_ni, a_eq, r_pct in roe_rows_calc
     )
@@ -885,11 +900,17 @@ def render_fundamental_tab_stock(
     )
 
     est_future_eps_disp = f"{est_future_eps_num:.2f}" if est_future_eps_num is not None else "--"
-    top_roe = roe_rows_calc[0][3] if roe_rows_calc else 0.0
-    eval_pass = (top_roe >= 15.0) and (capped_growth > 0) and eps_5y_eval["all_pass"]
-    eval_text = "符合標準" if eval_pass else "未達標準"
-    eval_bg = "#dcfce7" if eval_pass else "#ffffff"
-    eval_fg = "#15803d" if eval_pass else "#dc2626"
+    top_roe = roe_rows_calc[0][3] if (has_roe_data and roe_rows_calc) else 0.0
+
+    if not has_roe_data:
+        eval_text = "ROE待補"
+        eval_bg = "#fef3c7"
+        eval_fg = "#b45309"
+    else:
+        eval_pass = (top_roe >= 15.0) and (capped_growth > 0) and eps_5y_eval["all_pass"]
+        eval_text = "符合標準" if eval_pass else "未達標準"
+        eval_bg = "#dcfce7" if eval_pass else "#ffffff"
+        eval_fg = "#15803d" if eval_pass else "#dc2626"
 
     fig1_roe_html = f"""<!DOCTYPE html>
 <html>
@@ -923,7 +944,7 @@ def render_fundamental_tab_stock(
       <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_top[0]:,}</td><td class="bval">{eq_top[1]:,}</td><td class="bval">{eq_top[2]:,}</td><td class="bval">{eq_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="q_top[3]}</td></tr>
