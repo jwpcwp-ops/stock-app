@@ -42,7 +42,8 @@ def _resolve_fundamental_csv_path(csv_path=None):
     for p in CSV_CANDIDATE_PATHS:
         if os.path.exists(p):
             return str(Path(p).resolve())
-    return str(Path(CSV_CANDIDATE_PATHS[0]).resolve()) if os.path.isabs(CSV_CANDIDATE_PATHS[0]) else CSV_CANDIDATE_PATHS[0]
+    p0 = Path(CSV_CANDIDATE_PATHS[0])
+    return str(p0.resolve()) if p0.is_absolute() else CSV_CANDIDATE_PATHS[0]
 
 
 def _norm_q_str(q_txt):
@@ -161,12 +162,12 @@ def _render_csv_debug_panel(stock_id, csv_path=None):
 
 
 @st.cache_data(ttl=300)
-def _load_fundamental_csv_bundle_cached(stock_id, resolved_csv_path):
+def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     """唯一資料來源：直接從 基本面與估價總表.csv 讀取單一股票基本面與估價資料。"""
     cid = _norm_cid(stock_id)
     empty_bundle = {
         "found": False,
-        "csv_path": resolved_csv_path or CSV_CANDIDATE_PATHS[0],
+        "csv_path": csv_path or CSV_CANDIDATE_PATHS[0],
         "name": "",
         "market": "",
         "avg_pe_60d": None,
@@ -189,11 +190,16 @@ def _load_fundamental_csv_bundle_cached(stock_id, resolved_csv_path):
         "updated_at": "",
         "status": "",
     }
-    if not cid or not resolved_csv_path or not os.path.exists(resolved_csv_path):
+    if not cid:
+        return empty_bundle
+
+    resolved_path = _resolve_fundamental_csv_path(csv_path)
+    empty_bundle["csv_path"] = resolved_path
+    if not os.path.exists(resolved_path):
         return empty_bundle
 
     try:
-        with open(resolved_csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        with open(resolved_path, "r", encoding="utf-8-sig", newline="") as f:
             reader = csv.reader(f)
             headers = next(reader, None)
             if not headers:
@@ -280,11 +286,13 @@ def _load_fundamental_csv_bundle_cached(stock_id, resolved_csv_path):
     non_empty_eq = _take_8_after_anchor(eq_anchor, equity_8, periods_8)
     non_empty_ni = _take_8_after_anchor(ni_anchor, ni_8, ni_periods_8)
 
+    # 固定欄位位置兜底（AO=40, AX=49）
     if non_empty_eq == 0 and len(norm_headers) > 48:
         non_empty_eq = _take_8_after_anchor(40, equity_8, periods_8)
     if non_empty_ni == 0 and len(norm_headers) > 57:
         non_empty_ni = _take_8_after_anchor(49, ni_8, ni_periods_8)
 
+    # 若單季淨利與股東權益季別順序不同，依季別對齊
     if periods_8 and ni_periods_8 and periods_8 != ni_periods_8:
         ni_map = {q: ni_8[i] for i, q in enumerate(ni_periods_8) if i < len(ni_8)}
         ni_8 = [ni_map.get(q, ni_8[i] if i < len(ni_8) else 0.0) for i, q in enumerate(periods_8)]
@@ -295,7 +303,7 @@ def _load_fundamental_csv_bundle_cached(stock_id, resolved_csv_path):
 
     return {
         "found": True,
-        "csv_path": resolved_csv_path,
+        "csv_path": resolved_path,
         "name": col_val("名稱"),
         "market": col_val("市場別"),
         "avg_pe_60d": _parse_pos_float(col_val("近60日平均本益比")),
@@ -608,7 +616,7 @@ def render_fundamental_tab_stock(
         _render_csv_debug_panel(stock_id, csv_path=csv_path)
 
     resolved_csv_path = _resolve_fundamental_csv_path(csv_path)
-    csv_bundle = _load_fundamental_csv_bundle_cached(stock_id, resolved_csv_path)
+    csv_bundle = _load_fundamental_csv_bundle_cached(stock_id, csv_path=resolved_csv_path)
     csv_found = bool(csv_bundle.get("found"))
 
     if not stock_name and csv_found:
@@ -993,12 +1001,12 @@ def render_fundamental_tab_stock(
       <tr><td class="b-left" style="width:24%;">母公司股東權益合計</td><td class="b-right" colspan="4">資產負債簡表</td></tr>
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_top[0]:,}</td><td class="bval">{eq_top[1]:,}</td><td class="bval">{eq_top[2]:,}</td><td class="bval">{eq_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="q_bot[2]}</td><td class="q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="q_top[2]}</td><td class="q_top[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="q_bot[2]}</td><td class="q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%｜年度直接對齊 CSV 欄位）</div>
