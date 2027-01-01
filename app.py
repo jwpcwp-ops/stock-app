@@ -3008,46 +3008,14 @@ def render_fundamental_tab_stock(
             with st.expander(f"📋 展開查看近4季單季 EPS 明細（合計：{eps4q_disp}）", expanded=False):
                 st.dataframe(q_df, use_container_width=True, hide_index=True)
 
-        def _norm_q_dyn(q_txt):
-            s = str(q_txt or "").replace("\u3000", "").strip().upper().replace(" ", "")
-            return s
-
-        def _prev_q_dyn(q_lbl):
-            m = re.match(r"^(\d{4})\.?([1-4])Q$", q_lbl)
-            if not m:
-                return ""
-            yr, qn = int(m.group(1)), int(m.group(2))
-            return f"{yr}.{qn - 1}Q" if qn > 1 else f"{yr - 1}.4Q"
-
-        _q8_dyn = []
-        for _item in (_p8 or []):
-            _ql = _norm_q_dyn(_item)
-            if _ql and _ql not in _q8_dyn:
-                _q8_dyn.append(_ql)
-            if len(_q8_dyn) == 8:
-                break
-        if not _q8_dyn:
-            for _item in reversed(zcq_data.get("periods") or []):
-                _ql = _norm_q_dyn(_item)
-                if _ql and _ql not in _q8_dyn:
-                    _q8_dyn.append(_ql)
-                if len(_q8_dyn) == 8:
-                    break
-        if not _q8_dyn:
-            _now_d = datetime.today()
-            _est_q = (_now_d.month - 1) // 3
-            _anchor = f"{_now_d.year - 1}.3Q" if _est_q <= 0 else f"{_now_d.year}.{_est_q}Q"
-            _q8_dyn.append(_anchor)
-        while len(_q8_dyn) < 8:
-            _prev_q = _prev_q_dyn(_q8_dyn[-1])
-            if not _prev_q:
-                break
-            _q8_dyn.append(_prev_q)
-        while len(_q8_dyn) < 8:
-            _q8_dyn.append(f"近第{len(_q8_dyn) + 1}季")
-
-        q_top_default = _q8_dyn[:4]
-        q_bot_default = _q8_dyn[4:8]
+        q_top_default = [
+            _p8[i] if i < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2026.2Q", "2026.1Q", "2025.4Q", "2025.3Q"])
+        ]
+        q_bot_default = [
+            _p8[4 + i] if (4 + i) < len(_p8) else fallback_q
+            for i, fallback_q in enumerate(["2025.2Q", "2025.1Q", "2024.4Q", "2024.3Q"])
+        ]
 
         eq_top_default = [int(round(_eq8[i])) for i in range(4)]
         eq_bot_default = [int(round(_eq8[4 + i])) for i in range(4)]
@@ -3057,7 +3025,7 @@ def render_fundamental_tab_stock(
         roe_rows_calc = []
         for idx_r in range(5):
             if idx_r + 3 < 8:
-                q_lbl = _q8_dyn[idx_r] if idx_r < len(_q8_dyn) else f"近第{idx_r+1}季"
+                q_lbl = _p8[idx_r] if idx_r < len(_p8) else f"近第{idx_r+1}季"
                 s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
                 avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
                 avg_eq_disp = int(round(avg_eq4))
