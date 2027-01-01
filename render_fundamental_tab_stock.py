@@ -22,6 +22,12 @@ CSV_CANDIDATE_PATHS = [
 ]
 
 
+def _norm_cid(val):
+    s = str(val or "").strip().upper().removeprefix("TW")
+    s = re.sub(r"\.0+$", "", s).strip()
+    return s.zfill(4) if s.isdigit() else s
+
+
 def _resolve_fundamental_csv_path(csv_path=None):
     if csv_path:
         p_in = Path(csv_path)
@@ -119,7 +125,7 @@ def cap_growth_rate_30(growth_pct, cap=30.0):
 @st.cache_data(ttl=300)
 def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     """直接從 基本面與估價總表.csv 讀取單一股票全部基本面與估價資料（不再連線富邦網頁）。"""
-    cid = str(stock_id or "").strip().replace(".0", "")
+    cid = _norm_cid(stock_id)
     empty_bundle = {
         "found": False,
         "csv_path": csv_path or CSV_CANDIDATE_PATHS[0],
@@ -158,10 +164,11 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
             if not headers:
                 return empty_bundle
 
-            code_idx = headers.index("代碼") if "代碼" in headers else 0
+            norm_headers = [str(h).replace("\r", "").replace("\n", "").strip() for h in headers]
+            code_idx = next((i for i, h in enumerate(norm_headers) if "代碼" in h or "代號" in h), 0)
             target_row = None
             for row in reader:
-                if row and len(row) > code_idx and str(row[code_idx]).strip() == cid:
+                if row and len(row) > code_idx and _norm_cid(row[code_idx]) == cid:
                     target_row = row
                     break
             if target_row is None:
@@ -170,8 +177,8 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         return empty_bundle
 
     def col_val(col_name):
-        if col_name in headers:
-            idx = headers.index(col_name)
+        if col_name in norm_headers:
+            idx = norm_headers.index(col_name)
             if idx < len(target_row):
                 return str(target_row[idx]).strip()
         return ""
@@ -180,8 +187,7 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     div_years, div_map = [], {}
     eps_y_years, eps_y_map, eps_y_list = [], {}, []
 
-    for i, h in enumerate(headers):
-        hs = str(h).strip()
+    for i, hs in enumerate(norm_headers):
         raw_v = str(target_row[i]).strip() if i < len(target_row) else ""
         m_div = re.match(r"^股利_Y\d+_(\d{4})$", hs)
         if m_div:
@@ -199,9 +205,14 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
             eps_y_map[yr] = pv
             eps_y_list.append(pv if pv is not None else 0.0)
 
-    # 精準對應「股東權益」與「單季淨利」各自後方 8 季（避開重複季別欄名錯位）
-    eq_start = headers.index("股東權益") + 1 if "股東權益" in headers else -1
-    ni_start = headers.index("單季淨利") + 1 if "單季淨利" in headers else -1
+    # 精準對應「股東權益」與「單季淨利」各自後方 8 季（避開重複季別欄名錯位 + 邊界守衛）
+    eq_anchor = next((i for i, h in enumerate(norm_headers) if h == "股東權益"), -1)
+    ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利" and i > eq_anchor), -1)
+    if ni_anchor == -1:
+        ni_anchor = next((i for i, h in enumerate(norm_headers) if h == "單季淨利"), -1)
+
+    eq_start = eq_anchor + 1 if eq_anchor >= 0 else -1
+    ni_start = ni_anchor + 1 if ni_anchor >= 0 else -1
 
     periods_8 = []
     equity_8 = [0.0] * 8
@@ -210,16 +221,25 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     if eq_start >= 0:
         for k in range(8):
             idx = eq_start + k
-            if idx < len(headers):
-                q_lbl = _norm_q_str(headers[idx])
-                if q_lbl:
-                    periods_8.append(q_lbl)
+            if idx >= len(norm_headers):
+                break
+            h_raw = norm_headers[idx]
+            if k > 0 and h_raw in ("股東權益", "單季淨利", "Q1_EPS"):
+                break
+            q_lbl = _norm_q_str(h_raw)
+            if q_lbl:
+                periods_8.append(q_lbl)
             if idx < len(target_row):
                 equity_8[k] = _clean_num_csv(target_row[idx])
 
     if ni_start >= 0:
         for k in range(8):
             idx = ni_start + k
+            if idx >= len(norm_headers):
+                break
+            h_raw = norm_headers[idx]
+            if k > 0 and h_raw in ("股東權益", "單季淨利", "Q1_EPS"):
+                break
             if idx < len(target_row):
                 ni_8[k] = _clean_num_csv(target_row[idx])
 
@@ -309,7 +329,6 @@ def _eval_5y_diluted_eps_gt_1(yr_cols, eps_vals_5y, threshold=1.0):
 
 
 def _build_dividend_5y_table(div_map, eps_y_map, eps_y_list, div_years=None):
-    # 直接使用 CSV 的年度欄位順序（例如：2025, 2024, 2023, 2022, 2021）
     cols_5y = list(div_years or [])[:5]
     while len(cols_5y) < 5:
         cols_5y.append("--")
@@ -834,7 +853,7 @@ def render_fundamental_tab_stock(
     roe_rows_calc = []
     for idx_r in range(5):
         if idx_r + 3 < 8:
-            q_lbl = q8_dyn[idx_r] if idx_r < len(q8_dyn) else f"近第{idx_r+1}季"
+            q_lbl = f"近第{idx_r + 1}季"
             s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
             avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
             r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if avg_eq4 != 0 else 0.0
