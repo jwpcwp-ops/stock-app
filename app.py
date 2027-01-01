@@ -2288,6 +2288,14 @@ def render_fundamental_tab_stock(
 
     _csv_val = get_csv_fundamental_valuation(clean_sid)
 
+    # 優先吃 CSV 的 8 季股東權益 / 單季淨利（AP:AW 與 AY:BF 錨點切片）
+    _csv_eq8 = (_csv_val or {}).get("eq_8") or []
+    _csv_ni8 = (_csv_val or {}).get("ni_8") or []
+    _csv_q8  = (_csv_val or {}).get("periods_8") or []
+    _has_csv_8q = (len(_csv_eq8) == 8 and any(v != 0 for v in _csv_eq8)) or (
+        len(_csv_ni8) == 8 and any(v != 0 for v in _csv_ni8)
+    )
+
     zcq_data = fetch_fubon_zcq_statement(stock_id)
     eps_4q_num = (
         zcq_data.get("eps_4q_sum")
