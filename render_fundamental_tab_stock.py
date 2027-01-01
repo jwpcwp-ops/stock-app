@@ -121,6 +121,41 @@ def cap_growth_rate_30(growth_pct, cap=30.0):
     return float(min(max(float(growth_pct), 0.0), float(cap)))
 
 
+def _render_csv_debug_panel(stock_id, csv_path=None):
+    p_dbg = _resolve_fundamental_csv_path(csv_path)
+    exists = os.path.exists(p_dbg)
+    if not exists:
+        st.code({"path": p_dbg, "exists": False, "error": "CSV 檔案不存在"})
+        return
+
+    try:
+        with open(p_dbg, "r", encoding="utf-8-sig", newline="") as f:
+            r = list(csv.reader(f))
+    except Exception as e:
+        st.code({"path": p_dbg, "exists": True, "error": str(e)})
+        return
+
+    h_dbg = [str(c).strip() for c in r[0]] if r else []
+    row_dbg = next(
+        (x for x in r[1:] if x and _norm_cid(x[0]) == _norm_cid(stock_id)),
+        None,
+    )
+    eq_anchor = next((i for i, c in enumerate(h_dbg) if "股東權益" in c), -1)
+    ni_anchor = next((i for i, c in enumerate(h_dbg) if "單季淨利" in c), -1)
+
+    st.code({
+        "path": p_dbg,
+        "exists": True,
+        "headers_len": len(h_dbg),
+        "row_found": row_dbg is not None,
+        "row_len": len(row_dbg) if row_dbg else 0,
+        "eq_anchor": eq_anchor,
+        "ni_anchor": ni_anchor,
+        "AO_to_AW": row_dbg[40:49] if row_dbg else None,
+        "AX_to_BF": row_dbg[49:58] if row_dbg else None,
+    })
+
+
 @st.cache_data(ttl=300)
 def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     """唯一資料來源：直接從 基本面與估價總表.csv 讀取單一股票基本面與估價資料。"""
@@ -221,8 +256,6 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
     periods_8 = []
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
-    non_empty_eq = 0
-    non_empty_ni = 0
 
     def _take_8_after_anchor(anchor_idx, target_list, collect_periods=False):
         cnt = 0
@@ -245,6 +278,13 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
 
     non_empty_eq = _take_8_after_anchor(eq_anchor, equity_8, collect_periods=True)
     non_empty_ni = _take_8_after_anchor(ni_anchor, ni_8, collect_periods=False)
+
+    # 固定欄位位置兜底（AO=40, AX=49）
+    if non_empty_eq == 0 and len(norm_headers) > 48:
+        periods_8 = []
+        non_empty_eq = _take_8_after_anchor(40, equity_8, collect_periods=True)
+    if non_empty_ni == 0 and len(norm_headers) > 57:
+        non_empty_ni = _take_8_after_anchor(49, ni_8, collect_periods=False)
 
     has_roe_data = (non_empty_eq >= 4 and non_empty_ni >= 4) and (
         any(v != 0.0 for v in equity_8) or any(v != 0.0 for v in ni_8)
@@ -557,8 +597,12 @@ def render_fundamental_tab_stock(
     fb_q_vals,
     hist_60,
     csv_path=None,
+    debug_csv=False,
 ):
     tab4_fund = tab4_fund or {}
+    if debug_csv:
+        _render_csv_debug_panel(stock_id, csv_path=csv_path)
+
     csv_bundle = _load_fundamental_csv_bundle_cached(stock_id, csv_path=csv_path)
     csv_found = bool(csv_bundle.get("found"))
 
