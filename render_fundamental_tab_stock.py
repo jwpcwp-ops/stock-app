@@ -2,6 +2,7 @@ render_fundamental_tab_stock
 import csv
 from datetime import datetime
 import os
+from pathlib import Path
 import re
 
 import numpy as np
@@ -11,17 +12,25 @@ import streamlit.components.v1 as components
 ROLLING_MULTS = [0.618, 0.800, 1.000, 1.200, 1.382]
 FIXED_BAND_RATIOS = [0.0, 0.25, 0.50, 0.75, 1.0]
 
+BASE_DIR = Path(__file__).resolve().parent
 CSV_CANDIDATE_PATHS = [
+    str(BASE_DIR / "data" / "基本面與估價總表.csv"),
+    "data/基本面與估價總表.csv",
     "基本面與估價總表.csv",
     "./基本面與估價總表.csv",
-    "data/基本面與估價總表.csv",
     "../基本面與估價總表.csv",
 ]
 
 
 def _resolve_fundamental_csv_path(csv_path=None):
-    if csv_path and os.path.exists(csv_path):
-        return csv_path
+    if csv_path:
+        p_in = Path(csv_path)
+        if not p_in.is_absolute() and not p_in.exists():
+            p_rel = BASE_DIR / p_in
+            if p_rel.exists():
+                return str(p_rel)
+        if p_in.exists():
+            return str(p_in)
     for p in CSV_CANDIDATE_PATHS:
         if os.path.exists(p):
             return p
