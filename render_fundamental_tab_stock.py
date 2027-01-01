@@ -13,6 +13,7 @@ FIXED_BAND_RATIOS = [0.0, 0.25, 0.50, 0.75, 1.0]
 
 BASE_DIR = Path(__file__).resolve().parent
 CSV_CANDIDATE_PATHS = [
+    r"D:\網站資源\新財報管線\基本面與估價總表.csv",
     str(BASE_DIR / "data" / "基本面與估價總表.csv"),
     "data/基本面與估價總表.csv",
     "基本面與估價總表.csv",
@@ -44,6 +45,7 @@ def _resolve_fundamental_csv_path(csv_path=None):
 
 def _norm_q_str(q_txt):
     s = str(q_txt or "").replace("\u3000", "").strip().upper()
+    s = re.sub(r"\.\d+$", "", s)
     return s.replace(" ", "") if "Q" in s else ""
 
 
@@ -118,7 +120,7 @@ def _clean_num_csv(text):
 def cap_growth_rate_30(growth_pct, cap=30.0):
     if growth_pct is None or not np.isfinite(growth_pct):
         return 0.0
-    return float(min(max(float(growth_pct), 0.0), float(cap)))
+    return float(min(float(growth_pct), float(cap)))
 
 
 def _render_csv_debug_panel(stock_id, csv_path=None):
@@ -151,8 +153,8 @@ def _render_csv_debug_panel(stock_id, csv_path=None):
         "row_len": len(row_dbg) if row_dbg else 0,
         "eq_anchor": eq_anchor,
         "ni_anchor": ni_anchor,
-        "AO_to_AW": row_dbg[40:49] if row_dbg else None,
-        "AX_to_BF": row_dbg[49:58] if row_dbg else None,
+        "eq_8q": row_dbg[eq_anchor + 1 : eq_anchor + 9] if (row_dbg and eq_anchor >= 0) else None,
+        "ni_8q": row_dbg[ni_anchor + 1 : ni_anchor + 9] if (row_dbg and ni_anchor >= 0) else None,
     })
 
 
@@ -174,6 +176,7 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         "eps_4q_actual": None,
         "eps_4q_forecast": None,
         "periods_8": [],
+        "ni_periods_8": [],
         "equity_8": [0.0] * 8,
         "ni_8": [0.0] * 8,
         "has_roe_data": False,
@@ -254,21 +257,22 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         ni_anchor = next((i for i, h in enumerate(norm_headers) if "單季淨利" in h), -1)
 
     periods_8 = []
+    ni_periods_8 = []
     equity_8 = [0.0] * 8
     ni_8 = [0.0] * 8
 
-    def _take_8_after_anchor(anchor_idx, target_list, collect_periods=False):
+    def _take_8_after_anchor(anchor_idx, target_list, period_out):
         cnt = 0
         if anchor_idx < 0:
             return cnt
+        period_out.clear()
         for k in range(8):
             idx = anchor_idx + 1 + k
             if idx >= len(norm_headers):
                 break
-            if collect_periods:
-                q_lbl = _norm_q_str(norm_headers[idx])
-                if q_lbl:
-                    periods_8.append(q_lbl)
+            q_lbl = _norm_q_str(norm_headers[idx])
+            if q_lbl:
+                period_out.append(q_lbl)
             if idx < len(target_row):
                 raw_s = str(target_row[idx]).strip()
                 if raw_s not in ("", "-", "--", "N/A", "nan", "None"):
@@ -276,15 +280,19 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
                 target_list[k] = _clean_num_csv(raw_s)
         return cnt
 
-    non_empty_eq = _take_8_after_anchor(eq_anchor, equity_8, collect_periods=True)
-    non_empty_ni = _take_8_after_anchor(ni_anchor, ni_8, collect_periods=False)
+    non_empty_eq = _take_8_after_anchor(eq_anchor, equity_8, periods_8)
+    non_empty_ni = _take_8_after_anchor(ni_anchor, ni_8, ni_periods_8)
 
     # 固定欄位位置兜底（AO=40, AX=49）
     if non_empty_eq == 0 and len(norm_headers) > 48:
-        periods_8 = []
-        non_empty_eq = _take_8_after_anchor(40, equity_8, collect_periods=True)
+        non_empty_eq = _take_8_after_anchor(40, equity_8, periods_8)
     if non_empty_ni == 0 and len(norm_headers) > 57:
-        non_empty_ni = _take_8_after_anchor(49, ni_8, collect_periods=False)
+        non_empty_ni = _take_8_after_anchor(49, ni_8, ni_periods_8)
+
+    # 若單季淨利與股東權益季別順序不同，依季別對齊
+    if periods_8 and ni_periods_8 and periods_8 != ni_periods_8:
+        ni_map = {q: ni_8[i] for i, q in enumerate(ni_periods_8) if i < len(ni_8)}
+        ni_8 = [ni_map.get(q, ni_8[i] if i < len(ni_8) else 0.0) for i, q in enumerate(periods_8)]
 
     has_roe_data = (non_empty_eq >= 4 and non_empty_ni >= 4) and (
         any(v != 0.0 for v in equity_8) or any(v != 0.0 for v in ni_8)
@@ -304,6 +312,7 @@ def _load_fundamental_csv_bundle_cached(stock_id, csv_path=None):
         "eps_4q_actual": _parse_pos_float(col_val("近4季實際EPS合計")),
         "eps_4q_forecast": _parse_pos_float(col_val("預估近4季EPS")),
         "periods_8": periods_8,
+        "ni_periods_8": ni_periods_8,
         "equity_8": equity_8,
         "ni_8": ni_8,
         "has_roe_data": has_roe_data,
@@ -903,7 +912,7 @@ def render_fundamental_tab_stock(
     roe_rows_calc = []
     for idx_r in range(5):
         if idx_r + 3 < 8:
-            q_lbl = f"近第{idx_r + 1}季"
+            q_lbl = q8_dyn[idx_r] if idx_r < len(q8_dyn) else f"近第{idx_r + 1}季"
             s_ni4 = int(round(sum(_ni8[idx_r : idx_r + 4])))
             avg_eq4 = sum(_eq8[idx_r : idx_r + 4]) / 4.0
             r_pct = round((s_ni4 / avg_eq4) * 100.0, 2) if (has_roe_data and avg_eq4 != 0) else 0.0
@@ -991,9 +1000,9 @@ def render_fundamental_tab_stock(
       <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">股東權益 (A)</td><td class="bval">{eq_bot[0]:,}</td><td class="bval">{eq_bot[1]:,}</td><td class="bval">{eq_bot[2]:,}</td><td class="bval">{eq_bot[3]:,}</td></tr>
       <tr><td class="b-left">歸屬母公司淨利（損）</td><td class="b-right" colspan="4">綜合損益表季表</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="q_top[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_top[0]}</td><td class="qhdr">{q_top[1]}</td><td class="qhdr">{q_top[2]}</td><td class="qhdr">{q_top[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_top[0]:,}</td><td class="bval">{ni_top[1]:,}</td><td class="bval">{ni_top[2]:,}</td><td class="bval">{ni_top[3]:,}</td></tr>
-      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="q_bot[3]}</td></tr>
+      <tr><td class="hdr">項目 / 季度</td><td class="qhdr">{q_bot[0]}</td><td class="qhdr">{q_bot[1]}</td><td class="qhdr">{q_bot[2]}</td><td class="qhdr">{q_bot[3]}</td></tr>
       <tr><td class="hdr">單季淨利 (B)</td><td class="bval">{ni_bot[0]:,}</td><td class="bval">{ni_bot[1]:,}</td><td class="bval">{ni_bot[2]:,}</td><td class="bval">{ni_bot[3]:,}</td></tr>
     </table>
     <div class="roe-title">【ROE試算區】（成長率上限 30%｜年度直接對齊 CSV 欄位）</div>
